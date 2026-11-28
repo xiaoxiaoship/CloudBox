@@ -80,6 +80,8 @@ export class ServiceController implements AdminServerRuntime {
 
   getUserStatus() { return this.context.userServer.getStatus(); }
 
+  getCertificate() { return this.context.tls.getInfo(); }
+
   configureHttps(enabled: boolean): void { this.context.userServer.configureHttps(enabled); }
 
   configureMtls(enabled: boolean): void { this.context.userServer.configureMtls(enabled); }

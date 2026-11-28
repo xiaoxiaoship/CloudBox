@@ -1,10 +1,11 @@
 import type { ServerStatus } from '../../../main/serverController.ts';
 import type { SettingsService } from '../settingsService.ts';
-import type { ServerScheduleConfig } from '../../../shared/ipcTypes.ts';
+import type { CertificateInfo, ServerScheduleConfig } from '../../../shared/ipcTypes.ts';
 
 export interface AdminServerRuntime {
   getAdminPort(): number;
   getUserStatus(): ServerStatus;
+  getCertificate(): CertificateInfo;
   startUser(): Promise<void>;
   stopUser(): Promise<void>;
   restartUser(): Promise<void>;
@@ -24,8 +25,11 @@ export class AdminServerService {
     this.runtime = options.runtime;
   }
 
-  status(): ServerStatus {
-    return this.runtime.getUserStatus();
+  status(): ServerStatus & { certificate: CertificateInfo } {
+    return {
+      ...this.runtime.getUserStatus(),
+      certificate: this.runtime.getCertificate(),
+    };
   }
 
   async setOnline(enabled: boolean): Promise<ServerStatus> {
