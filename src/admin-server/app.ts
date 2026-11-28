@@ -18,6 +18,7 @@ import { createAdminPluginsRouter } from './routes/plugins.routes.ts';
 import { createAdminFrpRouter } from './routes/frp.routes.ts';
 import { createAdminCaRouter } from './routes/ca.routes.ts';
 import { createAdminAppRouter } from './routes/app.routes.ts';
+import { createAdminAnnouncementsRouter } from './routes/announcements.routes.ts';
 import type { AdminFrpService } from '../core/services/admin/adminFrpService.ts';
 import type { AdminCaService } from '../core/services/admin/adminCaService.ts';
 import type { AdminUserService } from '../core/services/admin/adminUserService.ts';
@@ -101,6 +102,7 @@ export function createAdminApp(options: AdminAppOptions): Express {
       app.use('/api/admin/system', requireAdmin, createAdminSystemRouter(options.services, options.version, csrf, options.updateManager));
       app.use('/api/admin/files', requireAdmin, createAdminFilesRouter(options.services));
       app.use('/api/admin/plugins', requireAdmin, createAdminPluginsRouter(options.services, csrf));
+      app.use('/api/admin/announcements', requireAdmin, createAdminAnnouncementsRouter(options.services, csrf));
       if (options.adminFrp !== undefined) {
         app.use('/api/admin/frp', requireAdmin, createAdminFrpRouter(options.adminFrp, csrf));
       }
