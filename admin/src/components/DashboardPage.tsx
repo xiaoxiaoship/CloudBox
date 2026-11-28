@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ServerStatus, UserSummary } from '../../../src/shared/ipcTypes.ts';
-import { call, errorMessage } from '../api/ipc.ts';
+import { call, errorMessage, isWebAdmin } from '../api/ipc.ts';
 import { useAdminApi } from '../api/AdminApiContext.tsx';
 import type { ToastState } from './Dialog.tsx';
 import {
@@ -313,18 +313,20 @@ export function DashboardPage({ server, dataDir, refreshServer, notify }: Dashbo
           <p className="text-sm font-medium text-slate-200">{t('admin.dashboard.dataDirectory')}</p>
           <p className="mt-1 select-all truncate text-xs text-slate-500">{dataDir}</p>
         </div>
-        <button
-          type="button"
-          onClick={() =>
-            void call(api.app.openDataDir()).catch((error: unknown) =>
-              notify('error', errorMessage(error)),
-            )
-          }
-          className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-800"
-        >
-          <RefreshIcon className="h-3.5 w-3.5" />
-          {t('admin.dashboard.openInExplorer')}
-        </button>
+        {!isWebAdmin ? (
+          <button
+            type="button"
+            onClick={() =>
+              void call(api.app.openDataDir()).catch((error: unknown) =>
+                notify('error', errorMessage(error)),
+              )
+            }
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-800"
+          >
+            <RefreshIcon className="h-3.5 w-3.5" />
+            {t('admin.dashboard.openInExplorer')}
+          </button>
+        ) : null}
       </section>
     </div>
   );

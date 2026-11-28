@@ -1425,7 +1425,7 @@ export function SettingsPage({
       </CollapsibleSection>
 
 
-<CollapsibleSection>
+{!isWebAdmin ? <CollapsibleSection>
         <div className="flex items-center gap-2">
           <HardDriveIcon className="h-4 w-4 text-emerald-400" />
           <h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.startup-tray')}</h2>
@@ -1445,7 +1445,7 @@ export function SettingsPage({
             保存启动设置
           </button>
         </div>
-      </CollapsibleSection>
+      </CollapsibleSection> : null}
 
 
       <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
