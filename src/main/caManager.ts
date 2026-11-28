@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import { existsSync, readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import {
@@ -31,6 +32,7 @@ export const CA_ERROR = {
 
 export type CaErrorCode = (typeof CA_ERROR)[keyof typeof CA_ERROR];
 const CLIENT_P12_PASSWORD = 'changeit';
+const execFileAsync = promisify(execFile);
 
 export class CaError extends Error {
   readonly code: CaErrorCode;
@@ -346,6 +348,16 @@ export class CaManager {
   }
 
   private async runInstall(): Promise<void> {
+    if (process.platform === 'win32') {
+      // WinSW runs as LocalSystem; mkcert cannot add the CA to that service
+      // account's trust store. Install into LocalMachine\Root with certutil.
+      const certutil = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'certutil.exe');
+      await execFileAsync(certutil, ['-addstore', '-f', 'Root', this.caCertPath], {
+        windowsHide: true,
+        maxBuffer: 4 * 1024 * 1024,
+      });
+      return;
+    }
     if (!this.isPackaged) {
       await this.withCaroot(async () => mkcert.install());
       return;
