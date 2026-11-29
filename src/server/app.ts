@@ -18,7 +18,7 @@ import { createFilesRouter } from './routes/files.routes.ts';
 import { createGuestRouter, createPublicGuestRouter } from './routes/guest.routes.ts';
 import { createHealthRouter } from './routes/health.routes.ts';
 import { createHostingApiRouter, createHostingSiteRouter } from './routes/hosting.routes.ts';
-import { createPluginsRouter } from './routes/plugins.routes.ts';
+import { createExternalPluginsRouter, createPluginsRouter } from './routes/plugins.routes.ts';
 import {
   createPublicSharesRouter,
   createSharesRouter,
@@ -237,6 +237,7 @@ export function createApp(options: CreateAppOptions): Express {
     res.type('text/css').send(services.plugins.getThemeCss());
   });
 
+  app.use('/api/plugins', createExternalPluginsRouter(services));
   app.use(
     '/api/plugins',
     requireUser,

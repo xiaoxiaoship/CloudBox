@@ -10,12 +10,16 @@
     "authToken": {
       "type": "string",
       "default": "CHANGE_ME_BEFORE_USE",
-      "description": "调用本插件 HTTP 路由时必须携带的 X-Auth-Token；部署前必须修改。"
+      "label": "AstrBot 鉴权 Token",
+      "description": "调用插件 HTTP 路由时必须携带 X-Auth-Token；至少 16 字符，部署前必须修改。",
+      "secret": true
     },
     "webhookUrl": {
       "type": "string",
       "default": "",
-      "description": "AstrBot Webhook 地址。留空则不推送事件。"
+      "label": "AstrBot Webhook URL",
+      "description": "可选；留空则不推送事件。"
     }
-  }
+  },
+  "tokenAuth": true
 }

@@ -83,6 +83,14 @@ export interface AdminStatus {
   pluginsDir: string;
 }
 
+export interface PluginConfigField {
+  type: 'string' | 'boolean' | 'number';
+  default?: unknown;
+  label?: string;
+  description?: string;
+  secret?: boolean;
+}
+
 export interface PluginInfo {
   name: string;
   version: string;
@@ -95,6 +103,8 @@ export interface PluginInfo {
   hasWebOverride: boolean;
   adminUiUrl: string | null;
   directory: string;
+  configSchema: Record<string, PluginConfigField>;
+  config: Record<string, unknown>;
 }
 
 export interface CertificateInfo {
@@ -510,6 +520,8 @@ export interface CloudboxApi {
     }) => Promise<Result<PluginInfo[]>>;
     remove: (input: { name: string }) => Promise<Result<PluginInfo[]>>;
     openAdmin: (input: { name: string }) => Promise<Result<null>>;
+    getConfig: (input: { name: string }) => Promise<Result<Record<string, unknown>>>;
+    setConfig: (input: { name: string; config: Record<string, unknown> }) => Promise<Result<Record<string, unknown>>>;
   };
 }
 
@@ -615,4 +627,6 @@ export const IPC = {
   pluginsSetAllowWebOverride: 'plugins:set-allow-web-override',
   pluginsRemove: 'plugins:remove',
   pluginsOpenAdmin: 'plugins:open-admin',
+  pluginsGetConfig: 'plugins:get-config',
+  pluginsSetConfig: 'plugins:set-config',
 } as const;

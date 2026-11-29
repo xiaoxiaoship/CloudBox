@@ -134,6 +134,8 @@ const api: CloudboxApi = {
     setAllowWebOverride: (input) => invoke(IPC.pluginsSetAllowWebOverride, input),
     remove: (input) => invoke(IPC.pluginsRemove, input),
     openAdmin: (input) => invoke(IPC.pluginsOpenAdmin, input),
+    getConfig: (input) => invoke(IPC.pluginsGetConfig, input),
+    setConfig: (input) => invoke(IPC.pluginsSetConfig, input),
   },
 };
 

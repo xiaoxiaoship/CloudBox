@@ -21,6 +21,9 @@ export function PluginsPage({ notify }: PluginsPageProps) {
   const [uninstallName, setUninstallName] = useState<string | null>(null);
   const [overrideName, setOverrideName] = useState<string | null>(null);
   const [previewPlugin, setPreviewPlugin] = useState<PluginInfo | null>(null);
+  const [configPlugin, setConfigPlugin] = useState<PluginInfo | null>(null);
+  const [configValues, setConfigValues] = useState<Record<string, unknown>>({});
+  const [configPending, setConfigPending] = useState(false);
   const pluginFileRef = useRef<HTMLInputElement>(null);
 
   const load = async (): Promise<void> => {
@@ -37,6 +40,31 @@ export function PluginsPage({ notify }: PluginsPageProps) {
   useEffect(() => {
     void load();
   }, []);
+
+  const openConfig = async (plugin: PluginInfo): Promise<void> => {
+    try {
+      const config = await call(api.plugins.getConfig({ name: plugin.name }));
+      setConfigValues(config);
+      setConfigPlugin(plugin);
+    } catch (error) {
+      notify('error', errorMessage(error));
+    }
+  };
+
+  const saveConfig = async (): Promise<void> => {
+    if (!configPlugin) return;
+    setConfigPending(true);
+    try {
+      await call(api.plugins.setConfig({ name: configPlugin.name, config: configValues }));
+      setConfigPlugin(null);
+      notify('success', `插件 ${configPlugin.name} 配置已保存并重新加载`);
+      await load();
+    } catch (error) {
+      notify('error', errorMessage(error));
+    } finally {
+      setConfigPending(false);
+    }
+  };
 
   const importPlugin = async (): Promise<void> => {
     if (isWebAdmin) { pluginFileRef.current?.click(); return; }
@@ -176,10 +204,16 @@ export function PluginsPage({ notify }: PluginsPageProps) {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  {plugin.hasAdminUi ? (
+                  {plugin.hasAdminUi || Object.keys(plugin.configSchema ?? {}).length > 0 ? (
                     <button
                       type="button"
-                      onClick={() => { void call(api.plugins.openAdmin({ name: plugin.name })).catch((error) => notify('error', errorMessage(error))); }}
+                      onClick={() => {
+                        if (Object.keys(plugin.configSchema ?? {}).length > 0) {
+                          void openConfig(plugin);
+                          return;
+                        }
+                        void call(api.plugins.openAdmin({ name: plugin.name })).catch((error) => notify('error', errorMessage(error)));
+                      }}
                       className="rounded-lg border border-slate-700 p-1.5 text-slate-300 transition hover:bg-slate-800"
                       aria-label={t('admin.pluginsPage.configure')}
                       title={t('admin.pluginsPage.configure')}
@@ -240,6 +274,68 @@ export function PluginsPage({ notify }: PluginsPageProps) {
           ))}
         </div>
       )}
+
+      {configPlugin ? (
+        <Modal
+          title={`插件配置 · ${configPlugin.name}`}
+          description="保存后插件会自动重新加载；配置写入插件私有 storage。"
+          onClose={() => !configPending && setConfigPlugin(null)}
+          width="lg"
+          footer={
+            <>
+              <button
+                type="button"
+                onClick={() => setConfigPlugin(null)}
+                disabled={configPending}
+                className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => void saveConfig()}
+                disabled={configPending}
+                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-60"
+              >
+                {configPending ? <Spinner className="h-4 w-4" /> : null}
+                保存配置
+              </button>
+            </>
+          }
+        >
+          <div className="space-y-3">
+            {Object.entries(configPlugin.configSchema ?? {}).map(([key, field]) => (
+              <div key={key} className="rounded-lg border border-slate-800 bg-slate-950/40 p-3">
+                {field.type === 'boolean' ? (
+                  <label className="flex items-center gap-2 text-xs text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(configValues[key])}
+                      onChange={(event) => setConfigValues((current) => ({ ...current, [key]: event.target.checked }))}
+                      className="h-4 w-4 accent-indigo-500"
+                    />
+                    <span className="font-medium">{field.label ?? key}</span>
+                  </label>
+                ) : (
+                  <label className="block text-xs text-slate-400">
+                    <span className="font-medium text-slate-200">{field.label ?? key}</span>
+                    <input
+                      type={field.secret ? 'password' : field.type === 'number' ? 'number' : 'text'}
+                      value={String(configValues[key] ?? '')}
+                      onChange={(event) => setConfigValues((current) => ({
+                        ...current,
+                        [key]: field.type === 'number' ? Number(event.target.value) : event.target.value,
+                      }))}
+                      className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-500"
+                    />
+                  </label>
+                )}
+                {field.description ? <p className="mt-1 text-[11px] leading-4 text-slate-500">{field.description}</p> : null}
+              </div>
+            ))}
+          </div>
+        </Modal>
+      ) : null}
 
       {previewPlugin?.adminUiUrl ? (
         <Modal

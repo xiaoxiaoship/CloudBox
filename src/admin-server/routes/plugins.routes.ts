@@ -37,6 +37,36 @@ export function createAdminPluginsRouter(
     res.json(services.plugins.list());
   });
 
+  router.get('/:name/config', (req, res) => {
+    try {
+      res.json(services.plugins.getConfig(nameOf(req.params.name)));
+    } catch (error) {
+      res.status(404).json({ code: 'PLUGIN_CONFIG_NOT_FOUND', message: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  router.post('/:name/config', csrf, async (req, res) => {
+    try {
+      const config = await services.plugins.setConfig(
+        nameOf(req.params.name),
+        z.record(z.string(), z.unknown()).parse(req.body),
+      );
+      const user = res.locals.adminUser as { id: number };
+      services.audit.record({
+        actorType: 'admin',
+        actorId: user.id,
+        action: 'plugin.config',
+        result: 'success',
+        targetType: 'plugin',
+        targetId: nameOf(req.params.name),
+        detail: { keys: Object.keys(config) },
+      });
+      res.json(config);
+    } catch (error) {
+      res.status(400).json({ code: 'PLUGIN_CONFIG_INVALID', message: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
   router.post('/:name/enabled', csrf, async (req, res) => {
     const input = z.object({ enabled: z.boolean() }).parse(req.body);
     await services.plugins.setEnabled(nameOf(req.params.name), input.enabled);

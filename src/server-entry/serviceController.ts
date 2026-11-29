@@ -110,6 +110,11 @@ export class ServiceController implements AdminServerRuntime {
   /** Startup order: admin first, then user Web, then optional frpc. */
   async start(): Promise<void> {
     await this.startAdmin();
+    await this.context.services.plugins.startAll().catch((error: unknown) => {
+      logger.warn('插件自动启动失败', {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    });
     if (this.context.services.settings.get('server.online')) {
       await this.startUser();
     } else {

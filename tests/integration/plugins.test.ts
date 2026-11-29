@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, it } from 'node:test';
-import { createTestServer, type TestServer } from '../helpers/testServer.ts';
+import { createTestServer, TestClient, type TestServer } from '../helpers/testServer.ts';
 import { makeZip } from '../helpers/zip.ts';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -102,6 +102,11 @@ describe('plugin runtime and web extensions', () => {
     assert.equal(unauthorized.status, 401);
 
     const headers = { 'x-auth-token': 'test-token-at-least-16-chars' };
+    const external = new TestClient(t.client.baseUrl);
+    const externalStatus = await external.request('/api/plugins/astrbot-bridge/status', { headers });
+    assert.equal(externalStatus.status, 200);
+    const externalNoToken = await external.request('/api/plugins/astrbot-bridge/status');
+    assert.equal(externalNoToken.status, 401);
     const status = await t.client.request('/api/plugins/astrbot-bridge/status', { headers });
     assert.equal(status.status, 200);
     const statusBody = (await status.json()) as { ok: boolean; stats: { onlineUsers: number } };

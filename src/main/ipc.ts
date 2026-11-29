@@ -1512,6 +1512,29 @@ export function registerIpc(context: IpcContext): void {
     return null;
   });
 
+  register(IPC.pluginsGetConfig, z.object({ name: z.string().min(1).max(64) }), (input) => {
+    return context.services.plugins.getConfig(input.name);
+  });
+
+  register(
+    IPC.pluginsSetConfig,
+    z.object({ name: z.string().min(1).max(64), config: z.record(z.string(), z.unknown()) }),
+    async (input) => {
+      const admin = actor();
+      const config = await context.services.plugins.setConfig(input.name, input.config);
+      context.services.audit.record({
+        actorType: 'admin',
+        actorId: admin.id,
+        action: 'plugin.config',
+        result: 'success',
+        targetType: 'plugin',
+        targetId: input.name,
+        detail: { keys: Object.keys(input.config) },
+      });
+      return config;
+    },
+  );
+
   register(IPC.pluginsRemove, z.object({ name: z.string().min(1) }), async (input) => {
     const admin = actor();
     const result = await context.services.plugins.uninstall(input.name);

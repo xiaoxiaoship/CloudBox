@@ -362,6 +362,11 @@ export function createHttpAdminApi(): AdminApi {
         window.open(`/api/admin/plugins/${input.name}/admin/index.html`, '_blank', 'noopener,noreferrer');
         return null;
       }),
+      getConfig: (input) => resultOf(() => request(`/api/admin/plugins/${input.name}/config`)),
+      setConfig: (input) => resultOf(() => request(`/api/admin/plugins/${input.name}/config`, {
+        method: 'POST',
+        body: JSON.stringify(input.config),
+      })),
     },
   };
 }

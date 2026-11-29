@@ -1,6 +1,6 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { cp, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { statSync } from 'node:fs';
 import path from 'node:path';
@@ -8,6 +8,14 @@ import AdmZip from 'adm-zip';
 import type { PluginRepository, PluginRecord } from '../db/repositories/pluginRepo.ts';
 import type { EventBus } from './eventBus.ts';
 import type { SettingsService } from './settingsService.ts';
+
+export interface PluginConfigField {
+  type: 'string' | 'boolean' | 'number';
+  default?: unknown;
+  label?: string;
+  description?: string;
+  secret?: boolean;
+}
 
 export interface PluginManifest {
   name: string;
@@ -18,6 +26,10 @@ export interface PluginManifest {
   previews?: string[];
   /** Optional external settings page opened in the browser. */
   adminUrl?: string;
+  /** Optional configuration schema rendered by plugin management. */
+  config?: Record<string, PluginConfigField>;
+  /** Allow token-only external calls to this plugin's HTTP routes. */
+  tokenAuth?: boolean;
 }
 
 export interface PluginStatus extends PluginRecord {
@@ -28,6 +40,8 @@ export interface PluginStatus extends PluginRecord {
   hasWebOverride: boolean;
   adminUiUrl: string | null;
   directory: string;
+  configSchema: Record<string, PluginConfigField>;
+  config: Record<string, unknown>;
 }
 
 export interface PluginUiSlot {
@@ -171,6 +185,29 @@ function normalizePreviews(value: unknown): string[] {
   return result;
 }
 
+function normalizeConfigSchema(value: unknown): Record<string, PluginConfigField> {
+  if (typeof value !== 'object' || value === null) return {};
+  const result: Record<string, PluginConfigField> = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!/^[A-Za-z0-9._-]{1,100}$/.test(key)) continue;
+    if (typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean') {
+      result[key] = { type: typeof raw === 'number' ? 'number' : typeof raw === 'boolean' ? 'boolean' : 'string', default: raw };
+      continue;
+    }
+    if (typeof raw !== 'object' || raw === null) continue;
+    const field = raw as Record<string, unknown>;
+    const type = field.type === 'boolean' || field.type === 'number' ? field.type : 'string';
+    result[key] = {
+      type,
+      ...(field.default === undefined ? {} : { default: field.default }),
+      ...(typeof field.label === 'string' ? { label: field.label } : {}),
+      ...(typeof field.description === 'string' ? { description: field.description } : {}),
+      ...(field.secret === true ? { secret: true } : {}),
+    };
+  }
+  return result;
+}
+
 function parseManifestText(text: string): PluginManifest {
   const manifest = JSON.parse(text) as PluginManifest;
   if (!NAME_PATTERN.test(manifest.name ?? '')) {
@@ -185,6 +222,9 @@ function parseManifestText(text: string): PluginManifest {
     description: typeof manifest.description === 'string' ? manifest.description : '',
     author: typeof manifest.author === 'string' ? manifest.author : '',
     previews: normalizePreviews(manifest.previews),
+    ...(typeof manifest.adminUrl === 'string' ? { adminUrl: manifest.adminUrl } : {}),
+    ...(manifest.tokenAuth === true ? { tokenAuth: true } : {}),
+    config: normalizeConfigSchema(manifest.config),
   };
 }
 
@@ -334,6 +374,7 @@ export class PluginService {
     const manifest = JSON.parse(record.manifestJson) as PluginManifest;
     const configuredAdminUrl = typeof manifest.adminUrl === 'string' && /^https?:\/\//i.test(manifest.adminUrl) ? manifest.adminUrl : null;
     const hasAdminUi = configuredAdminUrl !== null || existsSync(path.join(directory, 'admin-ui', 'index.html'));
+    const configSchema = normalizeConfigSchema(manifest.config);
     return {
       ...record,
       previews,
@@ -343,7 +384,63 @@ export class PluginService {
       hasWebOverride: existsSync(path.join(directory, 'web-override', 'index.html')),
       adminUiUrl: configuredAdminUrl ?? (hasAdminUi ? `plugin-admin://${record.name}/index.html` : null),
       directory,
+      configSchema,
+      config: this.readPluginConfig(record.name, configSchema),
     };
+  }
+
+  private readPluginConfig(name: string, schema: Record<string, PluginConfigField>): Record<string, unknown> {
+    const values: Record<string, unknown> = {};
+    for (const [key, field] of Object.entries(schema)) {
+      if (field.default !== undefined) values[key] = field.default;
+    }
+    const file = path.join(this.pluginRoot, '.storage', name, 'config.json');
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+      for (const key of Object.keys(schema)) {
+        if (Object.prototype.hasOwnProperty.call(parsed, key)) values[key] = parsed[key];
+      }
+    } catch {
+      // Missing or invalid config uses schema defaults.
+    }
+    return values;
+  }
+
+  getConfig(name: string): Record<string, unknown> {
+    this.scanInstalled();
+    const record = this.plugins.get(name);
+    if (record === null) throw new Error('插件不存在');
+    const manifest = JSON.parse(record.manifestJson) as PluginManifest;
+    return this.readPluginConfig(name, normalizeConfigSchema(manifest.config));
+  }
+
+  async setConfig(name: string, values: Record<string, unknown>): Promise<Record<string, unknown>> {
+    this.scanInstalled();
+    const record = this.plugins.get(name);
+    if (record === null) throw new Error('插件不存在');
+    const manifest = JSON.parse(record.manifestJson) as PluginManifest;
+    const schema = normalizeConfigSchema(manifest.config);
+    const next = this.readPluginConfig(name, schema);
+    for (const [key, value] of Object.entries(values)) {
+      const field = schema[key];
+      if (field === undefined) throw new Error(`未知插件配置项：${key}`);
+      if (field.type === 'boolean') {
+        if (typeof value !== 'boolean') throw new Error(`${key} 必须是布尔值`);
+      } else if (field.type === 'number') {
+        if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`${key} 必须是数字`);
+      } else if (typeof value !== 'string' || value.length > 8_000) {
+        throw new Error(`${key} 必须是不超过 8000 字符的字符串`);
+      }
+      next[key] = value;
+    }
+    const file = path.join(this.pluginRoot, '.storage', name, 'config.json');
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+    if (this.children.has(name)) {
+      await this.stop(name);
+      await this.start(name);
+    }
+    return next;
   }
 
   async importFolder(source: string): Promise<PluginStatus[]> {
