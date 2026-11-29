@@ -119,6 +119,27 @@ allow_guest_mode
 
 `security.*`、WAF/IPS、封禁/解封、安全计数等会被 CloudBox 拒绝，AstrBot 端不会获得这些能力。
 
+## AI 直接调用（LLM Tools）
+
+除 QQ 指令外，插件还向 AstrBot 注册了 4 个 LLM 工具，AstrBot 的 AI 可以在自然语言对话中直接调用：
+
+```text
+cloudbox_status   查询云盘状态
+cloudbox_bans     查询封禁列表（只读）
+cloudbox_set      修改白名单常规设置
+cloudbox_frp      查看/启动/停止/重启 FRP
+```
+
+例如可以对 AstrBot 说：
+
+```text
+看一下 CloudBox 现在在线多少人
+把 CloudBox 的 frp 停掉
+把公开注册打开
+```
+
+这些工具仍然使用同一个 CloudBox 端点和 X-Auth-Token，安全边界与指令模式一致。
+
 ## 异常提示
 
 - 网盘未启动/地址错误：提示无法连接 CloudBox。

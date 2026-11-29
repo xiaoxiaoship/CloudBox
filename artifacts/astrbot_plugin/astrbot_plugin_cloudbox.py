@@ -13,6 +13,7 @@ from typing import Any
 
 import aiohttp
 
+from astrbot.api import llm_tool
 from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star, register
 
@@ -124,6 +125,96 @@ class CloudBoxPlugin(Star):
         if len(bans) > 20:
             lines.append(f"……其余 {len(bans) - 20} 条已省略")
         return "\n".join(lines)
+
+    @staticmethod
+    def _coerce_setting_value(raw: str) -> Any:
+        if raw.lower() in ("true", "false"):
+            return raw.lower() == "true"
+        if raw.isdigit():
+            return int(raw)
+        return raw
+
+    @llm_tool(name="cloudbox_status")
+    async def cloudbox_status_tool(self, event: AstrMessageEvent) -> str:
+        """查询 CloudBox 网盘当前状态，包括在线用户、运行时间和内存占用。"""
+        try:
+            status, payload = await self._request("GET", "/status")
+            if status != 200:
+                return self._error_text(status, payload)
+            return self._format_status(payload.get("stats") or {})
+        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            return f"无法连接 CloudBox：{exc}"
+        except ValueError as exc:
+            return str(exc)
+
+    @llm_tool(name="cloudbox_bans")
+    async def cloudbox_bans_tool(self, event: AstrMessageEvent) -> str:
+        """查询 CloudBox 当前封禁的 IP 或账户列表（只读）。"""
+        try:
+            status, payload = await self._request("GET", "/bans")
+            if status != 200:
+                return self._error_text(status, payload)
+            return self._format_bans(payload.get("bans") or [])
+        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            return f"无法连接 CloudBox：{exc}"
+        except ValueError as exc:
+            return str(exc)
+
+    @llm_tool(name="cloudbox_set")
+    async def cloudbox_set_tool(
+        self, event: AstrMessageEvent, key: str, value: str
+    ) -> str:
+        """修改 CloudBox 白名单内的常规设置（不允许安全策略、WAF、封禁类设置）。
+
+        Args:
+            key(string): 设置项，例如 allow_public_registration 或 user.defaultQuotaBytes
+            value(string): 新值，布尔值填 true/false，数字直接填写
+        """
+        try:
+            status, payload = await self._request(
+                "POST",
+                "/settings",
+                {"key": key, "value": self._coerce_setting_value(value)},
+            )
+            if status != 200:
+                return self._error_text(status, payload)
+            return f"CloudBox 设置已更新：{key} = {value}"
+        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            return f"无法连接 CloudBox：{exc}"
+        except ValueError as exc:
+            return str(exc)
+
+    @llm_tool(name="cloudbox_frp")
+    async def cloudbox_frp_tool(self, event: AstrMessageEvent, action: str) -> str:
+        """查看或控制 CloudBox 的 FRP 状态。
+
+        Args:
+            action(string): status、start、stop 或 restart
+        """
+        action = action.strip().lower()
+        if action not in ("status", "start", "stop", "restart"):
+            return "action 只允许 status、start、stop、restart"
+        try:
+            if action == "status":
+                status, payload = await self._request("GET", "/frp")
+            else:
+                status, payload = await self._request(
+                    "POST", "/frp", {"action": action}
+                )
+            if status != 200:
+                return self._error_text(status, payload)
+            frp = payload.get("frp") or {}
+            return (
+                "CloudBox FRP\n"
+                f"可用：{frp.get('available', False)}\n"
+                f"运行中：{frp.get('running', False)}\n"
+                f"PID：{frp.get('pid') or '-'}\n"
+                f"错误：{frp.get('error') or '-'}"
+            )
+        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            return f"无法连接 CloudBox：{exc}"
+        except ValueError as exc:
+            return str(exc)
 
     @filter.command("cb_status")
     async def cb_status(self, event: AstrMessageEvent):
