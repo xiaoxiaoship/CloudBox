@@ -61,6 +61,18 @@ module.exports = async function activate(ctx) {
     return null;
   }
 
+  // Never expose frp token or full config to QQ users.
+  function sanitizeFrpStatus(status) {
+    if (!status || typeof status !== 'object') return status;
+    return {
+      available: Boolean(status.available),
+      running: Boolean(status.running),
+      pid: status.pid ?? null,
+      configPath: status.configPath ?? null,
+      error: status.error ?? null,
+    };
+  }
+
   const router = ctx.createRouter();
 
   router.get('/status', async (req) => {
@@ -121,7 +133,7 @@ module.exports = async function activate(ctx) {
     return {
       status: 200,
       headers: { 'content-type': 'application/json' },
-      body: { ok: true, frp: status },
+      body: { ok: true, frp: sanitizeFrpStatus(status) },
     };
   });
 
@@ -146,7 +158,7 @@ module.exports = async function activate(ctx) {
       return {
         status: 200,
         headers: { 'content-type': 'application/json' },
-        body: { ok: true, action, frp: status },
+        body: { ok: true, action, frp: sanitizeFrpStatus(status) },
       };
     } catch (error) {
       return {
