@@ -1,68 +1,87 @@
-# 服务器网络 ACL 记录（Hyper-V）
+# 服务器网络 ACL 记录（Hyper-V，实际执行版）
 
 > 记录时间：2026-11-29
-> 作用对象：Hyper-V 虚拟机 `网盘`
-> 类型：**虚拟机网卡扩展 ACL（出站）**，不是 Windows 防火墙规则。
+> 主机：`WIN-LQTQRA6N6SM`
+> VM：`网盘`（VMId `ee18a2c8-7f2e-4b27-97f6-629bcd7637b2`）
+> 网卡：`网络适配器`
+> 虚拟交换机：`新建虚拟交换机`
+>
+> 本文件记录的是**实际执行结果**，不是最初计划脚本。
 
-## 当前规则
+## 实际生效的 ACL
 
-执行顺序与权重如下：
+| 权重 | 动作 | 方向 | LocalPort | RemoteIPAddress | RemotePort | Protocol | Stateful |
+|---:|---|---|---:|---|---|---|---|
+| 20 | Allow | Outbound | 22 | ANY | ANY | TCP | False |
+| 21 | Allow | Outbound | 8686 | ANY | ANY | TCP | False |
+| 22 | Allow | Outbound | 1250 | ANY | ANY | TCP | False |
+| 23 | Allow | Outbound | 6185 | ANY | ANY | TCP | False |
+| 10 | Deny | Outbound | ANY | 10.0.0.0/8 | ANY | ANY | False |
+| 11 | Deny | Outbound | ANY | 172.16.0.0/12 | ANY | ANY | False |
+| 12 | Deny | Outbound | ANY | 192.168.0.0/16 | ANY | ANY | False |
 
-| 权重 | 动作 | 方向 | 条件 | 目的 |
-|---:|---|---|---|---|
-| 1 | Allow | Outbound | Stateful=true | 放行状态化回包 |
-| 10 | Deny | Outbound | 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 | 默认禁止访问内网 |
-| 20 | Allow | Outbound | 内网网段，TCP 22 | SSH |
-| 20 | Allow | Outbound | 内网网段，TCP 8686 | CloudBox 用户 Web |
-| 20 | Allow | Outbound | 内网网段，TCP 1250 | CloudBox 管理端 |
-| 20 | Allow | Outbound | 内网网段，TCP 6185 | AstrBot WebUI |
+`Get-VMNetworkAdapterExtendedAcl -VMName "网盘"` 当前至少会显示这些规则；其中 22 端口规则已实际验证存在。
 
-完整命令：
+## 必须注意：这批规则和最初意图不一致
+
+最初想限制“服务器主动访问内网的目标端口”，但实际命令用了：
 
 ```powershell
-# 1. 清空旧规则
-Remove-VMNetworkAdapterExtendedAcl -VMName "网盘" -Confirm:$false
-
-# 2. 状态化回包
-Add-VMNetworkAdapterExtendedAcl -VMName "网盘" -Action Allow -Direction Outbound -Stateful $true -Weight 1
-
-# 3. 默认拦截服务器主动访问内网
-Add-VMNetworkAdapterExtendedAcl -VMName "网盘" -Action Deny -Direction Outbound `
-  -RemoteIPAddress "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16" -Weight 10
-
-# 4. 内网出站端口白名单
-Add-VMNetworkAdapterExtendedAcl -VMName "网盘" -Action Allow -Direction Outbound `
-  -RemoteIPAddress "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16" `
-  -RemotePort 22 -Protocol TCP -Weight 20
-Add-VMNetworkAdapterExtendedAcl -VMName "网盘" -Action Allow -Direction Outbound `
-  -RemoteIPAddress "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16" `
-  -RemotePort 8686 -Protocol TCP -Weight 20
-Add-VMNetworkAdapterExtendedAcl -VMName "网盘" -Action Allow -Direction Outbound `
-  -RemoteIPAddress "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16" `
-  -RemotePort 1250 -Protocol TCP -Weight 20
-Add-VMNetworkAdapterExtendedAcl -VMName "网盘" -Action Allow -Direction Outbound `
-  -RemoteIPAddress "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16" `
-  -RemotePort 6185 -Protocol TCP -Weight 20
+-LocalPort 22
+-LocalPort 8686
+-LocalPort 1250
+-LocalPort 6185
 ```
 
-## 关键理解
+**Outbound 方向的 `LocalPort` 是本机源端口，不是目标端口。**
 
-- 这是 **VM 出站 ACL**，不是入站规则；外部访问 6185/1250/8686 是否可达，不由此 ACL 直接决定。
-- 规则 3 只拦内网私网地址；公网出站默认是放行的，所以 AstrBot 访问 `bots.qq.com`、CloudBox 访问 GitHub 等不受影响。
-- 规则 1 的 `Stateful=true` 只负责已建立连接的回包，不能替代规则 4 的主动出站白名单。
-- 规则 4 的权重 20 必须高于规则 3 的 10，否则会被 Deny 覆盖。
-- 新增内网目的端口时，照规则 4 增加 `Allow/Outbound/Weight 20`；不要把规则 3 的 Deny 删除。
-- 检查当前 ACL 用：
+因此这 4 条 Allow **不会**放行“访问远程 192.168.x.x 的 8686/1250/6185”：
+
+- 访问远端 `192.168.3.178:8686` 时，本机源端口是随机端口，命中不了 `LocalPort 8686`
+- 相反，只允许“本机源端口刚好是 8686”的出站连接
+- 三条 Deny 又覆盖了所有 10/8、172.16/12、192.168/16 目标
+
+**直接影响：** AstrBot 访问 CloudBox 的 `https://192.168.3.178:8686` 很可能被 192.168/16 的 Deny 拦住；当前 ACL 并没有真正放行这个目标。
+
+## 执行中失败/未生效的规则
+
+| 命令 | 结果 |
+|---|---|
+| `-Stateful $true -Weight 1` | 失败 `0x80070057`，没有状态化回包规则 |
+| 初始 `-RemotePort 8686 -Weight 20` | 失败 `0x800700B7`（文件已存在/重复） |
+| 初始 `-RemotePort 1250 -Weight 20` | 失败 `0x800700B7` |
+| `-RemoteIPAddress "10/8,172.16/12,192.168/16" -Weight 10` | 失败 `0x80070057`，后拆成三条 Deny |
+| `Remove-VMNetworkAdapterExtendedAcl -VMName "网盘"` | 因缺少 `Weight` 参数进入交互提示 |
+| `Remove-VMNetworkAdapterExtendedAcl ... -All` | 该版本没有 `-All` 参数 |
+
+## 如果目标是“允许访问远端指定端口”
+
+应使用 `RemotePort`，而不是 `LocalPort`，例如：
+
+```powershell
+Add-VMNetworkAdapterExtendedAcl -VMName "网盘" -Action Allow -Direction Outbound `
+  -RemoteIPAddress "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16" `
+  -RemotePort 8686 -Protocol TCP -Weight 30
+```
+
+同时要保留高于 Deny 权重的 Allow；当前 Deny 权重为 10/11/12，Allow 至少应高于对应 Deny。若需要状态化回包，先修复 `-Stateful $true` 的参数错误，或明确使用双向规则。
+
+## 检查与清理
 
 ```powershell
 Get-VMNetworkAdapterExtendedAcl -VMName "网盘"
 ```
 
-不要只查 `Get-NetFirewallRule`，两者不是同一层。
+删除规则时必须带权重/方向等标识；不要使用不存在的 `-All`。例如：
 
-## 已知边界
+```powershell
+Remove-VMNetworkAdapterExtendedAcl -VMName "网盘" -Direction Outbound -Weight 20 -Confirm:$false
+```
 
-- AstrBot 调用 CloudBox 的 `https://192.168.3.178:8686` 走 8686 白名单。
-- AstrBot WebUI 的 6185 需要从内网访问；入站放行需另行检查 Windows 防火墙/Hyper-V 主机策略。
-- SSH 22 只在此处放行“从 VM 主动出站到内网 22”，不表示外部能入站 SSH。
-- 如果以后新增私有服务端口（例如邮件、数据库、内部 API），必须同步补 ACL，否则表现为超时而不是连接拒绝。
+## 记住的边界
+
+- 这是 Hyper-V 主机上的 VM 网卡出站 ACL，不是 Windows 防火墙，也不是入站 ACL。
+- 外部访问 6185/1250/8686 的入站是否可达，不由这批规则决定。
+- 公网出站未被 Deny 私网规则覆盖；但 `Stateful=False` 时回包行为需额外验证。
+- 排查 AstrBot 连不上 CloudBox 时，先看 `RemotePort` 是否真的放行，而不是只看 `LocalPort`。
+- 不要重复执行最初的组合脚本；当前已存在部分规则，重复执行会再次出现 `0x800700B7`。
