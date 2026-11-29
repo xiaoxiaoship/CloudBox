@@ -504,7 +504,7 @@ export function registerIpc(context: IpcContext): void {
       return serverStatus(context);
     }
 
-    if (!(await isPortAvailable(input.port))) {
+    if (!(await isPortAvailable(input.port, context.services.settings.get('server.bind')))) {
       throw new ServerError(
         SERVER_ERROR.PORT_IN_USE,
         `端口 ${input.port} 已被占用，请换一个端口`,
@@ -583,13 +583,13 @@ export function registerIpc(context: IpcContext): void {
     }
 
     if (current.running) {
-      if (current.port !== input.port && !(await isPortAvailable(input.port))) {
+      if (current.port !== input.port && !(await isPortAvailable(input.port, context.services.settings.get('server.bind')))) {
         throw new ServerError(
           SERVER_ERROR.PORT_IN_USE,
           `端口 ${input.port} 已被占用，请换一个端口`,
         );
       }
-    } else if (!(await isPortAvailable(input.port))) {
+    } else if (!(await isPortAvailable(input.port, context.services.settings.get('server.bind')))) {
       throw new ServerError(
         SERVER_ERROR.PORT_IN_USE,
         `端口 ${input.port} 已被占用，请换一个端口`,

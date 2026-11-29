@@ -143,7 +143,7 @@ export class ServiceController implements AdminServerRuntime {
       );
     }
 
-    if (!(await isPortAvailable(this.adminPort, '0.0.0.0'))) {
+    if (!(await isPortAvailable(this.adminPort, '::'))) {
       throw new HeadlessServiceError(
         'ADMIN_PORT_IN_USE',
         `管理端端口 ${this.adminPort} 已被占用，进程将退出`,
@@ -180,7 +180,7 @@ export class ServiceController implements AdminServerRuntime {
     });
 
     const server = await new Promise<Server>((resolve, reject) => {
-      const instance = this.adminApp!.listen(this.adminPort, '0.0.0.0');
+      const instance = this.adminApp!.listen({ port: this.adminPort, host: '::', ipv6Only: false });
       instance.once('listening', () => resolve(instance));
       instance.once('error', (error: NodeJS.ErrnoException) => {
         instance.close();
@@ -201,7 +201,7 @@ export class ServiceController implements AdminServerRuntime {
       this.context.adminAuth.deleteExpired();
     }, 60 * 60_000);
     this.sessionCleanupTimer.unref();
-    logger.info(`管理端 Web 已启动：http://0.0.0.0:${this.adminPort}/api/admin/health`);
+    logger.info(`管理端 Web 已启动：http://localhost:${this.adminPort}/api/admin/health（IPv4/IPv6 双栈）`);
   }
 
   async startUser(): Promise<void> {

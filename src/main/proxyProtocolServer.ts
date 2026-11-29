@@ -89,7 +89,8 @@ export class ProxyProtocolServer {
     this.server = server;
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
-      server.listen(this.options.port, this.options.bind ?? '0.0.0.0', () => resolve());
+      const host = this.options.bind ?? '::';
+      server.listen({ port: this.options.port, host, ipv6Only: false }, () => resolve());
     });
   }
 

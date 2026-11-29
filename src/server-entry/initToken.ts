@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { listLanIps } from '../main/serverController.ts';
+import { formatHostForUrl, listLanIps } from '../main/serverController.ts';
 import type { SettingsService } from '../core/services/settingsService.ts';
 
 export const INIT_TOKEN_TTL_MS = 24 * 60 * 60_000;
@@ -71,7 +71,7 @@ export class InitTokenService {
     return {
       required: true,
       token,
-      url: `http://${host}:${port}/setup?token=${encodeURIComponent(token)}`,
+      url: `http://${formatHostForUrl(host)}:${port}/setup?token=${encodeURIComponent(token)}`,
       expiresAt: stored.expiresAt,
     };
   }

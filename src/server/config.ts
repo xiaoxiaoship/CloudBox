@@ -4,7 +4,7 @@ import type { LogLevel } from '../shared/logger.ts';
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1024).max(65_535).default(8686),
-  BIND: z.string().min(1).default('0.0.0.0'),
+  BIND: z.string().min(1).default('::'),
   DATA_DIR: z.string().min(1).optional(),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 });

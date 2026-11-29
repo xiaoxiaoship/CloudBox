@@ -44,14 +44,14 @@ Source: "{#StageDir}\CloudBoxService.xml"; DestDir: "{app}"; Flags: ignoreversio
 Source: "{#StageDir}\CloudBoxService.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\CloudBox 管理端"; Filename: "http://127.0.0.1:1250/"
+Name: "{group}\CloudBox 管理端"; Filename: "http://localhost:1250/"
 Name: "{group}\CloudBox 数据目录"; Filename: "{commonappdata}\CloudBox"
 Name: "{group}\卸载 CloudBox"; Filename: "{uninstallexe}"
 
 [Run]
 Filename: "{app}\CloudBoxService.exe"; Parameters: "install"; Flags: runhidden waituntilterminated
 Filename: "{app}\CloudBoxService.exe"; Parameters: "start"; Flags: runhidden waituntilterminated
-Filename: "http://127.0.0.1:1250/"; Description: "打开 CloudBox 管理端"; Flags: postinstall shellexec unchecked
+Filename: "http://localhost:1250/"; Description: "打开 CloudBox 管理端"; Flags: postinstall shellexec unchecked
 
 [UninstallRun]
 Filename: "{app}\CloudBoxService.exe"; Parameters: "stop"; Flags: runhidden waituntilterminated

@@ -223,7 +223,7 @@ admin_csrf  非 HttpOnly, SameSite=Strict, Secure when HTTPS
 `createIntranetOnly` 直接读 socket 地址：
 
 - 不信任 `X-Forwarded-For`
-- 允许 loopback / RFC1918 / ULA / link-local
+- 允许 loopback / RFC1918 / ULA / link-local；管理端双栈监听
 - 拒绝时返回 403 并写审计
 - 可在设置中关闭，关闭需红色确认
 

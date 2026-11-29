@@ -112,7 +112,7 @@ const DEFINITIONS: SettingDefinitions = {
   'server.httpsEnabled': { schema: z.boolean(), fallback: false },
   'server.mtlsEnabled': { schema: z.boolean(), fallback: false },
   'server.port': { schema: z.number().int().min(1024).max(65_535), fallback: 8686 },
-  'server.bind': { schema: z.string().min(1), fallback: '0.0.0.0' },
+  'server.bind': { schema: z.string().min(1), fallback: '::' },
   'server.autoStart': { schema: z.boolean(), fallback: false },
   'adminWeb.intranetOnly': { schema: z.boolean(), fallback: true },
   'system.updateRepo': { schema: z.string().min(3).max(200), fallback: 'xiaoxiaoship/CloudBox' },

@@ -182,10 +182,19 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
     return () => window.clearInterval(timer);
   }, [refreshFrp]);
 
+  const isLoopbackUrl = (url: string): boolean => {
+    try {
+      const host = new URL(url).hostname;
+      return host === '127.0.0.1' || host === '::1' || host === '[::1]' || host === 'localhost';
+    } catch {
+      return false;
+    }
+  };
+
   const urls = server?.running
     ? [
-        `${server.protocol}://127.0.0.1:${server.port}`,
-        ...server.urls.filter((url) => !url.includes('127.0.0.1')),
+        `${server.protocol}://localhost:${server.port}`,
+        ...server.urls.filter((url) => !isLoopbackUrl(url)),
       ]
     : [];
 
@@ -196,7 +205,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
     }
     if (!urls.includes(selectedUrl)) {
       // 优先选择局域网地址，二维码才能被手机扫描访问
-      const preferred = server?.urls.find((url) => !url.includes('127.0.0.1')) ?? urls[0]!;
+      const preferred = server?.urls.find((url) => !isLoopbackUrl(url)) ?? urls[0]!;
       setSelectedUrl(preferred);
     }
   }, [server?.protocol, server?.port, server?.running, selectedUrl, urls]);
@@ -456,7 +465,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
               <h2 className="text-sm font-semibold text-slate-100">本地 Web 服务</h2>
               <p className="mt-1 text-xs text-slate-500">
                 {server?.running
-                  ? `运行中 · ${server.protocol.toUpperCase()} · 0.0.0.0:${server.port}`
+                  ? `运行中 · ${server.protocol.toUpperCase()} · ${server.bind}:${server.port}`
                   : '离线模式：不监听端口，仅本机管理'}
               </p>
             </div>

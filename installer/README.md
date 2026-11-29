@@ -22,6 +22,11 @@ certificate before public distribution if this is not acceptable.
 6. Install Inno Setup 6 and run `installer\build-server.ps1` (or `ISCC.exe installer\inno\CloudBox.iss`).
    The build prepares `release\server-stage`, runs `npm prune --omit=dev`, then compiles.
 
+7. For the no-service Server portable ZIP, run `installer\build-server-portable.ps1`
+   after the server stage exists. It adds `start-server.cmd` and writes
+   `release\CloudBox-Server-Portable-1.0.3-x64.zip`. The portable package stores
+   data in its own `data` directory via `CLOUDBOX_DATA_DIR`.
+
 ## Service behavior
 
 - Service name: `CloudBox`

@@ -44,22 +44,42 @@ export interface ServerStatus {
   autoStart: boolean;
 }
 
+/** Format a host for a URL; IPv6 literals must be bracketed. */
+export function formatHostForUrl(host: string): string {
+  const trimmed = host.replace(/^\[|\]$/g, '').replace(/%.+$/, '');
+  return trimmed.includes(':') ? `[${trimmed}]` : trimmed;
+}
+
 export function listLanIps(): string[] {
   const result: string[] = [];
   const interfaces = os.networkInterfaces();
 
   for (const entries of Object.values(interfaces)) {
     for (const entry of entries ?? []) {
-      if (entry.family === 'IPv4' && !entry.internal) {
+      if (entry.internal) continue;
+      const isIpv4 = String(entry.family) === 'IPv4';
+      if (isIpv4) {
         result.push(entry.address);
+        continue;
       }
+      // Link-local IPv6 needs a zone id and cannot be used in a standard URL.
+      const address = entry.address.replace(/%.+$/, '');
+      if (address.toLowerCase().startsWith('fe80:')) continue;
+      if (address === '::1') continue;
+      result.push(address);
     }
   }
 
   return [...new Set(result)];
 }
 
-export function isPortAvailable(port: number, bind = '0.0.0.0'): Promise<boolean> {
+/** Normalize a configured bind; 0.0.0.0 becomes dual-stack ::. */
+export function normalizeListenBind(bind: string | undefined): string {
+  if (bind === undefined || bind.trim() === '' || bind === '0.0.0.0') return '::';
+  return bind.trim();
+}
+
+export function isPortAvailable(port: number, bind = '::'): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const tester = createNetServer();
 
@@ -69,7 +89,8 @@ export function isPortAvailable(port: number, bind = '0.0.0.0'): Promise<boolean
     });
 
     try {
-      tester.listen(port, bind);
+      const host = normalizeListenBind(bind);
+      tester.listen({ port, host, ipv6Only: false });
     } catch {
       resolve(false);
     }
@@ -125,7 +146,7 @@ export class ServerController {
     this.version = options.version;
     this.webDist = options.webDist;
     this.configuredPort = options.port;
-    this.bind = options.bind ?? '0.0.0.0';
+    this.bind = normalizeListenBind(options.bind);
     this.httpsEnabled = options.httpsEnabled ?? false;
     this.mtlsEnabled = options.mtlsEnabled ?? false;
     this.getTlsOptions = options.getTlsOptions ?? null;
@@ -144,7 +165,7 @@ export class ServerController {
     const protocol: ServerProtocol =
       this.activeProtocol ?? (this.httpsEnabled ? 'https' : 'http');
     const lanIps = listLanIps();
-    const urls = lanIps.map((ip) => `${protocol}://${ip}:${port}`);
+    const urls = lanIps.map((ip) => `${protocol}://${formatHostForUrl(ip)}:${port}`);
     const traffic = getTrafficSnapshot();
 
     return {

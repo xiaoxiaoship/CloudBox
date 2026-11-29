@@ -7,6 +7,7 @@ import { logger, setLogLevel } from '../shared/logger.ts';
 import { getAppVersion } from '../shared/version.ts';
 import { createApp } from './app.ts';
 import { loadServerConfig } from './config.ts';
+import { formatHostForUrl } from '../main/serverController.ts';
 
 function bootstrap(): void {
   const config = loadServerConfig();
@@ -37,7 +38,7 @@ function bootstrap(): void {
   const app = createApp({ services, version: getAppVersion() });
 
   const server = app.listen(config.port, config.bind, () => {
-    const host = config.bind === '0.0.0.0' || config.bind === '::' ? 'localhost' : config.bind;
+    const host = config.bind === '0.0.0.0' || config.bind === '::' ? 'localhost' : formatHostForUrl(config.bind);
     logger.info(`CloudBox 已启动：http://${host}:${config.port}/health`);
   });
 

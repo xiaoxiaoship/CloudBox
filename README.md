@@ -45,6 +45,13 @@ CloudBox 提供两种运行形态，二者共用同一套用户、文件、安�
 - 自动生成 frpc 配置，支持启动、停止、重启和日志查看。
 - **frp 只映射用户 Web；管理 Web 1250 不应映射。**
 
+### IPv6 与双栈
+
+- GUI 与 Web 管理版的用户 Web 默认监听 `::`，Windows 下同时接受 IPv4/IPv6；旧配置中的 `0.0.0.0` 自动按双栈处理。
+- 管理 Web 1250 也改为双栈监听，内网限制仍会区分 IPv4 loopback、IPv6 loopback、ULA 与公网 IPv6。
+- 访问地址自动加方括号，例如 `https://[2001:db8::10]:8686`；证书 SAN 会包含本机局域网 IPv6（不含需要 `%网卡` 的链路本地地址）。
+- 使用 IPv6 时请在 Windows 防火墙同时放行对应端口的 IPv4/IPv6 入站；frp 的 `localIP` 仍固定 `127.0.0.1`，不要改。
+
 ### 一键 CA 与 HTTPS
 
 - 私有 CA 创建、安装到系统信任库、导出客户端证书。
@@ -101,6 +108,15 @@ CloudBox 提供两种运行形态，二者共用同一套用户、文件、安�
 
 ## 快速开始
 
+### 版本产物
+
+| 产物 | 用途 |
+|---|---|
+| `CloudBox-Setup-1.0.3-x64.exe` | 桌面版安装包（NSIS） |
+| `CloudBox-Portable-1.0.3-x64.exe` | 桌面版便携包 |
+| `CloudBox-Server-1.0.3-x64.exe` | Windows Server 服务安装包（WinSW/Inno） |
+| `CloudBox-Server-Portable-1.0.3-x64.zip` | Server 无服务便携包，运行 `start-server.cmd` 即可 |
+
 ### GUI 版
 
 1. 运行 `CloudBox-Setup-<version>-x64.exe`，或直接运行便携版。
@@ -129,6 +145,19 @@ CloudBox 提供两种运行形态，二者共用同一套用户、文件、安�
 ```
 
 如果 token 过期或丢失，删除该文件并重启服务即可重新生成。Web 管理端默认仅限内网；关闭内网限制前必须配置防火墙/HTTPS/可信反向代理。
+
+## 远端热补丁
+
+已安装的 Windows Server 环境可直接热补丁，无需重新打包安装：
+
+```text
+C:\Program Files\CloudBox\dist\headless\index.mjs
+C:\Program Files\CloudBox\dist\admin\
+C:\Program Files\CloudBox\dist\main\plugin-child.cjs
+C:\ProgramData\CloudBox\plugins\<plugin>\
+```
+
+更新步骤：停止 `CloudBox` 服务，覆盖对应文件/插件目录，启动服务，再访问 `1250` 验证。数据目录 `C:\ProgramData\CloudBox` 不受影响；修改插件清单或源码后需要重启服务或重新启用插件。
 
 ## 源码开发
 

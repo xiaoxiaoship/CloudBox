@@ -98,6 +98,7 @@ export function createMainContext(): MainContext {
     version: app.getVersion(),
     webDist: path.join(app.getAppPath(), 'dist', 'web'),
     port: configuredPort,
+    bind: services.settings.get('server.bind'),
     httpsEnabled,
     mtlsEnabled,
     getTlsOptions: () => tls.getOptions(),

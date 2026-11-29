@@ -160,7 +160,7 @@ export function DashboardPage({ server, dataDir, refreshServer, notify }: Dashbo
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
                   {server?.running
-                    ? t('admin.dashboard.listening', { port: server.port })
+                    ? t('admin.dashboard.listening', { bind: server.bind, port: server.port })
                     : t('admin.dashboard.offlineHint')}
                 </p>
               </div>
@@ -206,7 +206,7 @@ export function DashboardPage({ server, dataDir, refreshServer, notify }: Dashbo
             {server?.running ? (
               <div className="mt-2 space-y-1.5">
                 <code className="block select-all rounded-md bg-slate-900 px-2 py-1.5 text-xs text-indigo-300">
-                  http://127.0.0.1:{server.port}
+                  {server.protocol}://localhost:{server.port}
                 </code>
                 {server.urls.map((url) => (
                   <code
