@@ -99,6 +99,10 @@ const ctx = {
   schedule(expression, handler) { if (typeof expression !== 'string' || typeof handler !== 'function') throw new Error('schedule 参数不合法'); cronJobs.push({ expression, handler }); },
   system: { getStats: () => callHost('system.getStats') },
   security: { getBannedList: () => callHost('security.getBannedList') },
+  settings: {
+    get: (key) => callHost('settings.get', key),
+    set: (key, value) => callHost('settings.set', key, value),
+  },
   user: {
     getInfo: (userId) => callHost('user.getInfo', userId),
     updateQuota: (userId, bytes) => callHost('user.updateQuota', userId, bytes),

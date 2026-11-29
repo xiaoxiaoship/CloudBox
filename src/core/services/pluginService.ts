@@ -49,6 +49,8 @@ export interface PluginAiTool {
 export interface PluginHost {
   getSystemStats(): unknown;
   getBannedList(): unknown;
+  getSetting(key: string): unknown;
+  setSetting(key: string, value: unknown): unknown;
   getUser(userId: number): unknown;
   updateQuota(userId: number, quotaBytes: number | null): unknown;
   getMeta(userId: number, key: string): unknown;
@@ -91,6 +93,51 @@ export const MAX_PLUGIN_COMPRESSION_RATIO = 100;
 export const MAX_PLUGIN_LOG_LINES = 1_000;
 
 const NAME_PATTERN = /^[a-z][a-z0-9-]{1,63}$/;
+
+/**
+ * Plugin write allowlist. Security settings, scan policy and network controls
+ * are intentionally absent; a plugin can never change them through this RPC.
+ */
+const PLUGIN_SETTING_KEYS = new Set([
+  'allow_public_registration',
+  'user.defaultQuotaBytes',
+  'allow_user_preview_image',
+  'allow_user_preview_video',
+  'allow_user_preview_pdf',
+  'allow_user_preview_office',
+  'allow_user_extract',
+  'allow_user_scan',
+  'allow_user_compress',
+  'allow_user_direct_share',
+  'allow_user_archive_preview',
+  'allow_guest_mode',
+]);
+
+function normalizePluginSettingKey(raw: unknown): string {
+  const key = String(raw ?? '').trim();
+  if (key === 'defaultQuotaBytes') return 'user.defaultQuotaBytes';
+  if (key === 'allowPublicRegistration') return 'allow_public_registration';
+  return key;
+}
+
+function assertPluginSetting(key: string, value?: unknown): void {
+  if (!PLUGIN_SETTING_KEYS.has(key)) {
+    throw new Error(`插件不允许修改该设置：${key}`);
+  }
+  if (value === undefined) return;
+  if (key === 'user.defaultQuotaBytes') {
+    if (!Number.isSafeInteger(value) || (value as number) < 0 || (value as number) > 1024 ** 5) {
+      throw new Error('defaultQuotaBytes 必须是 0 到 1PB 之间的整数');
+    }
+    return;
+  }
+  if (typeof value !== 'boolean') throw new Error(`${key} 必须是布尔值`);
+}
+
+function assertPluginSettingWrite(key: string, value: unknown): void {
+  if (value === undefined) throw new Error(`设置 ${key} 缺少 value`);
+  assertPluginSetting(key, value);
+}
 
 function safeRelativePath(value: string): string {
   if (/^[A-Za-z]:|^[/\\]/.test(value)) {
@@ -560,6 +607,18 @@ export class PluginService {
       switch (method) {
         case 'system.getStats': result = this.requireHost().getSystemStats(); break;
         case 'security.getBannedList': result = this.requireHost().getBannedList(); break;
+        case 'settings.get': {
+          const key = normalizePluginSettingKey(args[0]);
+          assertPluginSetting(key);
+          result = this.requireHost().getSetting(key);
+          break;
+        }
+        case 'settings.set': {
+          const key = normalizePluginSettingKey(args[0]);
+          assertPluginSettingWrite(key, args[1]);
+          result = this.requireHost().setSetting(key, args[1]);
+          break;
+        }
         case 'user.getInfo': result = this.requireHost().getUser(Number(args[0])); break;
         case 'user.updateQuota': result = this.requireHost().updateQuota(Number(args[0]), args[1] === null ? null : Number(args[1])); break;
         case 'user.getMeta': result = this.requireHost().getMeta(Number(args[0]), String(args[1] ?? '')); break;

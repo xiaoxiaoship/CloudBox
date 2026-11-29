@@ -32,7 +32,7 @@ import {
   type VirusTotalClient,
 } from './services/scanService.ts';
 import { ShareService } from './services/shareService.ts';
-import { SettingsService } from './services/settingsService.ts';
+import { SettingsService, type SettingKey } from './services/settingsService.ts';
 import { SecurityPolicyService } from './services/securityPolicyService.ts';
 import { TaskService } from './services/taskService.ts';
 import type { RequestContext } from './services/fileService.ts';
@@ -222,6 +222,19 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
       platform: process.platform,
     }),
     getBannedList: () => securityPolicy.listActive().map((ban) => ({ ...ban })),
+    getSetting: (key) => settings.get(key as SettingKey),
+    setSetting: (key, value) => {
+      settings.set(key as SettingKey, value as never, null);
+      audit.record({
+        actorType: 'system',
+        actorId: null,
+        action: 'settings.plugin.update',
+        result: 'success',
+        targetType: 'settings',
+        detail: { source: 'plugin', key, value },
+      });
+      return true;
+    },
     getUser: (userId) => {
       const user = users.findById(userId);
       return user === null ? null : toPublicUser(user);

@@ -86,6 +86,52 @@ describe('plugin runtime and web extensions', () => {
     assert.equal(denied.status, 404);
   });
 
+  it('astrbot-bridge 强制 Token、只读封禁和白名单设置', async () => {
+    t = await createTestServer();
+    const staged = stagePlugin('astrbot-bridge');
+    await t.services.plugins.importFolder(staged);
+    const storage = path.join(t.storageRoot, '.plugins', '.storage', 'astrbot-bridge');
+    mkdirSync(storage, { recursive: true });
+    writeFileSync(path.join(storage, 'config.json'), JSON.stringify({
+      authToken: 'test-token-at-least-16-chars',
+      webhookUrl: '',
+    }));
+    await t.services.plugins.setEnabled('astrbot-bridge', true);
+
+    const unauthorized = await t.client.request('/api/plugins/astrbot-bridge/status');
+    assert.equal(unauthorized.status, 401);
+
+    const headers = { 'x-auth-token': 'test-token-at-least-16-chars' };
+    const status = await t.client.request('/api/plugins/astrbot-bridge/status', { headers });
+    assert.equal(status.status, 200);
+    const statusBody = (await status.json()) as { ok: boolean; stats: { onlineUsers: number } };
+    assert.equal(statusBody.ok, true);
+    assert.equal(typeof statusBody.stats.onlineUsers, 'number');
+
+    const bans = await t.client.request('/api/plugins/astrbot-bridge/bans', { headers });
+    assert.equal(bans.status, 200);
+    const bansBody = (await bans.json()) as { ok: boolean; bans: unknown[] };
+    assert.equal(bansBody.ok, true);
+    assert.ok(Array.isArray(bansBody.bans));
+
+    const before = t.services.settings.get('allow_public_registration');
+    const set = await t.client.request('/api/plugins/astrbot-bridge/settings', {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ key: 'allow_public_registration', value: !before }),
+    });
+    assert.equal(set.status, 200, await set.clone().text());
+    assert.equal(t.services.settings.get('allow_public_registration'), !before);
+
+    const denied = await t.client.request('/api/plugins/astrbot-bridge/settings', {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ key: 'security.mode', value: 'simple' }),
+    });
+    assert.equal(denied.status, 400);
+    assert.match(await denied.text(), /不允许修改/);
+  });
+
   it('CSS 主题注入和 Web 接管', async () => {
     const webDist = mkdtempSync(path.join(os.tmpdir(), 'cloudbox-web-dist-'));
     stagedRoots.push(webDist);

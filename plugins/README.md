@@ -95,6 +95,18 @@ const bans = await ctx.security.getBannedList();
 - 不提供修改 WAF/安全模式、封禁、解封、清除安全计数的 API。
 - 不要尝试通过插件 HTTP 路由绕过该边界。
 
+## 6.5 宿主常规设置（白名单）
+
+只有以下非安全设置可通过宿主写入；插件不能通过任何 ctx 能力修改 WAF、IPS、安全模式、封禁或安全计数：
+
+```js
+const quota = await ctx.settings.get('user.defaultQuotaBytes');
+await ctx.settings.set('allow_public_registration', true);
+await ctx.settings.set('defaultQuotaBytes', 5 * 1024 ** 3);
+```
+
+允许的 key 由宿主二次校验，越权 key 会直接抛错。
+
 ## 7. 用户与用户元数据
 
 ```js
@@ -288,6 +300,18 @@ const bans = await ctx.security.getBannedList();
 ```
 
 Only `security.getBannedList()` is exposed. No write API for WAF/security mode/bans/counters exists.
+
+## Host settings (allowlist)
+
+Only these non-security settings can be written through the host. WAF, IPS, security mode, bans and counters are never writable through any ctx capability:
+
+```js
+const quota = await ctx.settings.get('user.defaultQuotaBytes');
+await ctx.settings.set('allow_public_registration', true);
+await ctx.settings.set('defaultQuotaBytes', 5 * 1024 ** 3);
+```
+
+The host validates the key and rejects anything outside the allowlist.
 
 ## Users
 

@@ -1,0 +1,21 @@
+{
+  "name": "astrbot-bridge",
+  "version": "1.0.0",
+  "description": "CloudBox 与 AstrBot（QQ 机器人）联动桥接：状态、只读封禁、白名单常规设置与事件 Webhook。",
+  "author": "CloudBox",
+  "previews": [],
+  "authToken": "CHANGE_ME_BEFORE_USE",
+  "webhookUrl": "",
+  "config": {
+    "authToken": {
+      "type": "string",
+      "default": "CHANGE_ME_BEFORE_USE",
+      "description": "调用本插件 HTTP 路由时必须携带的 X-Auth-Token；部署前必须修改。"
+    },
+    "webhookUrl": {
+      "type": "string",
+      "default": "",
+      "description": "AstrBot Webhook 地址。留空则不推送事件。"
+    }
+  }
+}
