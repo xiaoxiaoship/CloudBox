@@ -1,0 +1,17 @@
+{
+  "cloudbox_url": {
+    "description": "CloudBox 地址，例如 http://192.168.3.178:8686",
+    "type": "string",
+    "default": ""
+  },
+  "auth_token": {
+    "description": "与 CloudBox astrbot-bridge 的 authToken 一致",
+    "type": "string",
+    "default": ""
+  },
+  "timeout_seconds": {
+    "description": "请求 CloudBox 的超时时间（秒）",
+    "type": "int",
+    "default": 10
+  }
+}
