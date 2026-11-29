@@ -65,6 +65,24 @@ X-Auth-Token: <auth_token>
 
 返回当前封禁的 IP/账户列表，最多显示 20 条。
 
+### FRP 控制
+
+```text
+/cb_frp status
+/cb_frp start
+/cb_frp stop
+/cb_frp restart
+```
+
+对应 CloudBox 端接口：
+
+```text
+GET  /api/plugins/astrbot-bridge/frp
+POST /api/plugins/astrbot-bridge/frp
+```
+
+只允许 `start`、`stop`、`restart`，仍要求 `X-Auth-Token`。
+
 ### 修改设置
 
 ```text

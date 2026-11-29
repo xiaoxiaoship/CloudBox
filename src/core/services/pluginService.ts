@@ -61,6 +61,13 @@ export interface PluginHost {
   fileGetUrl(userId: number, path: string): Promise<unknown>;
 }
 
+export interface PluginFrpController {
+  status(): unknown;
+  start(): Promise<unknown>;
+  stop(): Promise<unknown>;
+  restart(): Promise<unknown>;
+}
+
 export interface PluginRequest {
   method: string;
   path: string;
@@ -222,6 +229,7 @@ export class PluginService {
   private readonly settings: SettingsService | null;
   private readonly children = new Map<string, ChildState>();
   private host: PluginHost | null = null;
+  private frpController: PluginFrpController | null = null;
   private readonly uiSlots = new Map<string, PluginUiSlot[]>();
   private readonly aiTools = new Map<string, PluginAiTool>();
   private readonly promptInjections = new Map<string, string>();
@@ -261,6 +269,10 @@ export class PluginService {
 
   setHost(host: PluginHost): void {
     this.host = host;
+  }
+
+  setFrpController(controller: PluginFrpController): void {
+    this.frpController = controller;
   }
 
   private appendPluginLog(state: ChildState, name: string, data: unknown, isError: boolean): void {
@@ -627,6 +639,10 @@ export class PluginService {
         case 'file.write': result = await this.requireHost().fileWrite(Number(args[0]), String(args[1] ?? ''), String(args[2] ?? '')); break;
         case 'file.list': result = await this.requireHost().fileList(Number(args[0]), String(args[1] ?? '')); break;
         case 'file.getUrl': result = await this.requireHost().fileGetUrl(Number(args[0]), String(args[1] ?? '')); break;
+        case 'frp.status': result = this.requireFrp().status(); break;
+        case 'frp.start': result = await this.requireFrp().start(); break;
+        case 'frp.stop': result = await this.requireFrp().stop(); break;
+        case 'frp.restart': result = await this.requireFrp().restart(); break;
         case 'ui.register': {
           const slot = args[0] as Partial<PluginUiSlot> | undefined;
           if (!slot || typeof slot.id !== 'string' || slot.id.length > 64 || typeof slot.title !== 'string' || !slot.title.trim()) throw new Error('invalid ui slot');
@@ -661,6 +677,11 @@ export class PluginService {
   private requireHost(): PluginHost {
     if (this.host === null) throw new Error('插件宿主未初始化');
     return this.host;
+  }
+
+  private requireFrp(): PluginFrpController {
+    if (this.frpController === null) throw new Error('FRP 控制能力未初始化');
+    return this.frpController;
   }
 
   getUiSlots(userId: number): Array<PluginUiSlot & { iframeUrl: string; token: string }> {

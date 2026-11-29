@@ -114,6 +114,32 @@ describe('plugin runtime and web extensions', () => {
     assert.equal(bansBody.ok, true);
     assert.ok(Array.isArray(bansBody.bans));
 
+    let frpRunning = false;
+    t.services.plugins.setFrpController({
+      status: () => ({ running: frpRunning }),
+      start: async () => { frpRunning = true; return { running: true }; },
+      stop: async () => { frpRunning = false; return { running: false }; },
+      restart: async () => { frpRunning = true; return { running: true }; },
+    });
+    const frpStatus = await t.client.request('/api/plugins/astrbot-bridge/frp', { headers });
+    assert.equal(frpStatus.status, 200);
+    const frpStatusBody = (await frpStatus.json()) as { ok: boolean; frp: { running: boolean } };
+    assert.equal(frpStatusBody.frp.running, false);
+    const frpStart = await t.client.request('/api/plugins/astrbot-bridge/frp', {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'start' }),
+    });
+    assert.equal(frpStart.status, 200);
+    assert.equal(frpRunning, true);
+    const frpStop = await t.client.request('/api/plugins/astrbot-bridge/frp', {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'stop' }),
+    });
+    assert.equal(frpStop.status, 200);
+    assert.equal(frpRunning, false);
+
     const before = t.services.settings.get('allow_public_registration');
     const set = await t.client.request('/api/plugins/astrbot-bridge/settings', {
       method: 'POST',

@@ -115,6 +115,12 @@ const ctx = {
     list: (userId, dir) => callHost('file.list', userId, dir),
     getUrl: (userId, filePath) => callHost('file.getUrl', userId, filePath),
   },
+  frp: {
+    status: () => callHost('frp.status'),
+    start: () => callHost('frp.start'),
+    stop: () => callHost('frp.stop'),
+    restart: () => callHost('frp.restart'),
+  },
   ai: {
     registerTool(name, description, parametersSchema, handler) {
       if (typeof handler !== 'function') throw new Error('AI 工具 handler 必须是函数');

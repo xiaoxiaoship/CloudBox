@@ -131,6 +131,13 @@ export function createMainContext(): MainContext {
     healthCheckIntervalSeconds: services.settings.getLowLevel().frpHealthIntervalSeconds,
   });
 
+  services.plugins.setFrpController({
+    status: () => frp.getStatus(),
+    start: () => frp.start(),
+    stop: () => frp.stop(),
+    restart: () => frp.restart(),
+  });
+
   const version = app.getVersion();
   const updateManager = new UpdateManager({
     update: services.update,

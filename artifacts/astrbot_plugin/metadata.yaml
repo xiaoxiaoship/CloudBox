@@ -1,0 +1,5 @@
+name: astrbot_plugin_cloudbox
+desc: CloudBox 网盘状态、封禁列表与白名单设置桥接
+author: CloudBox
+version: 1.0.0
+repo: https://github.com/xiaoxiaoship/CloudBox

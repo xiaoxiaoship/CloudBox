@@ -133,6 +133,13 @@ export function createHeadlessContext(): HeadlessContext {
     healthCheckIntervalSeconds: services.settings.getLowLevel().frpHealthIntervalSeconds,
   });
 
+  services.plugins.setFrpController({
+    status: () => frp.getStatus(),
+    start: () => frp.start(),
+    stop: () => frp.stop(),
+    restart: () => frp.restart(),
+  });
+
   const automation = new ServiceAutomation({
     server: userServer,
     frp,

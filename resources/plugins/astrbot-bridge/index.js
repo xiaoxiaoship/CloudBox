@@ -114,6 +114,49 @@ module.exports = async function activate(ctx) {
     }
   });
 
+  router.get('/frp', async (req) => {
+    const denied = checkAuth(req);
+    if (denied) return denied;
+    const status = await ctx.frp.status();
+    return {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+      body: { ok: true, frp: status },
+    };
+  });
+
+  router.post('/frp', async (req) => {
+    const denied = checkAuth(req);
+    if (denied) return denied;
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const action = typeof body.action === 'string' ? body.action.trim().toLowerCase() : '';
+    if (!['start', 'stop', 'restart'].includes(action)) {
+      return {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+        body: { ok: false, code: 'INVALID_FRP_ACTION', message: 'action 只允许 start/stop/restart' },
+      };
+    }
+    try {
+      const status = action === 'start'
+        ? await ctx.frp.start()
+        : action === 'stop'
+          ? await ctx.frp.stop()
+          : await ctx.frp.restart();
+      return {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: { ok: true, action, frp: status },
+      };
+    } catch (error) {
+      return {
+        status: 502,
+        headers: { 'content-type': 'application/json' },
+        body: { ok: false, code: 'FRP_CONTROL_FAILED', message: error instanceof Error ? error.message : String(error) },
+      };
+    }
+  });
+
   ctx.registerRouter('', router);
 
   function webhookUrl() {

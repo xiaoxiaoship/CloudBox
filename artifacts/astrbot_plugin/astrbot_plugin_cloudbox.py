@@ -142,6 +142,44 @@ class CloudBoxPlugin(Star):
         except ValueError as exc:
             yield event.plain_result(str(exc))
 
+    @filter.command("cb_frp")
+    async def cb_frp(self, event: AstrMessageEvent):
+        """查看或控制 CloudBox FRP：/cb_frp status|start|stop|restart。"""
+        text = (event.message_str or "").strip()
+        parts = text.split(maxsplit=1)
+        action = parts[1].strip().lower() if len(parts) > 1 else "status"
+        if action not in ("status", "start", "stop", "restart"):
+            yield event.plain_result(
+                "用法：/cb_frp status|start|stop|restart"
+            )
+            return
+
+        try:
+            if action == "status":
+                status, payload = await self._request("GET", "/frp")
+            else:
+                status, payload = await self._request(
+                    "POST", "/frp", {"action": action}
+                )
+            if status != 200:
+                yield event.plain_result(self._error_text(status, payload))
+                return
+
+            frp = payload.get("frp") or {}
+            lines = [
+                "CloudBox FRP",
+                f"可用：{frp.get('available', False)}",
+                f"运行中：{frp.get('running', False)}",
+                f"PID：{frp.get('pid') or '-'}",
+            ]
+            if frp.get("error"):
+                lines.append(f"错误：{frp['error']}")
+            yield event.plain_result("\n".join(lines))
+        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            yield event.plain_result(f"无法连接 CloudBox：{exc}")
+        except ValueError as exc:
+            yield event.plain_result(str(exc))
+
     @filter.command("cb_set")
     async def cb_set(self, event: AstrMessageEvent):
         """修改 CloudBox 白名单常规设置：/cb_set key value。"""

@@ -80,6 +80,31 @@ GET /bans
 }
 ```
 
+### FRP 状态与控制
+
+```http
+GET /frp
+X-Auth-Token: <authToken>
+```
+
+```http
+POST /frp
+Content-Type: application/json
+X-Auth-Token: <authToken>
+
+{"action":"start"}
+```
+
+`action` 仅允许：
+
+```text
+start
+stop
+restart
+```
+
+返回 `frp.available`、`frp.running`、`frp.pid` 和错误信息。
+
 ### 修改常规设置
 
 ```http

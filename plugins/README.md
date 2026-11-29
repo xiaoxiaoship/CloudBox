@@ -107,6 +107,17 @@ await ctx.settings.set('defaultQuotaBytes', 5 * 1024 ** 3);
 
 允许的 key 由宿主二次校验，越权 key 会直接抛错。
 
+## 6.6 FRP 控制
+
+```js
+const status = await ctx.frp.status();
+await ctx.frp.start();
+await ctx.frp.stop();
+await ctx.frp.restart();
+```
+
+FRP 控制属于网络暴露操作，不会暴露 WAF/安全模式/封禁写能力；HTTP 路由仍需自行校验 Token。
+
 ## 7. 用户与用户元数据
 
 ```js
@@ -312,6 +323,17 @@ await ctx.settings.set('defaultQuotaBytes', 5 * 1024 ** 3);
 ```
 
 The host validates the key and rejects anything outside the allowlist.
+
+## 6.6 FRP control
+
+```js
+const status = await ctx.frp.status();
+await ctx.frp.start();
+await ctx.frp.stop();
+await ctx.frp.restart();
+```
+
+FRP control is a network-exposure operation; it does not expose WAF/security-mode/ban write capabilities. HTTP routes must still validate their own token.
 
 ## Users
 
