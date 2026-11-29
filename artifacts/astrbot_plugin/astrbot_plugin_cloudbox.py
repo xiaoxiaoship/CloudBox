@@ -31,6 +31,8 @@ class CloudBoxPlugin(Star):
         self.config = config or {}
         self.cloudbox_url = str(self.config.get("cloudbox_url", "")).rstrip("/")
         self.auth_token = str(self.config.get("auth_token", ""))
+        self.verify_ssl = bool(self.config.get("verify_ssl", False))
+        self.ca_cert = str(self.config.get("ca_cert", "")).strip()
         self.timeout = aiohttp.ClientTimeout(
             total=float(self.config.get("timeout_seconds", 10))
         )
@@ -57,12 +59,21 @@ class CloudBoxPlugin(Star):
         if body is not None:
             headers["Content-Type"] = "application/json"
 
+        import ssl
+
+        ssl_context: bool | ssl.SSLContext = True
+        if not self.verify_ssl:
+            ssl_context = False
+        elif self.ca_cert:
+            ssl_context = ssl.create_default_context(cafile=self.ca_cert)
+
         async with aiohttp.ClientSession(timeout=self.timeout) as session:
             async with session.request(
                 method,
                 url,
                 headers=headers,
                 json=body,
+                ssl=ssl_context,
             ) as response:
                 text = await response.text()
                 try:

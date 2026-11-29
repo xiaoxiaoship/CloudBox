@@ -25,11 +25,15 @@ AstrBot/data/plugins/astrbot_plugin_cloudbox/
 {
   "cloudbox_url": "http://192.168.3.178:8686",
   "auth_token": "与 CloudBox 端一致的Token",
-  "timeout_seconds": 10
+  "timeout_seconds": 10,
+  "verify_ssl": false,
+  "ca_cert": ""
 }
 ```
 
 `cloudbox_url` 只填 CloudBox 根地址，不要带 `/api/plugins/...`。
+
+局域网使用私有 CA/自签名证书时，默认 `verify_ssl=false`。如果已把 CloudBox 的 `rootCA.pem` 复制到本机，可设置 `verify_ssl=true` 并把 `ca_cert` 指向该文件，以获得完整证书校验。
 
 ## CloudBox 端准备
 
