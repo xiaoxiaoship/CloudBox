@@ -117,6 +117,29 @@ CloudBox 提供两种运行形态，二者共用同一套用户、文件、安�
 | `CloudBox-Server-1.0.3-x64.exe` | Windows Server 服务安装包（WinSW/Inno） |
 | `CloudBox-Server-Portable-1.0.3-x64.zip` | Server 无服务便携包，运行 `start-server.cmd` 即可 |
 
+### 示例插件
+
+v1.0.3 Release 同时提供两个可下载示例插件：
+
+| 插件 | 用途 | 安装位置 |
+|---|---|---|
+| `astrbot-bridge-1.0.0.zip` | CloudBox 端桥接插件，提供 Token 保护的 `/status`、`/bans`、`/settings`、`/frp` | CloudBox 插件管理页导入 |
+| `astrbot_plugin_cloudbox-1.0.0.zip` | AstrBot 端 Python 插件，提供 `/cb_*` 指令和 4 个 LLM Tools | AstrBot 插件管理页导入 |
+
+安装顺序：
+
+1. 在 CloudBox「插件」页导入 `astrbot-bridge-1.0.0.zip`，启用后打开齿轮配置 `authToken`（至少 16 字符）。
+2. 在 AstrBot「插件管理」导入 `astrbot_plugin_cloudbox-1.0.0.zip`。
+3. 在 AstrBot 插件配置中填写同一个 `cloudbox_url` 和 `auth_token`；局域网私有 CA 默认 `verify_ssl=false`。
+4. 在 QQ 中发送 `/cb_status`，或直接对 AstrBot 说“看一下 CloudBox 状态”。
+
+源码位置：
+
+```text
+resources/plugins/astrbot-bridge/
+artifacts/astrbot_plugin/
+```
+
 ### GUI 版
 
 1. 运行 `CloudBox-Setup-<version>-x64.exe`，或直接运行便携版。

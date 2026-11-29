@@ -10,6 +10,14 @@ _conf_schema.json            # AstrBot 配置项声明
 README.md
 ```
 
+## 下载
+
+可从 CloudBox v1.0.3 Release 下载可直接导入的 ZIP：
+
+```text
+https://github.com/xiaoxiaoship/CloudBox/releases/download/v1.0.3/astrbot_plugin_cloudbox-1.0.0.zip
+```
+
 ## 安装
 
 1. 将 `astrbot_plugin_cloudbox.py` 和 `_conf_schema.json` 复制到：

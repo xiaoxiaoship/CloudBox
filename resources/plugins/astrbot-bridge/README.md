@@ -10,6 +10,14 @@ CloudBox 与 AstrBot（QQ 机器人）联动插件。
 - 设置修改经过宿主白名单，仅允许非安全项；非法 key 会被宿主拒绝。
 - Token 不得使用默认占位值，长度至少 16 字符。
 
+## 下载
+
+可从 CloudBox v1.0.3 Release 下载：
+
+```text
+https://github.com/xiaoxiaoship/CloudBox/releases/download/v1.0.3/astrbot-bridge-1.0.0.zip
+```
+
 ## 安装
 
 1. 将本目录放入 CloudBox 插件目录（或通过管理端导入 ZIP）。
