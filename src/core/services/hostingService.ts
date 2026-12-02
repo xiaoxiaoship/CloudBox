@@ -180,12 +180,24 @@ export class HostingService {
       target = null;
     }
 
-    const rootIndex = path.join(site.rootAbsolute, 'index.html');
+    const rootIndex = (() => {
+      try {
+        return resolveUserPath(site.rootAbsolute, 'index.html', { mustExist: true, expect: 'file' }).absolutePath;
+      } catch {
+        return null;
+      }
+    })();
     if (target !== null && existsSync(target.absolutePath)) {
       try {
         const stat = statSync(target.absolutePath);
         if (stat.isDirectory()) {
-          return { absolutePath: path.join(target.absolutePath, 'index.html'), owner: site.owner, mimeHint: '.html' };
+          const indexRelative = clean === '' ? 'index.html' : `${clean}/index.html`;
+          try {
+            const index = resolveUserPath(site.rootAbsolute, indexRelative, { mustExist: true, expect: 'file' });
+            return { absolutePath: index.absolutePath, owner: site.owner, mimeHint: '.html' };
+          } catch {
+            return null;
+          }
         }
       } catch {
         return null;
@@ -194,7 +206,7 @@ export class HostingService {
     }
 
     // SPA 回退：无扩展名才回退，避免把缺失的 .js/.css 错误返回 HTML
-    if (path.extname(clean) === '' && existsSync(rootIndex)) {
+    if (path.extname(clean) === '' && rootIndex !== null) {
       return { absolutePath: rootIndex, owner: site.owner, mimeHint: '.html' };
     }
     return null;

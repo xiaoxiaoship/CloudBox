@@ -1,0 +1,369 @@
+{
+  "format": "dsh-drawai",
+  "schemaVersion": 1,
+  "id": "272628fd-592b-4340-9473-2477ff17d382",
+  "pages": [
+    {
+      "id": "security-count-tree-v2",
+      "name": "Security Count Tree",
+      "doc": {
+        "version": 2,
+        "meta": {
+          "pinned": false,
+          "pageIndex": 0,
+          "pageCount": 1,
+          "pageNames": [
+            "Security Count Tree"
+          ],
+          "layout": "none"
+        },
+        "nodes": [
+          {
+            "id": "n1",
+            "label": "安全策略计数与上报规则",
+            "style": "rounded=1;fillColor=#e1d5e7;strokeColor=#9673a6;",
+            "w": 260,
+            "h": 90,
+            "x": 40,
+            "y": 600
+          },
+          {
+            "id": "n2",
+            "label": "① 直接计数\nsecurity_policy_counts",
+            "style": "rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;",
+            "w": 300,
+            "h": 90,
+            "x": 380,
+            "y": 60
+          },
+          {
+            "id": "n3",
+            "label": "IPS 命中\naddCount(ip, ip, ips, +recordValue)",
+            "style": "rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;",
+            "w": 340,
+            "h": 90,
+            "x": 740,
+            "y": 20
+          },
+          {
+            "id": "n4",
+            "label": "其它功能计数\n登录失败 / 注册 / API 泛滥",
+            "style": "rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;",
+            "w": 340,
+            "h": 90,
+            "x": 740,
+            "y": 150
+          },
+          {
+            "id": "n5",
+            "label": "全局总计数\ntotalCount = SUM(全部 scope)",
+            "style": "rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;",
+            "w": 320,
+            "h": 90,
+            "x": 1160,
+            "y": 80
+          },
+          {
+            "id": "n6",
+            "label": "达到 globalBan.threshold\n→ onGlobalLimit()\nElectron 停 Web\nheadless 未接线",
+            "style": "rounded=1;fillColor=#f8cecc;strokeColor=#b85450;",
+            "w": 340,
+            "h": 110,
+            "x": 1540,
+            "y": 80
+          },
+          {
+            "id": "n7",
+            "label": "IPS 实际止步\n计数 + 403\n不写 security_bans",
+            "style": "rounded=1;fillColor=#f8cecc;strokeColor=#b85450;",
+            "w": 320,
+            "h": 100,
+            "x": 1160,
+            "y": 250
+          },
+          {
+            "id": "n8",
+            "label": "② 功能封禁\nsecurity_bans",
+            "style": "rounded=1;fillColor=#ffe6cc;strokeColor=#d79b00;",
+            "w": 300,
+            "h": 90,
+            "x": 380,
+            "y": 420
+          },
+          {
+            "id": "n9",
+            "label": "ban(scope, target, feature, minutes)",
+            "style": "rounded=1;fillColor=#ffe6cc;strokeColor=#d79b00;",
+            "w": 340,
+            "h": 90,
+            "x": 740,
+            "y": 420
+          },
+          {
+            "id": "n10",
+            "label": "写入 feature ban\naddCount(feature, recordValue)",
+            "style": "rounded=1;fillColor=#ffe6cc;strokeColor=#d79b00;",
+            "w": 320,
+            "h": 90,
+            "x": 1140,
+            "y": 420
+          },
+          {
+            "id": "n11",
+            "label": "汇总 active feature 记录值",
+            "style": "rounded=1;fillColor=#ffe6cc;strokeColor=#d79b00;",
+            "w": 300,
+            "h": 90,
+            "x": 1520,
+            "y": 420
+          },
+          {
+            "id": "n12",
+            "label": "达到 ipBan / accountBan\n→ 写入 global ban",
+            "style": "rounded=1;fillColor=#ffe6cc;strokeColor=#d79b00;",
+            "w": 340,
+            "h": 100,
+            "x": 1880,
+            "y": 420
+          },
+          {
+            "id": "n13",
+            "label": "③ 向上级全局上报\ncountGlobal(scope)",
+            "style": "rounded=1;fillColor=#d5e8d4;strokeColor=#82b366;",
+            "w": 300,
+            "h": 90,
+            "x": 2360,
+            "y": 420
+          },
+          {
+            "id": "n14",
+            "label": "仅在 global ban 后调用",
+            "style": "rounded=1;fillColor=#d5e8d4;strokeColor=#82b366;",
+            "w": 300,
+            "h": 90,
+            "x": 2360,
+            "y": 560
+          },
+          {
+            "id": "n15",
+            "label": "globalIpBanCount\nglobalAccountBanCount\n+ global recordValue",
+            "style": "rounded=1;fillColor=#d5e8d4;strokeColor=#82b366;",
+            "w": 300,
+            "h": 100,
+            "x": 2360,
+            "y": 700
+          },
+          {
+            "id": "n16",
+            "label": "④ 关键结论",
+            "style": "rounded=1;fillColor=#f5f5f5;strokeColor=#666666;",
+            "w": 260,
+            "h": 80,
+            "x": 380,
+            "y": 930
+          },
+          {
+            "id": "n17",
+            "label": "IPS 放 IP 框：会计数",
+            "style": "rounded=1;fillColor=#f5f5f5;strokeColor=#666666;",
+            "w": 300,
+            "h": 80,
+            "x": 740,
+            "y": 880
+          },
+          {
+            "id": "n18",
+            "label": "但不会写 security_bans",
+            "style": "rounded=1;fillColor=#f5f5f5;strokeColor=#666666;",
+            "w": 320,
+            "h": 80,
+            "x": 740,
+            "y": 1000
+          },
+          {
+            "id": "n19",
+            "label": "所以不会自动封 IP\n也不增加 globalIpBanCount",
+            "style": "rounded=1;fillColor=#f8cecc;strokeColor=#b85450;",
+            "w": 330,
+            "h": 90,
+            "x": 1120,
+            "y": 940
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "from": "n1",
+            "to": "n2",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;",
+            "points": [
+              {
+                "x": 340,
+                "y": 645
+              },
+              {
+                "x": 340,
+                "y": 105
+              }
+            ]
+          },
+          {
+            "id": "e2",
+            "from": "n1",
+            "to": "n8",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;",
+            "points": [
+              {
+                "x": 340,
+                "y": 465
+              }
+            ]
+          },
+          {
+            "id": "e3",
+            "from": "n1",
+            "to": "n16",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;",
+            "points": [
+              {
+                "x": 340,
+                "y": 970
+              }
+            ]
+          },
+          {
+            "id": "e4",
+            "from": "n2",
+            "to": "n3",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e5",
+            "from": "n2",
+            "to": "n4",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e6",
+            "from": "n3",
+            "to": "n5",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e7",
+            "from": "n4",
+            "to": "n5",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e8",
+            "from": "n5",
+            "to": "n6",
+            "label": "达到阈值",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e9",
+            "from": "n3",
+            "to": "n7",
+            "label": "IPS 止步",
+            "style": "rounded=1;html=1;strokeColor=red;dashed=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;",
+            "points": [
+              {
+                "x": 1100,
+                "y": 65
+              },
+              {
+                "x": 1100,
+                "y": 300
+              }
+            ]
+          },
+          {
+            "id": "e10",
+            "from": "n8",
+            "to": "n9",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e11",
+            "from": "n9",
+            "to": "n10",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e12",
+            "from": "n10",
+            "to": "n11",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e13",
+            "from": "n11",
+            "to": "n12",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e14",
+            "from": "n12",
+            "to": "n13",
+            "label": "升级",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e15",
+            "from": "n13",
+            "to": "n14",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e16",
+            "from": "n14",
+            "to": "n15",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e17",
+            "from": "n16",
+            "to": "n17",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e18",
+            "from": "n16",
+            "to": "n18",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          },
+          {
+            "id": "e19",
+            "from": "n18",
+            "to": "n19",
+            "style": "rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;"
+          }
+        ],
+        "labels": [],
+        "drawOrder": [],
+        "layers": [
+          {
+            "id": "1",
+            "name": "",
+            "visible": true,
+            "locked": false
+          }
+        ],
+        "page": {
+          "w": 2800,
+          "h": 1300
+        }
+      },
+      "notes": []
+    }
+  ],
+  "compat": {
+    "drawio": "<mxfile host=\"app.diagrams.net\" modified=\"2026-12-02T23:10:00.000Z\" agent=\"DSH\" version=\"24.7.5\">\n  <diagram id=\"security-count-tree-v2\" name=\"Security Count Tree\">\n    <mxGraphModel dx=\"2200\" dy=\"1200\" grid=\"1\" gridSize=\"10\" guides=\"1\" tooltips=\"1\" connect=\"1\" arrows=\"1\" fold=\"1\" page=\"1\" pageScale=\"1\" pageWidth=\"2800\" pageHeight=\"1300\" math=\"0\" shadow=\"0\">\n      <root>\n        <mxCell id=\"0\" />\n        <mxCell id=\"1\" parent=\"0\" />\n      </root>\n    </mxGraphModel>\n  </diagram>\n</mxfile>\n"
+  },
+  "migration": {
+    "sourcePath": "",
+    "sourceHash": "c8a44099309b"
+  }
+}

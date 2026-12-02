@@ -46,14 +46,21 @@ rules.push(
     id: 'owasp:path-traversal',
     name: 'Path traversal / local file inclusion',
     category: 'lfi',
-    pattern: /(?:\.\.[/\\]|%2e%2e(?:%2f|%5c|\/|\\)|\/etc\/(?:passwd|shadow)|\/proc\/self\/environ|\bwin\.ini\b)/i,
+    pattern: /(?:\.\.[/\\]|\.\.(?:%2f|%5c)|%2e%2e(?:%2f|%5c|\/|\\)|\/etc\/(?:passwd|shadow)|\/proc\/self\/environ|\bwin\.ini\b)/i,
+    severity: 'critical',
+  },
+  {
+    id: 'owasp:sqli-quote-or',
+    name: 'SQL injection quoted OR/AND boolean variant',
+    category: 'sqli',
+    pattern: /(?:['"`]\s*(?:or|and)\s*['"`]?\w+['"`]?\s*=\s*['"`]?\w+|['"`]\s*(?:or|and)\s*['"`]?\d+['"`]?\s*=\s*['"`]?\d+)/i,
     severity: 'critical',
   },
   {
     id: 'owasp:command-injection',
     name: 'OS command injection',
     category: 'cmdi',
-    pattern: /(?:;\s*(?:cat|ls|curl|wget|bash|sh|powershell|cmd)\b|\|\s*(?:cat|ls|curl|wget|bash|sh)\b|\$\((?:cat|id|whoami|uname)\b|`(?:cat|id|whoami|uname)\b)/i,
+    pattern: /(?:[;|]\s*(?:cat|ls|dir|type|curl|wget|bash|sh|powershell|cmd|id|whoami|uname|ipconfig|net\s+user)\b|\$\((?:cat|id|whoami|uname)\b|`[^`]{1,200}`)/i,
     severity: 'critical',
   },
   {
@@ -107,19 +114,35 @@ function shouldSkip(req: Request): boolean {
   );
 }
 
+function decodeOnce(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export function createIpsMiddleware(services: CoreServices): RequestHandler {
   return (req: Request, res: Response, next) => {
-    if (services.settings.get('security.mode') !== 'advanced' || !services.securityPolicy.rule('ips', 'ip') || shouldSkip(req)) {
+    const ipRule = services.securityPolicy.rule('ips', 'ip');
+    const globalRule = services.securityPolicy.rule('ips', 'global');
+    if (
+      services.settings.get('security.mode') !== 'advanced' ||
+      (ipRule === null && globalRule === null) ||
+      shouldSkip(req)
+    ) {
       next();
       return;
     }
 
+    const scope = ipRule !== null ? 'ip' : 'global';
     const ip = req.ip ?? 'unknown';
+    const target = scope === 'ip' ? ip : 'server';
     if (services.securityPolicy.isAllowed('ip', ip)) {
       next();
       return;
     }
-    const candidates: unknown[] = [req.url, req.headers['user-agent']];
+    const candidates: unknown[] = [req.url, req.path, decodeOnce(req.path), req.headers['user-agent']];
     for (const value of Object.values(req.query)) candidates.push(value);
     if (req.body !== undefined && typeof req.body !== 'string') {
       candidates.push(req.body);
@@ -143,8 +166,8 @@ export function createIpsMiddleware(services: CoreServices): RequestHandler {
       actorId: null,
       action: 'security.ips.block',
       result: 'denied',
-      targetType: 'ip',
-      targetId: ip,
+      targetType: scope,
+      targetId: target,
       targetPath: req.path,
       ip,
       userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
@@ -157,14 +180,38 @@ export function createIpsMiddleware(services: CoreServices): RequestHandler {
       },
     });
 
-    const ipsRule = services.securityPolicy.rule('ips', 'ip');
-    services.securityPolicy.addCount('ip', ip, 'ips', Math.max(1, Number(ipsRule?.config.recordValue ?? 1)));
-    services.events.emit('security.limit', { category: 'IPS 攻击特征拦截', scope: 'ip', target: ip, feature: 'ips', featureName: 'IPS 攻击特征拦截', remainingMinutes: 0, message: '检测到攻击特征，已拦截本次请求并计数' });
+    const activeRule = scope === 'ip' ? ipRule : globalRule;
+    const recordValue = Math.max(1, Number(activeRule?.config.recordValue ?? 1));
+    const count = services.securityPolicy.addCount(scope, target, 'ips', recordValue);
+    let bannedUntil: number | null = null;
+    if (scope === 'ip') {
+      const ipBan = services.securityPolicy.policy().ipBan;
+      const threshold = Math.max(1, Number(ipBan?.threshold ?? 10));
+      if (count >= threshold) {
+        const ban = services.securityPolicy.blockIp(ip, 'ips', Number(ipBan?.minutes ?? 30));
+        bannedUntil = ban.until;
+      }
+    }
+    services.events.emit('security.limit', {
+      category: 'IPS 攻击特征拦截',
+      scope,
+      target,
+      feature: 'ips',
+      featureName: 'IPS 攻击特征拦截',
+      remainingMinutes: bannedUntil === null ? 0 : Math.max(1, Math.ceil((bannedUntil - Date.now()) / 60_000)),
+      message: bannedUntil === null
+        ? '检测到攻击特征，已拦截本次请求并计数'
+        : '检测到攻击特征，已拦截本次请求并触发 IP 封禁',
+    });
     res.status(403).json({
       code: 'SECURITY_BLOCKED',
       action: 'security_blocked',
       feature: 'ips',
-      message: '⚠️ 检测到恶意攻击请求，本次请求已被拦截',
+      scope,
+      ...(bannedUntil === null ? {} : { until: bannedUntil }),
+      message: bannedUntil === null
+        ? '⚠️ 检测到恶意攻击请求，本次请求已被拦截'
+        : '⚠️ 检测到恶意攻击请求，IP 已被临时封禁',
     });
   };
 }

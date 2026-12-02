@@ -29,6 +29,68 @@ describe('IPS middleware', () => {
     }
   });
 
+  it('IP 计数达到 ipBan 阈值后真正写入 IP 全局封禁', async () => {
+    const server = await createTestServer();
+    try {
+      server.services.settings.set('security.mode', 'advanced', null);
+      server.services.settings.set('security.policy', ipsPolicy, null);
+      for (let i = 0; i < 3; i += 1) {
+        const response = await server.client.request("/?id=1'%20OR%20'1'='1", { method: 'GET' });
+        assert.equal(response.status, 403);
+      }
+      const active = server.services.securityPolicy.listActive();
+      assert.equal(active.length, 1);
+      assert.equal(active[0]?.scope, 'ip');
+      assert.equal(active[0]?.feature, 'global');
+      assert.ok((server.services.securityPolicy.listCounts().find((entry) => entry.feature === 'ips')?.count ?? 0) >= 5);
+      const after = await server.client.request('/api/auth/me');
+      assert.equal(after.status, 403);
+      assert.equal(((await after.json()) as { action?: string }).action, 'security_banned');
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('IPS 放到 global scope 也会生效，但不会写 IP 封禁', async () => {
+    const server = await createTestServer();
+    try {
+      server.services.settings.set('security.mode', 'advanced', null);
+      server.services.settings.set('security.policy', JSON.stringify({
+        rules: [{ feature: 'ips', scope: 'global', config: { recordValue: 2 } }],
+        ipBan: { threshold: 5, minutes: 30 },
+        accountBan: { threshold: 5, minutes: 30 },
+      }), null);
+      const response = await server.client.request("/?id=1'%20OR%20'1'='1", { method: 'GET' });
+      assert.equal(response.status, 403);
+      assert.equal(server.services.securityPolicy.listActive().length, 0);
+      const count = server.services.securityPolicy.listCounts().find((entry) => entry.feature === 'ips');
+      assert.equal(count?.scope, 'global');
+      assert.equal(count?.target, 'server');
+      assert.equal(count?.count, 2);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('补全编码路径穿越、引号 SQLi 与命令链特征', async () => {
+    const server = await createTestServer();
+    try {
+      server.services.settings.set('security.mode', 'advanced', null);
+      server.services.settings.set('security.policy', ipsPolicy, null);
+      for (const path of [
+        '/..%2F..%2Fetc/passwd',
+        "/?id=1'%20OR%20'1'='1",
+        '/?q=;whoami',
+        '/?q=%7Cid',
+      ]) {
+        const response = await server.client.request(path, { method: 'GET' });
+        assert.equal(response.status, 403, path);
+      }
+    } finally {
+      await server.close();
+    }
+  });
+
   it('拦截 XSS', async () => {
     const server = await createTestServer();
     try {

@@ -136,6 +136,25 @@ export class SecurityPolicyService {
     return this.insert(scope, target, feature, now + Math.max(1, minutes) * 60_000, now);
   }
 
+  /**
+   * 直接把目标升级为全局 IP 封禁。
+   *
+   * 普通 ban() 需要先有多个 feature 封禁记录累计到阈值；IPS 是单功能规则，
+   * 用它自己的命中计数达到 ipBan.threshold 后走这里，避免“计数很多但永不封禁”。
+   * 已经存在有效全局封禁时不重复插入，避免每命中一次就重复上报。
+   */
+  blockIp(target: string, feature: string, minutes: number): SecurityBan {
+    const now = this.now();
+    const active = this.activeBan('ip', target);
+    if (active?.feature === 'global' && active.until > now) return active;
+    const rawMinutes = Number(minutes ?? this.policy().ipBan?.minutes ?? 30);
+    const until = rawMinutes <= 0 ? Number.MAX_SAFE_INTEGER : now + Math.max(1, rawMinutes) * 60_000;
+    const created = this.insert('ip', target, 'global', until, now);
+    this.markReset('ip', target, now);
+    this.countGlobal('ip');
+    return created;
+  }
+
   ban(scope: PolicyScope, target: string, feature: string, minutes: number): SecurityBan {
     const now = this.now();
     if (minutes < 0) {

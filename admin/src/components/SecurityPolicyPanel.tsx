@@ -76,7 +76,7 @@ const FEATURES: FeatureDefinition[] = [
   {
     id: 'ips',
     name: 'IPS 攻击特征拦截',
-    description: '命中攻击特征时仅拦截本次请求并计数，不自动封禁 IP。',
+    description: '命中攻击特征时拦截本次请求并计数；IP 作用域达到 IP 封禁阈值后自动临时封禁，全局作用域只计数并触发全局限制。',
     group: '适用于 IP 与全局',
     scopes: ['ip', 'global'],
     defaults: { recordValue: 1 },
@@ -124,7 +124,7 @@ const FEATURES: FeatureDefinition[] = [
   {
     id: 'apiFlood',
     name: 'API 泛洪拦截',
-    description: '按分钟统计 API 请求量，仅计数并触发上层全局阈值。',
+    description: '按分钟统计 API 请求量，仅计数并触发上层全局阈值。已知限制：同时配置多个作用域时按账户 > IP > 全局只取一个，低优先级规则不生效。',
     group: '通用',
     scopes: ['ip', 'account', 'global'],
     defaults: { windowMinutes: 1, threshold: 120, recordValue: 1 },

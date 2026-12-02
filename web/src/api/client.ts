@@ -104,15 +104,11 @@ export interface GuestStatus {
 }
 
 export interface GuestPublicInfo {
-  ownerUsername: string;
   hasPassword: boolean;
-  expiresAt: number;
 }
 
 export interface GuestUnlockResult {
   unlocked: boolean;
-  expiresAt: number;
-  ownerUsername: string;
 }
 
 export interface HostingSettings {

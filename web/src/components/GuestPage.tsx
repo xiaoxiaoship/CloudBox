@@ -161,11 +161,6 @@ export default function GuestPage({ token }: { token: string }) {
               访客访问 · 只读
             </span>
           </div>
-          {info ? (
-            <span className="max-w-[12rem] truncate text-xs text-slate-500 dark:text-slate-400" title={info.ownerUsername}>
-              {info.ownerUsername} 的网盘
-            </span>
-          ) : null}
         </div>
       </header>
 
@@ -187,15 +182,10 @@ export default function GuestPage({ token }: { token: string }) {
 
         {phase === 'locked' ? (
           <section className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <h1 className="text-base font-semibold">访问 {info?.ownerUsername ?? '对方'} 的共享文件</h1>
+            <h1 className="text-base font-semibold">访问共享文件</h1>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               访客只能预览文件列表与下载文件，无法修改任何内容。
             </p>
-            {info ? (
-              <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
-                {info.expiresAt === 0 ? '链接永久有效' : `链接有效期至 ${new Date(info.expiresAt).toLocaleString('zh-CN')}`}
-              </p>
-            ) : null}
 
             {info?.hasPassword ? (
               <form

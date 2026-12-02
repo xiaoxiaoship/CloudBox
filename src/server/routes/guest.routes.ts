@@ -226,11 +226,8 @@ export function createPublicGuestRouter(
   router.get('/:token', deps.guestLimiter, (req, res) => {
     enabled();
     const info = services.guestLinks.info(tokenOf(req));
-    res.json({
-      ownerUsername: info.ownerUsername,
-      hasPassword: info.hasPassword,
-      expiresAt: info.expiresAt,
-    });
+    // 公开信息只保留进入页面所必需的字段，避免泄露 owner 身份和链接有效期。
+    res.json({ hasPassword: info.hasPassword });
   });
 
   router.post('/:token/unlock', deps.guestLimiter, async (req, res) => {
@@ -258,8 +255,6 @@ export function createPublicGuestRouter(
           });
           res.json({
             unlocked: true,
-            expiresAt: resolution.session.expiresAt,
-            ownerUsername: resolution.owner.username,
           });
           return;
         }
@@ -298,8 +293,6 @@ export function createPublicGuestRouter(
 
     res.json({
       unlocked: true,
-      expiresAt: result.expiresAt,
-      ownerUsername: result.owner.username,
     });
   });
 

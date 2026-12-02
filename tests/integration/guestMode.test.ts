@@ -19,9 +19,7 @@ interface GuestStatusResponse {
 }
 
 interface GuestPublicInfo {
-  ownerUsername: string;
   hasPassword: boolean;
-  expiresAt: number;
 }
 
 interface GuestListing {
@@ -107,7 +105,7 @@ describe('guest mode (独立 GuestSession)', () => {
     now += 10 * 365 * 24 * 3_600_000;
     const info = await guest.request(`/api/public/guest/${link.token}`);
     assert.equal(info.status, 200);
-    assert.equal((await readJson<{ expiresAt: number }>(info)).expiresAt, 0);
+    assert.equal((await readJson<GuestPublicInfo>(info)).hasPassword, false);
   });
 
   it('创建链接：token 为 64 位 hex、返回 /guest/<token> URL，重复创建覆盖旧链接', async () => {
@@ -133,9 +131,9 @@ describe('guest mode (独立 GuestSession)', () => {
     const publicInfo = await guest.request(`/api/public/guest/${second.token}`);
     assert.equal(publicInfo.status, 200);
     const info = await readJson<GuestPublicInfo>(publicInfo);
-    assert.equal(info.ownerUsername, t.user.username);
     assert.equal(info.hasPassword, true);
-    assert.equal(info.expiresAt, second.expiresAt);
+    assert.equal('ownerUsername' in info, false);
+    assert.equal('expiresAt' in info, false);
 
     const listing = await t.client.request('/api/guest/status');
     const listingBody = await readJson<GuestStatusResponse>(listing);
@@ -168,9 +166,10 @@ describe('guest mode (独立 GuestSession)', () => {
 
     const ok = await unlock(link.token, 'Pa55word');
     assert.equal(ok.status, 200);
-    const body = await readJson<{ unlocked: boolean; expiresAt: number }>(ok);
+    const body = await readJson<{ unlocked: boolean }>(ok);
     assert.equal(body.unlocked, true);
-    assert.equal(body.expiresAt, now + 30 * 60_000);
+    assert.equal('expiresAt' in body, false);
+    assert.equal('ownerUsername' in body, false);
     assert.ok(guest.cookieHeader().includes('cb_guest='));
     assert.ok(!guest.cookieHeader().includes('cloudbox_session='));
 

@@ -1,9 +1,9 @@
-# Build a self-contained CloudBox Server portable ZIP.
+﻿# Build a self-contained CloudBox Server portable ZIP.
 # Prerequisites: run installer/build-server.ps1 once, or ensure $env:TEMP\CloudBoxStage exists.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $stage = Join-Path $env:TEMP 'CloudBoxStage'
-$zip = Join-Path $root 'release\CloudBox-Server-Portable-1.0.3-x64.zip'
+$zip = Join-Path $root 'release\CloudBox-Server-Portable-1.0.4-x64.zip'
 
 if (-not (Test-Path (Join-Path $stage 'node.exe'))) {
   throw "Server stage missing: $stage. Run installer/build-server.ps1 first."
@@ -19,7 +19,7 @@ start "" "%~dp0node.exe" "%~dp0dist\headless\index.mjs"
 Set-Content (Join-Path $stage 'start-server.cmd') $start -Encoding ASCII
 
 $readme = @'
-CloudBox Server Portable 1.0.3
+CloudBox Server Portable 1.0.4
 ===============================
 1. Double-click start-server.cmd.
 2. Open http://localhost:1250/ (IPv4/IPv6).
@@ -31,3 +31,4 @@ Set-Content (Join-Path $stage 'README-Server-Portable.txt') $readme -Encoding UT
 Remove-Item $zip -Force -ErrorAction SilentlyContinue
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
 Get-Item $zip | Select-Object FullName, Length
+
