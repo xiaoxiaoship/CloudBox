@@ -43,12 +43,13 @@ describe('database connection & migrations', () => {
         '015_announcements.sql',
         '016_avatar_limit.sql',
         '017_plugin_user_meta.sql',
+        '018_policy_count_baselines.sql',
       ]);
-      assert.equal(first.version, 17);
+      assert.equal(first.version, 18);
 
       const second = migrate(db);
       assert.deepEqual(second.applied, []);
-      assert.equal(second.version, 17);
+      assert.equal(second.version, 18);
 
       const tables = db
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -87,7 +88,7 @@ describe('database connection & migrations', () => {
       assert.equal(map.get('server.online'), 'false');
       assert.equal(map.get('server.port'), '8686');
       assert.equal(map.get('upload.maxFileBytes'), '2147483648');
-      assert.equal(db.pragma('user_version', { simple: true }), 17);
+      assert.equal(db.pragma('user_version', { simple: true }), 18);
     } finally {
       closeDatabase(db);
     }

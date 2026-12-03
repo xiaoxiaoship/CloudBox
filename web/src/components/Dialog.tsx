@@ -8,7 +8,7 @@ interface DialogShellProps {
   description?: string;
   onClose: () => void;
   children: ReactNode;
-  footer: ReactNode;
+  footer?: ReactNode;
 }
 
 export function DialogShell({ title, description, onClose, children, footer }: DialogShellProps) {
@@ -46,7 +46,7 @@ export function DialogShell({ title, description, onClose, children, footer }: D
         </div>
 
         <div>{children}</div>
-        <div className="mt-6 flex justify-end gap-2">{footer}</div>
+        {footer ? <div className="mt-6 flex justify-end gap-2">{footer}</div> : null}
       </div>
     </div>,
     document.body,

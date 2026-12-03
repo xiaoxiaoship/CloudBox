@@ -182,11 +182,12 @@ export function createIpsMiddleware(services: CoreServices): RequestHandler {
 
     const activeRule = scope === 'ip' ? ipRule : globalRule;
     const recordValue = Math.max(1, Number(activeRule?.config.recordValue ?? 1));
-    const count = services.securityPolicy.addCount(scope, target, 'ips', recordValue);
+    services.securityPolicy.addCount(scope, target, 'ips', recordValue);
     let bannedUntil: number | null = null;
     if (scope === 'ip') {
       const ipBan = services.securityPolicy.policy().ipBan;
       const threshold = Math.max(1, Number(ipBan?.threshold ?? 10));
+      const count = services.securityPolicy.countSince('ip', ip, 'ips');
       if (count >= threshold) {
         const ban = services.securityPolicy.blockIp(ip, 'ips', Number(ipBan?.minutes ?? 30));
         bannedUntil = ban.until;

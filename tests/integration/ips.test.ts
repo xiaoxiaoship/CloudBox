@@ -72,6 +72,23 @@ describe('IPS middleware', () => {
     }
   });
 
+  it('IPS 封禁后重置计数基线，旧计数不会立即再次触发', async () => {
+    const server = await createTestServer();
+    try {
+      server.services.settings.set('security.mode', 'advanced', null);
+      server.services.settings.set('security.policy', ipsPolicy, null);
+      const policy = server.services.securityPolicy;
+      policy.addCount('ip', '1.2.3.4', 'ips', 5);
+      assert.equal(policy.countSince('ip', '1.2.3.4', 'ips'), 5);
+      policy.blockIp('1.2.3.4', 'ips', 1);
+      assert.equal(policy.countSince('ip', '1.2.3.4', 'ips'), 0);
+      policy.addCount('ip', '1.2.3.4', 'ips', 4);
+      assert.equal(policy.countSince('ip', '1.2.3.4', 'ips'), 4);
+    } finally {
+      await server.close();
+    }
+  });
+
   it('补全编码路径穿越、引号 SQLi 与命令链特征', async () => {
     const server = await createTestServer();
     try {

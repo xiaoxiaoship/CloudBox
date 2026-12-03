@@ -66,7 +66,7 @@ CloudBox 提供两种运行形态，二者共用同一套用户、文件、安�
 - 可选策略：登录失败、注册量、改名、Cap、同时在线人数、历史 IP、同时在线 IP、IPS、API 泛洪、全局计数。
 - 封禁、全局封禁、当前计数、逐项清除、IP/账户黑白名单。
 - IPS 基于 `@mertcanureten/node-waf` 的 XSS/SQLi 规则，并补充路径段穿越、引号包裹 SQLi、命令链、扫描器 UA；IP 作用域达到 IP 封禁阈值后自动临时封禁，全局作用域只计数并参与全局限制。详见 [docs/SECURITY_COUNT_RULES.md](docs/SECURITY_COUNT_RULES.md)。
-- API 泛洪按窗口统计 `/api` 请求，排除健康检查、任务轮询、当前用户和 Range 请求。当前多作用域按 `account > ip > global` 只取一个，低优先级规则会静默不生效，已知限制暂未修复。
+- API 泛洪按窗口统计 `/api` 请求，排除健康检查、任务轮询、当前用户和 Range 请求；达到阈值后，本窗口内超阈值请求全部返回 429 并带 `Retry-After`。当前多作用域仍按 `account > ip > global` 只取一个，低优先级规则会静默不生效。
 - 全局计数达到阈值可自动停止用户 Web，并按恢复间隔自动恢复。
 - 邮件告警：安全限制、安全告警、资源告警、系统错误。
 
@@ -358,8 +358,8 @@ CloudBox has two runtime forms. They share the same users, files, security polic
 - **Advanced mode**: drag-and-drop policy cards with IP / account / global scopes.
 - Optional policies: login failure, registration, rename, Cap, concurrent sessions, historical IPs, concurrent IPs, IPS, API flood and global counters.
 - Bans, global bans, counters, per-item clear and IP/account allow/deny lists.
-- IPS uses `@mertcanureten/node-waf` XSS/SQLi rules plus path traversal, command injection and scanner UA signatures. A hit blocks only the current request and counts.
-- API flood counts `/api` requests per window, excluding health, task polling, current-user and Range requests.
+- IPS uses `@mertcanureten/node-waf` XSS/SQLi rules plus path traversal, quoted SQLi variants, command chains and scanner UA signatures. An IP-scope hit that reaches `ipBan.threshold` creates a temporary IP ban; global-scope IPS only counts and feeds the global limit. See [docs/SECURITY_COUNT_RULES.md](docs/SECURITY_COUNT_RULES.md).
+- API flood counts `/api` requests per window, excluding health, task polling, current-user and Range requests. Once the threshold is reached, every over-threshold request in that window returns 429 with `Retry-After`. Multi-scope configuration still uses only one scope in the order `account > ip > global`; lower-priority rules are inactive.
 - Global counters can stop user Web and recover after an interval.
 - Email alerts for security limits, security alerts, resource alerts and system errors.
 

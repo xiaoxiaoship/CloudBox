@@ -8,8 +8,6 @@ interface Bucket {
   recorded: boolean;
 }
 
-const buckets = new Map<string, Bucket>();
-
 function isExcluded(pathname: string, method: string, range: string | undefined): boolean {
   if (pathname === '/health' || pathname === '/api/health') return true;
   if (method === 'GET' && /^\/api\/tasks\/[^/]+$/.test(pathname)) return true;
@@ -19,6 +17,7 @@ function isExcluded(pathname: string, method: string, range: string | undefined)
 }
 
 export function createApiFloodMiddleware(services: CoreServices): RequestHandler {
+  const buckets = new Map<string, Bucket>();
   return (req, res, next) => {
     if (services.settings.get('security.mode') !== 'advanced') {
       next();
@@ -55,10 +54,22 @@ export function createApiFloodMiddleware(services: CoreServices): RequestHandler
       buckets.set(key, bucket);
     }
     bucket.count += 1;
-    if (bucket.count >= threshold && !bucket.recorded) {
-      bucket.recorded = true;
-      services.securityPolicy.addCount(scope, target, 'apiFlood', Math.max(1, Number(rule.config.recordValue ?? 1)));
-      services.events.emit('security.limit', { category: 'API 泛洪拦截', scope, target, feature: 'apiFlood', featureName: 'API 泛洪拦截', remainingMinutes: 0, message: `API 请求量达到阈值（${threshold}/${Math.round(windowMs / 60_000)} 分钟）` });
+    if (bucket.count >= threshold) {
+      if (!bucket.recorded) {
+        bucket.recorded = true;
+        services.securityPolicy.addCount(scope, target, 'apiFlood', Math.max(1, Number(rule.config.recordValue ?? 1)));
+        services.events.emit('security.limit', { category: 'API 泛洪拦截', scope, target, feature: 'apiFlood', featureName: 'API 泛洪拦截', remainingMinutes: 0, message: `API 请求量达到阈值（${threshold}/${Math.round(windowMs / 60_000)} 分钟）` });
+      }
+      const retryAfter = Math.max(1, Math.ceil((bucket.windowStart + windowMs - now) / 1_000));
+      res.setHeader('Retry-After', String(retryAfter));
+      res.status(429).json({
+        code: 'API_FLOOD',
+        action: 'api_flood',
+        feature: 'apiFlood',
+        retryAfter,
+        message: `API 请求过于频繁，请在 ${retryAfter} 秒后重试`,
+      });
+      return;
     }
     next();
   };

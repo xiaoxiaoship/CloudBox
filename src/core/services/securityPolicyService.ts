@@ -95,6 +95,24 @@ export class SecurityPolicyService {
     return row?.count ?? 0;
   }
 
+  /** 自上次 resetFeatureCount 之后新增的计数，用于 IPS 等累计型规则。 */
+  countSince(scope: PolicyScope, target: string, feature: string): number {
+    const row = this.db.prepare(
+      'SELECT count, baseline FROM security_policy_counts WHERE scope = ? AND target = ? AND feature = ?',
+    ).get(scope, target, feature) as { count: number; baseline: number } | undefined;
+    return row ? Math.max(0, row.count - row.baseline) : 0;
+  }
+
+  /**
+   * 将当前累计值设为新的基线。总计数保留用于管理端展示，
+   * 但 IPS 阈值只看 count - baseline，避免封禁到期后旧计数再次触发。
+   */
+  resetFeatureCount(scope: PolicyScope, target: string, feature: string): void {
+    this.db.prepare(
+      'UPDATE security_policy_counts SET baseline = count, updated_at = ? WHERE scope = ? AND target = ? AND feature = ?',
+    ).run(this.now(), scope, target, feature);
+  }
+
   listCounts(): Array<{ scope: PolicyScope; target: string; feature: string; count: number; updatedAt: number }> {
     return this.db.prepare('SELECT scope, target, feature, count, updated_at FROM security_policy_counts ORDER BY updated_at DESC').all() as Array<{ scope: PolicyScope; target: string; feature: string; count: number; updatedAt: number }>;
   }
@@ -146,11 +164,15 @@ export class SecurityPolicyService {
   blockIp(target: string, feature: string, minutes: number): SecurityBan {
     const now = this.now();
     const active = this.activeBan('ip', target);
-    if (active?.feature === 'global' && active.until > now) return active;
+    if (active?.feature === 'global' && active.until > now) {
+      this.resetFeatureCount('ip', target, feature);
+      return active;
+    }
     const rawMinutes = Number(minutes ?? this.policy().ipBan?.minutes ?? 30);
     const until = rawMinutes <= 0 ? Number.MAX_SAFE_INTEGER : now + Math.max(1, rawMinutes) * 60_000;
     const created = this.insert('ip', target, 'global', until, now);
     this.markReset('ip', target, now);
+    this.resetFeatureCount('ip', target, feature);
     this.countGlobal('ip');
     return created;
   }
@@ -245,6 +267,7 @@ export class SecurityPolicyService {
     // Clearing any policy ban is an explicit reset for that target. Without
     // this, the old audit/session/IP counters immediately recreate the ban.
     this.db.prepare('INSERT INTO security_policy_resets (scope, target, reset_at) VALUES (?, ?, ?) ON CONFLICT(scope, target) DO UPDATE SET reset_at = excluded.reset_at').run(row.scope, row.target, now);
+    if (row.scope === 'ip') this.resetFeatureCount('ip', row.target, 'ips');
     if (row.scope === 'account') {
       const userId = Number(row.target);
       if (Number.isSafeInteger(userId)) {

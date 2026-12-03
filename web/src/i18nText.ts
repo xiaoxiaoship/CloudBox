@@ -128,12 +128,43 @@ function translateValue(value: string): string {
   return translated === undefined ? value : `${leading}${translated}${trailing}`;
 }
 
+const textOriginals = new WeakMap<Node, string>();
+const attrOriginals = new WeakMap<Element, Map<string, string>>();
+
+function isEnglish(): boolean {
+  return i18n.language.toLowerCase().startsWith('en');
+}
+
+function restore(): void {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    const original = textOriginals.get(node);
+    if (original !== undefined && node.nodeValue !== original) node.nodeValue = original;
+    node = walker.nextNode();
+  }
+  for (const element of document.querySelectorAll<HTMLElement>('[placeholder],[title],[aria-label]')) {
+    const originals = attrOriginals.get(element);
+    if (!originals) continue;
+    for (const attribute of ['placeholder', 'title', 'aria-label'] as const) {
+      const original = originals.get(attribute);
+      if (original !== undefined && element.getAttribute(attribute) !== original) {
+        element.setAttribute(attribute, original);
+      }
+    }
+  }
+}
+
 function apply(): void {
-  if (!i18n.language.toLowerCase().startsWith('en')) return;
+  if (!isEnglish()) {
+    restore();
+    return;
+  }
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let node = walker.nextNode();
   while (node) {
     const current = node.nodeValue ?? '';
+    if (/[\u4e00-\u9fff]/.test(current)) textOriginals.set(node, current);
     const translated = translateValue(current);
     if (translated !== current) node.nodeValue = translated;
     node = walker.nextNode();
@@ -142,6 +173,14 @@ function apply(): void {
     for (const attribute of ['placeholder', 'title', 'aria-label'] as const) {
       const current = element.getAttribute(attribute);
       if (current === null) continue;
+      if (/[\u4e00-\u9fff]/.test(current)) {
+        let originals = attrOriginals.get(element);
+        if (!originals) {
+          originals = new Map();
+          attrOriginals.set(element, originals);
+        }
+        originals.set(attribute, current);
+      }
       const translated = translateValue(current);
       if (translated !== current) element.setAttribute(attribute, translated);
     }
@@ -164,5 +203,8 @@ export function installWebTextFallback(): void {
     }, 40);
   });
   observer.observe(document.body, { subtree: true, childList: true, characterData: true });
-  i18n.on('languageChanged', () => window.setTimeout(apply, 0));
+  i18n.on('languageChanged', () => {
+    window.setTimeout(apply, 0);
+    window.setTimeout(apply, 80);
+  });
 }

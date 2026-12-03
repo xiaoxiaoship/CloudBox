@@ -169,6 +169,22 @@ describe('security policy executor', () => {
     } finally { await server.close(); }
   });
 
+  it('API 泛洪达到阈值后对超阈值请求全部返回 429', async () => {
+    const server = await createTestServer();
+    try {
+      server.services.settings.set('security.mode', 'advanced', null);
+      server.services.settings.set('security.policy', JSON.stringify({ rules: [{ feature: 'apiFlood', scope: 'global', config: { windowMinutes: 1, threshold: 2, recordValue: 1 } }], ipBan: { threshold: 5, minutes: 30 }, accountBan: { threshold: 5, minutes: 30 } }), null);
+      assert.equal((await server.client.request('/api/public/settings')).status, 200);
+      const second = await server.client.request('/api/public/settings');
+      assert.equal(second.status, 429);
+      assert.equal((await second.json() as { code?: string }).code, 'API_FLOOD');
+      assert.ok(Number(second.headers.get('retry-after')) > 0);
+      const third = await server.client.request('/api/public/settings');
+      assert.equal(third.status, 429);
+      assert.equal(server.services.securityPolicy.listCounts().find((entry) => entry.feature === 'apiFlood')?.count, 1);
+    } finally { await server.close(); }
+  });
+
   it('API 泛洪按窗口计数并排除 /api/auth/me', async () => {
     const server = await createTestServer();
     try {

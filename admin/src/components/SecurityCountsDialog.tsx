@@ -15,15 +15,15 @@ export function SecurityCountsDialog({ onClose, notify }: { onClose: () => void;
   const api = useAdminApi();
   const [counts, setCounts] = useState<CountEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const load = async (): Promise<void> => {
-    setLoading(true);
+  const load = async (showLoading = false): Promise<void> => {
+    if (showLoading) setLoading(true);
     try { setCounts(await call(api.system.securityCounts())); }
     catch (cause) { notify('error', errorMessage(cause)); }
-    finally { setLoading(false); }
+    finally { if (showLoading) setLoading(false); }
   };
   useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => { void load(); }, 2_000);
+    void load(true);
+    const timer = window.setInterval(() => { void load(false); }, 2_000);
     return () => window.clearInterval(timer);
   }, []);
   const clear = async (entry: CountEntry): Promise<void> => {

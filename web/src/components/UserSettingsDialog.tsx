@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { api, type GuestLinkView } from '../api/client.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import { DialogShell } from './Dialog.tsx';
+import { LanguageSwitcher } from './LanguageSwitcher.tsx';
 
 async function copyText(text: string): Promise<void> {
   if (navigator.clipboard?.writeText) {
@@ -132,17 +133,20 @@ export function UserSettingsDialog({ onClose }: { onClose: () => void }) {
       title="用户设置"
       description="账号信息、头像与个人显示设置。"
       onClose={onClose}
-      footer={<button type="button" onClick={onClose} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">关闭</button>}
     >
       <div className="space-y-4">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void changeAvatar(file); }} />
           <button type="button" onClick={() => fileInput.current?.click()} className="h-14 w-14 overflow-hidden rounded-full bg-gradient-to-br from-indigo-500 to-sky-500 text-lg font-semibold text-white" title="更换头像">
             {user?.avatarDataUrl ? <img src={user.avatarDataUrl} alt="" className="h-full w-full object-cover" /> : (user?.displayName || user?.username || 'U').slice(0, 1).toUpperCase()}
           </button>
-          <div className="text-xs text-slate-500">
-            <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{user?.displayName || user?.username}</p>
+          <div className="min-w-0 text-xs text-slate-500">
+            <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{user?.displayName || user?.username}</p>
             <p>{user?.role === 'admin' ? '管理员' : '普通用户'}</p>
+          </div>
+          <div className="ml-auto flex items-center gap-1.5">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">{t('common.language')}</span>
+            <LanguageSwitcher compact />
           </div>
         </div>
         <label className="block text-xs text-slate-500">用户名
