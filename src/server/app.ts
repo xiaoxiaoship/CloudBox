@@ -26,7 +26,7 @@ import {
 import { createTasksRouter } from './routes/tasks.routes.ts';
 import { createAnnouncementsRouter, createAdminAnnouncementsRouter } from './routes/announcements.routes.ts';
 import { createSystemRouter } from './routes/system.routes.ts';
-import { recordDownloadBytes } from './traffic.ts';
+import { recordUploadBytes } from './traffic.ts';
 
 /** 默认构建产物目录；Electron 主进程会传入 app.getAppPath() 下的绝对路径 */
 const DEFAULT_WEB_DIST = path.resolve(process.cwd(), 'dist', 'web');
@@ -95,9 +95,9 @@ export function createApp(options: CreateAppOptions): Express {
   app.use((req, res, next) => {
     const countBody = (chunk: unknown): void => {
       if (typeof chunk === 'string') {
-        recordDownloadBytes(Buffer.byteLength(chunk));
+        recordUploadBytes(Buffer.byteLength(chunk));
       } else if (chunk instanceof Uint8Array) {
-        recordDownloadBytes(chunk.byteLength);
+        recordUploadBytes(chunk.byteLength);
       }
     };
     const originalWrite = res.write.bind(res);
@@ -202,6 +202,8 @@ export function createApp(options: CreateAppOptions): Express {
         allow_user_extract: services.settings.get('allow_user_extract'),
         allow_user_scan: services.settings.get('allow_user_scan'),
         allow_user_compress: services.settings.get('allow_user_compress'),
+        allow_user_download: services.settings.get('allow_user_download'),
+        allow_user_bt: services.settings.get('allow_user_bt'),
         allow_user_direct_share: services.settings.get('allow_user_direct_share'),
         allow_user_archive_preview: services.settings.get('allow_user_archive_preview'),
         allow_guest_mode: services.settings.get('allow_guest_mode'),

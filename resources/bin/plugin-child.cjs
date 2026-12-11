@@ -115,6 +115,13 @@ const ctx = {
     list: (userId, dir) => callHost('file.list', userId, dir),
     getUrl: (userId, filePath) => callHost('file.getUrl', userId, filePath),
   },
+  download: {
+    list: (userId) => callHost('download.list', userId),
+    getPeers: (taskId) => callHost('download.getPeers', taskId),
+    create: (userId, url, targetPath) => callHost('download.create', userId, url, targetPath),
+    pause: (taskId) => callHost('download.pause', taskId),
+    cancel: (taskId) => callHost('download.cancel', taskId),
+  },
   frp: {
     status: () => callHost('frp.status'),
     start: () => callHost('frp.start'),

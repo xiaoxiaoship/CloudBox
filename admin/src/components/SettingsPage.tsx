@@ -10,7 +10,7 @@ import { LowLevelSecurityPanel } from './LowLevelSecurityPanel.tsx';
 import { DEFAULT_LOW_LEVEL_SECURITY } from '../../../src/shared/lowLevelSecurity.ts';
 import { SimpleSecurityPanel } from './SimpleSecurityPanel.tsx';
 import { LanguageSwitcher } from './LanguageSwitcher.tsx';
-import { ArchiveIcon, CompressIcon, DatabaseIcon, EyeIcon, FolderIcon, HardDriveIcon, KeyIcon, MailIcon, RefreshIcon, SettingsIcon, ShareIcon, ShieldIcon, Spinner, UsersIcon } from './Icons.tsx';
+import { ArchiveIcon, CompressIcon, DatabaseIcon, DownloadIcon, EyeIcon, FolderIcon, HardDriveIcon, KeyIcon, MailIcon, RefreshIcon, SettingsIcon, ShareIcon, ShieldIcon, Spinner, UsersIcon } from './Icons.tsx';
 
 interface SettingsPageProps {
   dataDir: string;
@@ -38,6 +38,7 @@ export function SettingsPage({
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [backupPending, setBackupPending] = useState(false);
   const [cacheCleanup, setCacheCleanup] = useState({ autoEnabled: false, intervalHours: 24 });
+  const [download, setDownload] = useState<AdminSettings['download']>({ fileAllocation: 'none', btLpd: false, dht6: false, proxyUrl: '' });
   const [cachePending, setCachePending] = useState(false);
   const [directoryChange, setDirectoryChange] = useState<{
     kind: 'data' | 'storage' | 'plugins';
@@ -58,6 +59,8 @@ export function SettingsPage({
     allowUserExtract: true,
     allowUserScan: true,
     allowUserCompress: true,
+    allowUserDownload: true,
+    allowUserBt: false,
     allowUserDirectShare: true,
     allowUserArchivePreview: true,
     allowGuestMode: false,
@@ -161,7 +164,6 @@ export function SettingsPage({
         if (admin) setAdminUsername(admin.username);
         setSecurityUsers(users);
         setRateLimits(await call(api.system.rateLimits()));
-      setSecurityBans(await call(api.system.securityBans()));
         setSecurityBans(await call(api.system.securityBans()));
       } catch {
         // non-fatal
@@ -192,6 +194,7 @@ export function SettingsPage({
         setHosting(settings.hosting);
         setMail(settings.mail);
         setCacheCleanup(settings.cacheCleanup);
+        setDownload({ ...settings.download, proxyUrl: settings.download.proxyUrl ?? '' });
       })
       .catch(() => {})
       .finally(() => {
@@ -233,6 +236,14 @@ export function SettingsPage({
     } finally {
       setPermissionsPending(false);
     }
+  };
+
+  const saveDownload = async (): Promise<void> => {
+    try {
+      const settings = await call(api.settings.setDownload(download));
+      setDownload(settings.download);
+      notify('success', '下载引擎设置已保存');
+    } catch (cause) { notify('error', errorMessage(cause)); }
   };
 
   const exportLogs = async (): Promise<void> => {
@@ -969,10 +980,81 @@ export function SettingsPage({
       </section>
 
 
-            <div className="pt-2">
+      <div className="pt-2">
         <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-indigo-400">{t('admin.settings.feature-controls')}</p>
         <p className="mt-1 text-[11px] text-slate-500">{t('admin.settings.self-registration-user-permissions-scans-ai-stat')}</p>
       </div>
+
+      <CollapsibleSection>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <DownloadIcon className="h-4 w-4 text-indigo-400" />
+              <h2 className="text-sm font-semibold text-slate-100">离线下载 / BT</h2>
+              <span className={`rounded-full px-2 py-0.5 text-[10px] ${
+                permissions.allowUserDownload && permissions.allowUserBt
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : permissions.allowUserDownload || permissions.allowUserBt
+                    ? 'bg-amber-500/15 text-amber-300'
+                    : 'bg-slate-800 text-slate-400'
+              }`}>
+                {permissions.allowUserDownload && permissions.allowUserBt
+                  ? t('admin.settings.enabled')
+                  : permissions.allowUserDownload || permissions.allowUserBt
+                    ? '部分开启'
+                    : t('admin.settings.disabled')}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">统一管理离线下载权限、BT/DHT 和 aria2 引擎参数；修改后对新任务生效。</p>
+          </div>
+        </div>
+
+        <div className="mt-3 divide-y divide-slate-800 rounded-xl border border-slate-800">
+          {([
+            ['allowUserDownload', '允许离线下载', '允许用户提交 HTTP / HTTPS / FTP 下载任务。'],
+            ['allowUserBt', '允许 BT / DHT 网络', '允许磁力链和 BT 任务；关闭后只允许直链下载。'],
+          ] as const).map(([key, title, description]) => (
+            <div key={key} className="flex items-start justify-between gap-4 px-3 py-3">
+              <div>
+                <p className="text-xs font-medium text-slate-200">{title}</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">{description}</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={permissions[key]}
+                aria-label={title}
+                disabled={permissionsPending}
+                onClick={() => void togglePermission(key, !permissions[key])}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition ${permissions[key] ? 'bg-emerald-500' : 'bg-slate-700'} disabled:opacity-50`}
+              >
+                <span className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all ${permissions[key] ? 'left-6' : 'left-1'}`} />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <label className="text-xs text-slate-400">文件预分配
+            <select value={download.fileAllocation} onChange={(event) => setDownload((current) => ({ ...current, fileAllocation: event.target.value as AdminSettings['download']['fileAllocation'] }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-200">
+              <option value="none">none（推荐）</option>
+              <option value="trunc">trunc</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={download.btLpd} onChange={(event) => setDownload((current) => ({ ...current, btLpd: event.target.checked }))} /> BT 局域网发现（LPD）</label>
+          <label className="flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={download.dht6} onChange={(event) => setDownload((current) => ({ ...current, dht6: event.target.checked }))} /> IPv6 DHT</label>
+        </div>
+        <label className="mt-3 block text-xs text-slate-400">离线下载整体代理地址
+          <input
+            value={download.proxyUrl}
+            onChange={(event) => setDownload((current) => ({ ...current, proxyUrl: event.target.value }))}
+            placeholder="http://127.0.0.1:7890（留空直连）"
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
+          />
+          <span className="mt-1 block text-[11px] text-slate-500">仅支持 HTTP 代理；aria2 仍先经过 CloudBox 的 SSRF 防护代理，再由该地址转发。</span>
+        </label>
+        <button type="button" onClick={() => void saveDownload()} className="mt-3 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white">保存离线下载设置</button>
+      </CollapsibleSection>
 
       <CollapsibleSection>
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1575,7 +1657,7 @@ export function SettingsPage({
       {usageOpen ? (
         <Modal title={t('admin.settings.text-17')} onClose={() => setUsageOpen(false)} footer={<button type="button" onClick={() => setUsageOpen(false)} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">{t('admin.settings.close')}</button>}>
           <div className="space-y-2 text-xs text-slate-300">
-            {usageData ? ['extract', 'compress', 'scan'].map((key) => <div key={key} className="flex justify-between rounded-lg border border-slate-800 p-2"><span>{key === 'extract' ? '解压' : key === 'compress' ? '压缩' : '查杀'}</span><span>用户 {usageData[key]?.users ?? 0} / 运行 {usageData[key]?.running ?? 0} / 排队 {usageData[key]?.queued ?? 0} / 暂停 {usageData[key]?.paused ?? 0}</span></div>) : <p>加载中…</p>}
+            {usageData ? ['extract', 'compress', 'scan', 'download'].map((key) => <div key={key} className="flex justify-between rounded-lg border border-slate-800 p-2"><span>{key === 'extract' ? '解压' : key === 'compress' ? '压缩' : key === 'download' ? '离线下载' : '查杀'}</span><span>用户 {usageData[key]?.users ?? 0} / 运行 {usageData[key]?.running ?? 0} / 排队 {usageData[key]?.queued ?? 0} / 暂停 {usageData[key]?.paused ?? 0}</span></div>) : <p>加载中…</p>}
           </div>
         </Modal>
       ) : null}

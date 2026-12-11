@@ -39,7 +39,7 @@ export function UsersPage({ notify }: UsersPageProps) {
   const [query, setQuery] = useState('');
   const [batchMode, setBatchMode] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
-  const [sortKey, setSortKey] = useState<'username' | 'status' | 'clients' | 'lastLogin' | 'ip' | 'quota' | 'used'>('username');
+  const [sortKey, setSortKey] = useState<'id' | 'username' | 'status' | 'clients' | 'lastLogin' | 'ip' | 'quota' | 'used'>('id');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [securityPending, setSecurityPending] = useState<number | null>(null);
   const [batchPending, setBatchPending] = useState(false);
@@ -94,6 +94,7 @@ export function UsersPage({ notify }: UsersPageProps) {
     })
     .sort((a, b) => {
       const dir = sortDir === 'asc' ? 1 : -1;
+      if (sortKey === 'id') return (a.id - b.id) * dir;
       if (sortKey === 'username') return a.username.localeCompare(b.username) * dir;
       if (sortKey === 'lastLogin') return ((a.lastLoginAt ?? 0) - (b.lastLoginAt ?? 0)) * dir;
       if (sortKey === 'clients') return ((a.activeSessions ?? 0) - (b.activeSessions ?? 0)) * dir;
@@ -107,7 +108,7 @@ export function UsersPage({ notify }: UsersPageProps) {
   const abnormalCount = users.filter((user) => user.status === 'disabled' || (user.lockedUntil !== null && user.lockedUntil > Date.now())).length;
   const selectable = visibleUsers.filter((user) => user.role !== 'admin');
   const allSelected = selectable.length > 0 && selectable.every((user) => selected.includes(user.id));
-  const toggleSort = (key: 'username' | 'status' | 'clients' | 'lastLogin' | 'ip' | 'quota' | 'used'): void => {
+  const toggleSort = (key: 'id' | 'username' | 'status' | 'clients' | 'lastLogin' | 'ip' | 'quota' | 'used'): void => {
     if (sortKey === key) setSortDir((value) => (value === 'asc' ? 'desc' : 'asc'));
     else { setSortKey(key); setSortDir('asc'); }
   };

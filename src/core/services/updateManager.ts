@@ -1,9 +1,32 @@
-import { mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createReadStream, mkdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { UpdateCheckResult, UpdateService, UpdateMode } from './updateService.ts';
 
 
 import type { UpdatePhase, UpdateStatus } from '../../shared/ipcTypes.ts';
+
+function packageModeOf(fileName: string): UpdateMode | null {
+  if (/^CloudBox-Server-.+-x64\.exe$/i.test(fileName)) return 'server';
+  if (/^CloudBox-Setup-.+-x64\.exe$/i.test(fileName)) return 'gui';
+  return null;
+}
+
+async function sha256File(filePath: string): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const hash = createHash('sha256');
+    const stream = createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
+function normalizedDigest(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const match = /(?:sha256:)?([0-9a-f]{64})/i.exec(value);
+  return match?.[1]?.toLowerCase() ?? null;
+}
 
 export interface UpdateManagerOptions {
   update: UpdateService;
@@ -32,6 +55,10 @@ export class UpdateManager {
   private error: string | null = null;
   private checkedAt: number | null = null;
   private task: Promise<void> | null = null;
+  private verified = false;
+  private sha256: string | null = null;
+  private source: 'github' | 'manual' | null = null;
+  private packageMode: UpdateMode | null = null;
 
   constructor(options: UpdateManagerOptions) {
     this.update = options.update;
@@ -40,6 +67,10 @@ export class UpdateManager {
     this.downloadDir = options.downloadDir;
     this.installHandler = options.install;
     mkdirSync(this.downloadDir, { recursive: true });
+  }
+
+  getDownloadDir(): string {
+    return this.downloadDir;
   }
 
   status(): UpdateStatus {
@@ -53,6 +84,10 @@ export class UpdateManager {
       assetName: this.result?.assetName ?? null,
       error: this.error,
       checkedAt: this.checkedAt,
+      verified: this.verified,
+      sha256: this.sha256,
+      source: this.source,
+      packageMode: this.packageMode,
     };
   }
 
@@ -64,6 +99,10 @@ export class UpdateManager {
       this.result = result;
       this.checkedAt = Date.now();
       this.phase = result.hasUpdate ? 'available' : 'idle';
+      this.packageMode = this.mode;
+      this.source = null;
+      this.verified = false;
+      this.sha256 = null;
       return result;
     } catch (error) {
       this.phase = 'error';
@@ -102,6 +141,9 @@ export class UpdateManager {
       this.filePath = destination;
       this.phase = 'downloaded';
       this.progress = 100;
+      this.source = 'github';
+      this.packageMode = this.mode;
+      this.verified = this.result?.assetDigest != null;
     }).catch((error: unknown) => {
       this.phase = 'error';
       this.error = error instanceof Error ? error.message : String(error);
@@ -112,6 +154,45 @@ export class UpdateManager {
     this.task = task;
     await task;
     return this.status();
+  }
+
+  async importPackage(filePath: string, fileName: string): Promise<UpdateStatus> {
+    this.phase = 'checking';
+    this.error = null;
+    try {
+      const mode = packageModeOf(fileName);
+      if (mode === null) throw new Error('更新包名称不符合 CloudBox-Setup 或 CloudBox-Server 规则');
+      if (mode !== this.mode) throw new Error('更新包类型与当前安装模式不匹配');
+      const expected = await this.update.check(this.currentVersion, mode);
+      if (!expected.hasUpdate) throw new Error('当前没有可安装的更新');
+      if (!expected.assetName || expected.assetName.toLowerCase() !== fileName.toLowerCase()) {
+        throw new Error('更新包与 GitHub 最新 Release 资产不匹配');
+      }
+      const hash = await sha256File(filePath);
+      const digest = normalizedDigest(expected.assetDigest);
+      if (digest === null) throw new Error('GitHub 未提供该更新包的 SHA-256，无法校验');
+      if (digest !== hash) throw new Error('更新包 SHA-256 与 GitHub Release 不一致');
+      const size = statSync(filePath).size;
+      this.result = expected;
+      this.filePath = filePath;
+      this.phase = 'downloaded';
+      this.progress = 100;
+      this.downloadedBytes = size;
+      this.totalBytes = size;
+      this.error = null;
+      this.checkedAt = Date.now();
+      this.verified = true;
+      this.sha256 = hash;
+      this.source = 'manual';
+      this.packageMode = mode;
+      return this.status();
+    } catch (error) {
+      rmSync(filePath, { force: true });
+      this.filePath = null;
+      this.phase = 'error';
+      this.error = error instanceof Error ? error.message : String(error);
+      throw error;
+    }
   }
 
   async install(): Promise<UpdateStatus> {

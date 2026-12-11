@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, type BackgroundTask } from '../api/client.ts';
 import { useAppStore } from '../store/useAppStore.ts';
-import { formatBytes } from '../lib/format.ts';
+import { formatBytes, formatRemaining } from '../lib/format.ts';
 import { CheckIcon, Spinner, UploadIcon, XIcon } from './Icons.tsx';
+import { DownloadPeersDialog } from './DownloadPeersDialog.tsx';
 
-const LABELS: Record<string, string> = { upload: '上传', extract: '解压', compress: '压缩', scan: '查杀' };
+const LABELS: Record<string, string> = { upload: '上传', extract: '解压', compress: '压缩', scan: '查杀', download: '下载' };
 const STATUS: Record<string, string> = { running: '进行中', scanning: '查杀中', queued: '排队中', pending: '等待', paused: '已暂停', cancelled: '已取消', completed: '已完成', clean: '安全', infected: '有风险', failed: '失败', skipped: '跳过' };
 
 function payloadOf(task: BackgroundTask): Record<string, unknown> {
@@ -16,6 +17,7 @@ function taskName(task: BackgroundTask): string {
   if (task.type === 'upload') return String(payload.name ?? '上传文件');
   if (task.type === 'compress') return String(payload.archiveName ?? '压缩任务');
   if (task.type === 'extract') return String(payload.filePath ?? '解压任务').split('/').pop() ?? '解压任务';
+  if (task.type === 'download') return String(payload.displayName ?? payload.name ?? '离线下载');
   return String(payload.path ?? '查杀任务').split('/').pop() ?? '查杀任务';
 }
 
@@ -31,7 +33,8 @@ export function TaskQueuePanel() {
   const cancelUpload = useAppStore((state) => state.cancelUpload);
   const clearFinishedUploads = useAppStore((state) => state.clearFinishedUploads);
   const [tasks, setTasks] = useState<BackgroundTask[]>([]);
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+  const [peersTask, setPeersTask] = useState<BackgroundTask | null>(null);
 
   const load = async (): Promise<void> => {
     try { setTasks(await api.tasks()); } catch { /* ignore */ }
@@ -50,12 +53,34 @@ export function TaskQueuePanel() {
   const pendingLocal = uploads.filter((item) => !item.taskId || !serverIds.has(item.taskId));
   const total = tasks.length + pendingLocal.length;
 
-  if (total === 0) return null;
+  useEffect(() => {
+    if (total > 0) setExpanded(true);
+  }, [total > 0]);
+
+  if (!expanded) {
+    return (
+      <button
+        type="button"
+        onClick={() => setExpanded(true)}
+        className="fixed bottom-5 right-5 z-40 flex h-12 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-slate-600 shadow-xl shadow-slate-900/10 transition hover:-translate-y-0.5 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:shadow-black/40 dark:hover:text-indigo-300"
+        aria-label="打开任务队列"
+        title="任务队列"
+      >
+        <UploadIcon className="h-5 w-5" />
+        <span className="text-sm font-medium">任务队列</span>
+        {total > 0 ? (
+          <span className="min-w-5 rounded-full bg-indigo-600 px-1.5 py-0.5 text-center text-[10px] font-semibold text-white">
+            {total > 99 ? '99+' : total}
+          </span>
+        ) : null}
+      </button>
+    );
+  }
 
   const clearAll = async (): Promise<void> => {
     await api.clearTasks().catch(() => {});
     clearFinishedUploads();
-    setTasks([]);
+    await load();
   };
 
   return (
@@ -68,7 +93,15 @@ export function TaskQueuePanel() {
         </button>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => void clearAll()} className="text-xs text-slate-400 hover:text-slate-600">清除列表</button>
-          <button type="button" onClick={() => setExpanded((value) => !value)} className="text-slate-400" aria-label="折叠任务队列">{expanded ? '−' : '+'}</button>
+          <button
+            type="button"
+            onClick={() => setExpanded(false)}
+            className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            aria-label="收起任务队列"
+            title="收起任务队列"
+          >
+            <XIcon className="h-4 w-4" />
+          </button>
         </div>
       </div>
 
@@ -79,6 +112,10 @@ export function TaskQueuePanel() {
             const progress = progressOf(task, local?.progress);
             const done = task.status === 'completed' || task.status === 'clean';
             const failed = task.status === 'failed' || task.status === 'infected' || task.status === 'cancelled';
+            const speed = task.speed ?? 0;
+            const remaining = task.type === 'download' && speed > 0 && (task.totalBytes ?? 0) > (task.completedBytes ?? 0)
+              ? formatRemaining(((task.totalBytes ?? 0) - (task.completedBytes ?? 0)) / speed)
+              : '';
             return (
               <li key={task.id} className="px-4 py-2.5">
                 <div className="flex items-center gap-2">
@@ -88,14 +125,24 @@ export function TaskQueuePanel() {
                       <p className="truncate text-xs font-medium text-slate-700 dark:text-slate-200" title={taskName(task)}>{taskName(task)}</p>
                       <span className="shrink-0 text-[11px] text-slate-400">{LABELS[task.type] ?? task.type} · {STATUS[task.status] ?? task.status}</span>
                     </div>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                      <div className={`h-full rounded-full ${failed ? 'bg-rose-400' : done ? 'bg-emerald-400' : 'bg-indigo-500'}`} style={{ width: `${Math.round(progress * 100)}%` }} />
-                    </div>
-                    <div className="mt-0.5 flex justify-between text-[10px] text-slate-400"><span>{task.error ?? ''}</span><span>{task.status === 'queued' || task.status === 'pending' ? `排队中${typeof task.queuePosition === 'number' ? `（前方还有 ${task.queuePosition} 个任务）` : ''}` : `${Math.round(progress * 100)}%`}</span></div>
+                    {task.type === 'download' ? (
+                      <>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <div className={`h-full rounded-full ${failed ? 'bg-rose-400' : done ? 'bg-emerald-400' : 'bg-indigo-500'}`} style={{ width: `${Math.round(progress * 100)}%` }} />
+                        </div>
+                        <div className="mt-0.5 flex justify-between text-[10px] text-slate-400">
+                          <span>{task.error ?? ''}</span>
+                          <span>{task.status === 'queued' || task.status === 'pending' ? `排队中${typeof task.queuePosition === 'number' ? `（前方还有 ${task.queuePosition} 个任务）` : ''}` : `${formatBytes(task.completedBytes ?? 0)} / ${formatBytes(task.totalBytes ?? 0)} · ${formatBytes(speed)}/s${remaining ? ` · 剩余 ${remaining}` : ''}`}</span>
+                        </div>
+                      </>
+                    ) : null}
                   </div>
-                  {task.type !== 'upload' && (task.status === 'paused' || task.status === 'cancelled' || task.status === 'failed') ? <button type="button" onClick={() => void api.restartTask(task.id).then(load)} className="text-[11px] text-indigo-500">重开</button> : null}
-                  {task.status === 'running' || task.status === 'scanning' ? <button type="button" onClick={() => void api.cancelTask(task.id).then(load)} className="text-[11px] text-rose-500">取消</button> : null}
-                  {task.status === 'queued' || task.status === 'pending' ? <button type="button" onClick={() => void api.pauseTask(task.id).then(load)} className="text-[11px] text-slate-400">暂停</button> : null}
+                  {task.type === 'download' && task.status === 'running' && payloadOf(task).kind === 'bt' ? <button type="button" onClick={() => setPeersTask(task)} className="text-[11px] text-indigo-500">查看节点</button> : null}
+                  {task.type !== 'upload' && (task.status === 'cancelled' || task.status === 'failed') ? <button type="button" onClick={() => void api.restartTask(task.id).then(load)} className="text-[11px] text-indigo-500">重开</button> : null}
+                  {task.status === 'running' || task.status === 'scanning' || (task.type === 'download' && (task.status === 'queued' || task.status === 'pending' || task.status === 'paused')) ? <button type="button" onClick={() => void api.cancelTask(task.id).then(load)} className="text-[11px] text-rose-500">取消</button> : null}
+                  {task.type === 'download' && task.status === 'paused' ? <button type="button" onClick={() => void api.resumeTask(task.id).then(load)} className="text-[11px] text-indigo-500">继续</button> : null}
+                  {task.type === 'download' && task.status === 'running' ? <button type="button" onClick={() => void api.pauseTask(task.id).then(load)} className="text-[11px] text-slate-400">暂停</button> : null}
+                  {(task.status === 'queued' || task.status === 'pending') && task.type !== 'download' ? <button type="button" onClick={() => void api.pauseTask(task.id).then(load)} className="text-[11px] text-slate-400">暂停</button> : null}
                 </div>
               </li>
             );
@@ -110,15 +157,17 @@ export function TaskQueuePanel() {
                 <div className="min-w-0 flex-1">
                   <div className="flex justify-between gap-2 text-xs"><span className="truncate">{item.name}</span><span className={`text-[11px] ${failed ? 'text-rose-400' : 'text-slate-400'}`}>上传 · {done ? '已完成' : item.status === 'canceled' ? '已取消' : item.status === 'error' ? '失败' : '进行中'}</span></div>
                   <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.round(item.progress * 100)}%` }} /></div>
-                  <div className="mt-0.5 flex justify-between text-[10px] text-slate-400"><span>{done ? '已完成' : failed ? item.error ?? '上传失败' : `${Math.round(item.progress * 100)}%`}</span><span>{item.status === 'uploading' ? `${formatBytes(item.speed)}/s` : `${formatBytes(item.size)}`}</span></div>
+                  <div className="mt-0.5 flex justify-between text-[10px] text-slate-400"><span>{done ? '已完成' : failed ? item.error ?? '上传失败' : `${formatBytes(item.size * item.progress)} / ${formatBytes(item.size)}${item.speed > 0 && item.progress < 1 ? ` · 剩余 ${formatRemaining((item.size * (1 - item.progress)) / item.speed)}` : ''}`}</span><span>{item.status === 'uploading' ? `${formatBytes(item.speed)}/s` : `${formatBytes(item.size)}`}</span></div>
                 </div>
                 {item.status === 'uploading' ? <button type="button" onClick={() => cancelUpload(item.id)} className="text-[11px] text-rose-500">取消</button> : null}
               </div>
             </li>
             );
           })}
+          {total === 0 ? <li className="px-4 py-5 text-center text-xs text-slate-400">暂无任务</li> : null}
         </ul>
       ) : null}
+      {peersTask ? <DownloadPeersDialog taskId={peersTask.id} onClose={() => setPeersTask(null)} /> : null}
     </section>
   );
 }

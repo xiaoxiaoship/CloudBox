@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { existsSync, rmSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, rmSync, statSync } from 'node:fs';
 import type { SessionUser } from '../types/models.ts';
 import type { RequestContext } from './fileService.ts';
 import { FILE_ERROR, FileServiceError, type FileService } from './fileService.ts';
@@ -11,6 +11,31 @@ import type { TaskService } from './taskService.ts';
 import type { QuotaRepository } from '../db/repositories/quotaRepo.ts';
 import type { AuditService } from './auditService.ts';
 import { compressionGate } from '../../server/concurrency.ts';
+
+function directorySizeSync(dir: string): number {
+  let total = 0;
+  const stack = [dir];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    let rows;
+    try {
+      rows = readdirSync(current, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const row of rows) {
+      if (row.name === '.cloudbox-downloads' || row.isSymbolicLink()) continue;
+      const absolute = path.join(current, row.name);
+      try {
+        const info = lstatSync(absolute);
+        if (info.isSymbolicLink()) continue;
+        if (info.isDirectory()) stack.push(absolute);
+        else if (info.isFile()) total += info.size;
+      } catch { /* file disappeared */ }
+    }
+  }
+  return total;
+}
 
 function sevenBinary(): string {
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
@@ -69,17 +94,35 @@ export class CompressionService {
     const archive = path.join(target.absolutePath, archiveName);
     if (archive === target.absolutePath) throw new FileServiceError(FILE_ERROR.INVALID_OPERATION, '压缩包路径不合法', 400);
 
+    const targetRelative = target.relativePath;
+    const toTargetRelative = (relative: string): string | null => {
+      if (targetRelative === '') return relative;
+      if (relative === targetRelative || !relative.startsWith(`${targetRelative}/`)) return null;
+      return relative.slice(targetRelative.length + 1);
+    };
+    const selected = input.paths
+      .map((value) => {
+        const relative = normalizeRelativePath(value);
+        const absolute = resolveUserPath(userRoot, relative, { mustExist: true });
+        return { relative, absolute: absolute.absolutePath, info: statSync(absolute.absolutePath) };
+      })
+      .filter((item) => item.info.isFile() || item.info.isDirectory())
+      .sort((a, b) => a.relative.length - b.relative.length);
+
     let totalBytes = 0;
     const sourcePaths: string[] = [];
-    for (const value of input.paths) {
-      const relative = normalizeRelativePath(value);
-      const absolute = resolveUserPath(userRoot, relative, { mustExist: true });
-      const info = statSync(absolute.absolutePath);
-      if (!info.isFile()) continue;
-      totalBytes += info.size;
-      sourcePaths.push(relative);
+    const selectedDirs: string[] = [];
+    for (const item of selected) {
+      if (selectedDirs.some((dir) => item.relative === dir || item.relative.startsWith(`${dir}/`))) continue;
+      const targetRelativePath = toTargetRelative(item.relative);
+      if (targetRelativePath === null) continue;
+      if (item.info.isDirectory()) selectedDirs.push(item.relative);
+      totalBytes += item.info.isDirectory()
+        ? directorySizeSync(item.absolute)
+        : item.info.size;
+      sourcePaths.push(targetRelativePath);
     }
-    if (sourcePaths.length === 0) throw new FileServiceError(FILE_ERROR.INVALID_OPERATION, '没有可压缩的文件', 400);
+    if (sourcePaths.length === 0) throw new FileServiceError(FILE_ERROR.INVALID_OPERATION, '没有可压缩的文件或文件夹', 400);
     if (totalBytes > limits.compressMaxBytes) {
       throw new FileServiceError(FILE_ERROR.INVALID_OPERATION, '压缩源文件总大小超过限制', 413);
     }
@@ -101,7 +144,7 @@ export class CompressionService {
     this.tasks.registerCancel(task.id, () => ticket.cancel());
     void ticket.promise.then(async () => {
       try {
-        await this.run(task.id, user, userRoot, target.relativePath, archive, sourcePaths, level, password, limits.compressTimeoutSeconds * 1_000, ctx);
+        await this.run(task.id, user, target.absolutePath, target.relativePath, archive, sourcePaths, level, password, limits.compressTimeoutSeconds * 1_000, ctx);
       } finally {
         ticket.release();
       }
@@ -115,7 +158,7 @@ export class CompressionService {
   private run(
     taskId: string,
     user: SessionUser,
-    userRoot: string,
+    cwd: string,
     targetDir: string,
     archive: string,
     sourcePaths: string[],
@@ -133,7 +176,7 @@ export class CompressionService {
         ? ['a', '-tzip', `-mx=${level}`, '-y', archive, ...sourcePaths]
         : ['a', '-tzip', `-mx=${level}`, '-mem=AES256', `-p${password}`, '-y', archive, ...sourcePaths];
       const child = spawn(sevenBinary(), args, {
-        cwd: userRoot,
+        cwd,
         windowsHide: true,
       });
       let stderr = '';

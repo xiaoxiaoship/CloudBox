@@ -13,8 +13,6 @@ const DEFAULT_POLICY: SecurityPolicy = {
     { feature: 'loginFailure', scope: 'ip', config: { recordValue: 1, mode: 'window', windowMinutes: 15, threshold: 30, banMode: 'fixed', fixedMinutes: 5, baseMinutes: 1, maxMinutes: 60 } },
     { feature: 'loginFailure', scope: 'account', config: { recordValue: 1, mode: 'window', windowMinutes: 15, threshold: 10, banMode: 'variable', fixedMinutes: 2, baseMinutes: 1, maxMinutes: 60 } },
     { feature: 'concurrentSessions', scope: 'account', config: { recordValue: 1, max: 10, banMinutes: 5 } },
-    { feature: 'renameLimit', scope: 'account', config: { recordValue: 1, windowHours: 24, threshold: 3, banHours: 24 } },
-    { feature: 'avatarLimit', scope: 'account', config: { recordValue: 1, windowHours: 24, threshold: 3, banHours: 24 } },
     { feature: 'apiFlood', scope: 'global', config: { recordValue: 1, windowMinutes: 1, threshold: 256 } },
     { feature: 'ips', scope: 'ip', config: { recordValue: 5 } },
     { feature: 'concurrentSessions', scope: 'global', config: { recordValue: 1, max: 500, banMinutes: 5 } },
@@ -46,10 +44,6 @@ export class SecurityPolicyService {
     try {
       const parsed = JSON.parse(raw) as SecurityPolicy;
       const rules = Array.isArray(parsed.rules) ? parsed.rules : [];
-      const extra = parsed as SecurityPolicy & { savedRules?: Array<{ feature?: string }> };
-      if (!rules.some((rule) => rule.feature === 'avatarLimit') && !extra.savedRules?.some((rule) => rule.feature === 'avatarLimit')) {
-        rules.push(DEFAULT_POLICY.rules.find((rule) => rule.feature === 'avatarLimit')!);
-      }
       return { rules, ...(parsed.ipBan ? { ipBan: parsed.ipBan } : {}), ...(parsed.accountBan ? { accountBan: parsed.accountBan } : {}), ...(parsed.globalBan ? { globalBan: parsed.globalBan } : {}), ...(parsed.accessLists ? { accessLists: parsed.accessLists } : {}) };
     } catch { return DEFAULT_POLICY; }
   }

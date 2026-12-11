@@ -28,6 +28,19 @@ export async function clearResourceCache(services: CoreServices): Promise<CacheC
     }
   } catch { /* temp dir may not exist */ }
 
+  const updateDir = path.join(path.dirname(services.files.getTempDir()), 'updates');
+  try {
+    for (const row of await readdir(updateDir, { withFileTypes: true })) {
+      if (!row.isFile()) continue;
+      const target = path.join(updateDir, row.name);
+      try {
+        if ((await stat(target)).mtimeMs > cutoff) continue;
+        await rm(target, { force: true });
+        removedFiles += 1;
+      } catch { /* package may be in use */ }
+    }
+  } catch { /* update dir may not exist */ }
+
   const residualTasks = services.tasks.listResidual();
   for (const task of residualTasks) {
     const user = services.users.findById(task.userId);
@@ -43,6 +56,32 @@ export async function clearResourceCache(services: CoreServices): Promise<CacheC
       } catch { /* path outside user root or already gone */ }
     }
     services.tasks.clearResidual(task.id);
+  }
+
+  // Orphan download dirs can survive after the task list is cleared. They are
+  // hidden under the user's storage root and have no residualPaths to drive the
+  // cleanup above, so sweep those not referenced by any live TaskService record.
+  const activeStatuses = new Set(['pending', 'queued', 'running', 'paused', 'scanning']);
+  const knownTaskIds = new Set(
+    services.tasks.listAll(500)
+      .filter((task) => activeStatuses.has(task.status))
+      .map((task) => task.id),
+  );
+  const storageRoot = services.files.getStorageRoot();
+  const userDirs = await readdir(storageRoot, { withFileTypes: true }).catch(() => []);
+  for (const userDir of userDirs) {
+    if (!userDir.isDirectory()) continue;
+    const downloadRoot = path.join(storageRoot, userDir.name, '.cloudbox-downloads');
+    const entries = await readdir(downloadRoot, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (!entry.isDirectory() || knownTaskIds.has(entry.name)) continue;
+      const target = path.join(downloadRoot, entry.name);
+      try {
+        if ((await stat(target)).mtimeMs > cutoff) continue;
+        await rm(target, { recursive: true, force: true });
+        removedFiles += 1;
+      } catch { /* race or locked file */ }
+    }
   }
 
   services.audit.pruneBefore(Date.now() - 30 * 24 * 60 * 60_000);

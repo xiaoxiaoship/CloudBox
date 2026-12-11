@@ -29,7 +29,7 @@ export function ArchiveBrowser({ entry, onClose }: { entry: FileEntry; onClose: 
       const rest = row.path.slice(prefix.length);
       if (!rest) continue;
       if (rest.includes('/')) dirs.add(rest.split('/')[0]!);
-      else files.push(row);
+      else files.push({ ...row, path: rest });
     }
     return [
       ...[...dirs].sort().map((name) => ({ path: name, size: 0, isDirectory: true })),

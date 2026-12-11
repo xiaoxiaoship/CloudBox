@@ -85,3 +85,56 @@ Remove-VMNetworkAdapterExtendedAcl -VMName "网盘" -Direction Outbound -Weight 
 - 公网出站未被 Deny 私网规则覆盖；但 `Stateful=False` 时回包行为需额外验证。
 - 排查 AstrBot 连不上 CloudBox 时，先看 `RemotePort` 是否真的放行，而不是只看 `LocalPort`。
 - 不要重复执行最初的组合脚本；当前已存在部分规则，重复执行会再次出现 `0x800700B7`。
+
+## 2026-12-05 追加：DHCP Guard、Router Guard、IPv6 出站 Deny
+
+在宿主机 `WIN-LQTQRA6N6SM` 上对 VM `网盘` 追加了以下设置。以下为本次实际执行结果。
+
+### 已成功的设置
+
+```powershell
+Set-VMNetworkAdapter -VMName "网盘" -DhcpGuard On
+Set-VMNetworkAdapter -VMName "网盘" -RouterGuard On
+Add-VMNetworkAdapterExtendedAcl -VMName "网盘" -Action Deny -Direction Outbound `
+  -RemoteIPAddress "::/0" -Weight 9
+```
+
+结果：
+
+| 项目 | 状态 | 作用 |
+|---|---|---|
+| `DhcpGuard` | On | 阻止 VM 向网络发送 DHCP 响应，避免伪造 DHCP 服务器 |
+| `RouterGuard` | On | 阻止 VM 发送路由器通告/冒充路由器 |
+| IPv6 Outbound Deny `::/0` | 已添加，Weight 9 | 阻止 VM 发起 IPv6 出站，覆盖 ULA、链路本地和公网 IPv6 |
+
+### 失败的重复规则
+
+```powershell
+Add-VMNetworkAdapterExtendedAcl -VMName "网盘" -Action Deny -Direction Outbound `
+  -RemoteIPAddress "::/0" -Weight 10
+```
+
+结果：
+
+```text
+Add-VMNetworkAdapterExtendedAcl : 操作失败。
+在交换机“新建虚拟交换机”上应用交换机端口设置
+“Ethernet Switch Port Extended ACL Settings”时失败:
+当文件已存在时，无法创建该文件。 (0x800700B7)。
+```
+
+原因：同一 `::/0` 规则已存在，重复添加触发 Hyper-V 的重复规则错误。随后改用 `Weight 9` 添加成功。
+
+### 当前 IPv6 规则
+
+| 权重 | 动作 | 方向 | RemoteIPAddress | Protocol |
+|---:|---|---|---|---|
+| 9 | Deny | Outbound | `::/0` | ANY |
+
+### 注意
+
+- `Weight 9` 比现有 IPv4 私网 Deny 的 10/11/12 更高优先级。
+- 这条规则是**出站 IPv6 全拒绝**，不是只拒绝私网 IPv6。
+- `DhcpGuard` / `RouterGuard` 是 VM 网卡安全设置，不属于 Extended ACL。
+- 仍需用 `Get-VMNetworkAdapterExtendedAcl -VMName "网盘"` 确认实际规则列表。
+- 入站 IPv6 是否可达不由这条出站规则决定。

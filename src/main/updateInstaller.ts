@@ -20,6 +20,7 @@ export function scheduleGuiUpdate(options: {
     '@echo off',
     'ping -n 3 127.0.0.1 >nul',
     `start "" /wait "${options.installerPath}" /S`,
+    `del "${options.installerPath}" >nul 2>nul`,
     `start "" "${options.executablePath}"`,
     'del "%~f0" >nul 2>nul',
     '',

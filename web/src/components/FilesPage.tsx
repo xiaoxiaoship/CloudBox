@@ -20,12 +20,9 @@ import {
   ArchiveIcon,
   CopyIcon,
   DownloadIcon,
-  FolderIcon,
   MoveIcon,
-  PencilIcon,
   PlusIcon,
   RefreshIcon,
-  ShareIcon,
   TrashIcon,
   UploadIcon,
   XIcon,
@@ -38,6 +35,7 @@ import { CompressDialog } from './CompressDialog.tsx';
 import { ArchiveBrowser } from './ArchiveBrowser.tsx';
 import { ExtractPasswordDialog } from './ExtractPasswordDialog.tsx';
 import { TaskQueuePanel } from './TaskQueuePanel.tsx';
+import { OfflineDownloadDialog } from './OfflineDownloadDialog.tsx';
 
 type DialogState =
   | { kind: 'folder' }
@@ -83,6 +81,7 @@ export function FilesPage() {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [previewEntry, setPreviewEntry] = useState<FileEntry | null>(null);
   const [compressEntries, setCompressEntries] = useState<FileEntry[] | null>(null);
+  const [offlineOpen, setOfflineOpen] = useState(false);
   const [archiveEntry, setArchiveEntry] = useState<FileEntry | null>(null);
   const [extractPasswordEntry, setExtractPasswordEntry] = useState<FileEntry | null>(null);
   const [extractPasswordError, setExtractPasswordError] = useState<string | null>(null);
@@ -124,6 +123,7 @@ export function FilesPage() {
   const allowExtract = permissions?.allow_user_extract ?? false;
   const allowScan = Boolean(permissions?.allow_user_scan && publicSettings?.scan_enabled);
   const allowCompress = Boolean(permissions?.allow_user_compress);
+  const allowDownload = Boolean(permissions?.allow_user_download);
   const allowArchivePreview = Boolean(permissions?.allow_user_archive_preview);
   const allowDirectShare = Boolean(permissions?.allow_user_direct_share);
 
@@ -137,12 +137,6 @@ export function FilesPage() {
     }, 250);
     return () => { active = false; window.clearTimeout(timer); };
   }, [searchQuery]);
-
-  useEffect(() => {
-    const cancelOnLeave = (): void => { void api.cancelAllTasks().catch(() => {}); };
-    window.addEventListener('pagehide', cancelOnLeave);
-    return () => window.removeEventListener('pagehide', cancelOnLeave);
-  }, []);
 
   const canPreview = (entry: FileEntry): boolean => {
     if (entry.type !== 'file') return false;
@@ -263,12 +257,12 @@ export function FilesPage() {
   const singleSelected = selectedEntries.length === 1 ? selectedEntries[0]! : null;
   const canDownload = singleSelected?.type === 'file';
 
-  const deploySelectedFolder = async (): Promise<void> => {
-    if (!singleSelected || singleSelected.type !== 'dir') return;
+  const deployFolder = async (entry: FileEntry): Promise<void> => {
+    if (entry.type !== 'dir') return;
     try {
       const current = hosting ?? (await api.hostingSettings());
       const result = await api.saveHosting({
-        rootPath: singleSelected.path.replace(/^\/+/, ''),
+        rootPath: entry.path.replace(/^\/+/, ''),
         enabled: true,
         visibility: current.visibility,
       });
@@ -429,6 +423,12 @@ export function FilesPage() {
                 <UploadIcon className="h-4 w-4" />
                 {t('common.upload')}
               </button>
+              {allowDownload ? (
+                <button type="button" onClick={() => setOfflineOpen(true)} className={SECONDARY_BUTTON}>
+                  <DownloadIcon className="h-4 w-4" />
+                  <span className="hidden sm:inline">离线下载</span>
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setDialog({ kind: 'folder' })}
@@ -471,32 +471,6 @@ export function FilesPage() {
 
               {!readOnly ? (
                 <>
-              {publicSettings?.hosting_enabled ? (
-              <button
-                type="button"
-                disabled={singleSelected?.type !== 'dir'}
-                onClick={() => void deploySelectedFolder()}
-                className={SECONDARY_BUTTON}
-                title={t('files.deploySite')}
-              >
-                <FolderIcon className="h-4 w-4" />
-                <span className="hidden sm:inline">{t('files.deploySite')}</span>
-              </button>
-              ) : null}
-
-              {allowDirectShare ? (
-              <button
-                type="button"
-                disabled={!canDownload}
-                onClick={() => singleSelected && setDialog({ kind: 'share', entry: singleSelected })}
-                className={SECONDARY_BUTTON}
-                title={t('common.share')}
-              >
-                <ShareIcon className="h-4 w-4" />
-                <span className="hidden sm:inline">{t('common.share')}</span>
-              </button>
-              ) : null}
-
               {allowCompress ? (
               <button
                 type="button"
@@ -509,17 +483,6 @@ export function FilesPage() {
                 <span className="hidden sm:inline">{t('files.compress')}</span>
               </button>
               ) : null}
-
-              <button
-                type="button"
-                disabled={!singleSelected}
-                onClick={() => singleSelected && setDialog({ kind: 'rename', entry: singleSelected })}
-                className={SECONDARY_BUTTON}
-                title={t('common.rename')}
-              >
-                <PencilIcon className="h-4 w-4" />
-                <span className="hidden sm:inline">{t('common.rename')}</span>
-              </button>
 
               <button
                 type="button"
@@ -577,6 +540,8 @@ export function FilesPage() {
             busyPaths={busyPaths}
             onRename={(entry) => setDialog({ kind: 'rename', entry })}
             onDelete={(entry) => setDialog({ kind: 'delete', entries: [entry] })}
+            onDeploy={(entry) => void deployFolder(entry)}
+            allowDeploy={!readOnly && Boolean(publicSettings?.hosting_enabled)}
             onToggleSelected={toggleSelected}
             onSelectAll={setSelected}
           />
@@ -701,6 +666,15 @@ export function FilesPage() {
             await remove(dialog.entries.map((entry) => entry.path));
             setDialog(null);
           }}
+        />
+      ) : null}
+
+      {offlineOpen ? (
+        <OfflineDownloadDialog
+          currentPath={currentPath}
+          allowBt={Boolean(permissions?.allow_user_bt)}
+          onClose={() => setOfflineOpen(false)}
+          onStarted={() => { setActionNotice({ kind: 'info', text: '离线下载任务已创建，可在任务中心查看进度' }); syncQueue(); }}
         />
       ) : null}
 

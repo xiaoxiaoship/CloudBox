@@ -14,6 +14,15 @@ export function formatBytes(bytes: number | null | undefined): string {
   return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`;
 }
 
+export function formatRemaining(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds <= 0) return '';
+  const total = Math.ceil(seconds);
+  if (total < 60) return `${total} 秒`;
+  if (total < 3600) return `${Math.ceil(total / 60)} 分钟`;
+  if (total < 86_400) return `${Math.ceil(total / 3600)} 小时`;
+  return `${Math.ceil(total / 86_400)} 天`;
+}
+
 export function formatDate(timestamp: number): string {
   const date = new Date(timestamp);
   const now = new Date();

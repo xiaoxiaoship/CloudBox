@@ -71,6 +71,10 @@ export interface UpdateStatus {
   assetName: string | null;
   error: string | null;
   checkedAt: number | null;
+  verified?: boolean;
+  sha256?: string | null;
+  source?: 'github' | 'manual' | null;
+  packageMode?: 'gui' | 'server' | null;
 }
 
 export interface AdminStatus {
@@ -105,6 +109,8 @@ export interface PluginInfo {
   directory: string;
   configSchema: Record<string, PluginConfigField>;
   config: Record<string, unknown>;
+  scopes: string[];
+  grantedScopes: string[];
 }
 
 export interface CertificateInfo {
@@ -214,9 +220,17 @@ export interface AdminSettings {
     allowUserExtract: boolean;
     allowUserScan: boolean;
     allowUserCompress: boolean;
+    allowUserDownload: boolean;
+    allowUserBt: boolean;
     allowUserDirectShare: boolean;
     allowUserArchivePreview: boolean;
     allowGuestMode: boolean;
+  };
+  download: {
+    fileAllocation: 'none' | 'trunc';
+    btLpd: boolean;
+    dht6: boolean;
+    proxyUrl: string;
   };
   scan: {
     enabled: boolean;
@@ -268,6 +282,8 @@ export interface FeaturePermissions {
   allowUserExtract: boolean;
   allowUserScan: boolean;
   allowUserCompress: boolean;
+  allowUserDownload: boolean;
+  allowUserBt: boolean;
   allowUserDirectShare: boolean;
   allowUserArchivePreview: boolean;
   allowGuestMode: boolean;
@@ -414,6 +430,7 @@ export interface CloudboxApi {
     setSecurity: (input: AdminSettings['security']) => Promise<Result<AdminSettings>>;
     setResources: (input: AdminSettings['resources']) => Promise<Result<AdminSettings>>;
     setCacheCleanup: (input: AdminSettings['cacheCleanup']) => Promise<Result<AdminSettings>>;
+    setDownload: (input: AdminSettings['download']) => Promise<Result<AdminSettings>>;
     setDefaultQuota: (input: { bytes: number }) => Promise<Result<AdminSettings>>;
     setAddressMode: (input: { target: 'guest' | 'share'; mode: 'auto' | 'public' }) => Promise<Result<AdminSettings>>;
     resetDefaults: () => Promise<Result<AdminSettings>>;
@@ -465,6 +482,7 @@ export interface CloudboxApi {
     updateStatus?: () => Promise<Result<UpdateStatus>>;
     downloadUpdate?: () => Promise<Result<UpdateStatus>>;
     installUpdate?: () => Promise<Result<UpdateStatus>>;
+    importUpdate?: (input: { name: string; data: ArrayBuffer }) => Promise<Result<UpdateStatus>>;
     openExternal: (input: { url: string }) => Promise<Result<null>>;
     rateLimits: () => Promise<Result<Array<{ ip: string; until: number; endpoint: string }>>>;
     clearRateLimit: (input: { ip: string }) => Promise<Result<null>>;
@@ -522,6 +540,7 @@ export interface CloudboxApi {
     openAdmin: (input: { name: string }) => Promise<Result<null>>;
     getConfig: (input: { name: string }) => Promise<Result<Record<string, unknown>>>;
     setConfig: (input: { name: string; config: Record<string, unknown> }) => Promise<Result<Record<string, unknown>>>;
+    setScopes: (input: { name: string; scopes: string[] }) => Promise<Result<PluginInfo[]>>;
   };
 }
 
@@ -578,6 +597,7 @@ export const IPC = {
   settingsResetDefaults: 'settings:reset-defaults',
   resourcesClearCache: 'resources:clear-cache',
   settingsSetPermissions: 'settings:set-permissions',
+  settingsSetDownload: 'settings:set-download',
   settingsSetScan: 'settings:set-scan',
   settingsSetAi: 'settings:set-ai',
   settingsSetHosting: 'settings:set-hosting',
@@ -590,6 +610,7 @@ export const IPC = {
   systemUpdateStatus: 'system:update-status',
   systemDownloadUpdate: 'system:download-update',
   systemInstallUpdate: 'system:install-update',
+  systemImportUpdate: 'system:import-update',
   systemOpenExternal: 'system:open-external',
   systemRateLimits: 'system:rate-limits',
   systemClearRateLimit: 'system:clear-rate-limit',
@@ -629,4 +650,5 @@ export const IPC = {
   pluginsOpenAdmin: 'plugins:open-admin',
   pluginsGetConfig: 'plugins:get-config',
   pluginsSetConfig: 'plugins:set-config',
+  pluginsSetScopes: 'plugins:set-scopes',
 } as const;

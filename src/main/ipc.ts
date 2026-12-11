@@ -1,4 +1,5 @@
 import { createReadStream, createWriteStream } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -119,6 +120,8 @@ const featurePermissionsSchema = z.object({
   allowUserExtract: z.boolean(),
   allowUserScan: z.boolean(),
   allowUserCompress: z.boolean(),
+  allowUserDownload: z.boolean(),
+  allowUserBt: z.boolean(),
   allowUserDirectShare: z.boolean(),
   allowUserArchivePreview: z.boolean(),
   allowGuestMode: z.boolean(),
@@ -894,6 +897,28 @@ export function registerIpc(context: IpcContext): void {
     return adminSettings();
   });
 
+  register(IPC.settingsSetDownload, z.object({
+    fileAllocation: z.enum(['none', 'trunc']),
+    btLpd: z.boolean(),
+    dht6: z.boolean(),
+    proxyUrl: z.string().max(500).refine((value) => {
+      if (value.trim() === '') return true;
+      try {
+        return new URL(value).protocol === 'http:';
+      } catch {
+        return false;
+      }
+    }, '代理地址必须是 http:// 地址或留空'),
+  }), (input) => {
+    const admin = actor();
+    context.services.settings.set('download.fileAllocation', input.fileAllocation, admin.id);
+    context.services.settings.set('download.btLpd', input.btLpd, admin.id);
+    context.services.settings.set('download.dht6', input.dht6, admin.id);
+    context.services.settings.set('download.proxyUrl', input.proxyUrl.trim(), admin.id);
+    context.services.audit.record({ actorType: 'admin', actorId: admin.id, action: 'settings.download', result: 'success', targetType: 'settings', detail: input });
+    return adminSettings();
+  });
+
   register(IPC.settingsSetPermissions, featurePermissionsSchema, (input) => {
     const admin = actor();
     const settings = context.services.settings;
@@ -904,6 +929,8 @@ export function registerIpc(context: IpcContext): void {
     settings.set('allow_user_extract', input.allowUserExtract, admin.id);
     settings.set('allow_user_scan', input.allowUserScan, admin.id);
     settings.set('allow_user_compress', input.allowUserCompress, admin.id);
+    settings.set('allow_user_download', input.allowUserDownload, admin.id);
+    settings.set('allow_user_bt', input.allowUserBt, admin.id);
     settings.set('allow_user_direct_share', input.allowUserDirectShare, admin.id);
     settings.set('allow_user_archive_preview', input.allowUserArchivePreview, admin.id);
     settings.set('allow_guest_mode', input.allowGuestMode, admin.id);
@@ -1279,6 +1306,27 @@ export function registerIpc(context: IpcContext): void {
 
   register(IPC.systemInstallUpdate, z.undefined(), () => context.updateManager.install());
 
+  register(
+    IPC.systemImportUpdate,
+    z.object({
+      name: z.string().min(1).max(255),
+      data: z.union([z.instanceof(ArrayBuffer), z.instanceof(Uint8Array)]),
+    }),
+    async (input) => {
+      const fileName = path.basename(input.name);
+      if (!/\.exe$/i.test(fileName)) throw new Error('只接受 .exe 更新包');
+      const filePath = path.join(context.updateManager.getDownloadDir(), `import-${randomUUID()}.exe`);
+      const bytes = input.data instanceof ArrayBuffer ? new Uint8Array(input.data) : input.data;
+      await writeFile(filePath, Buffer.from(bytes), { mode: 0o700 });
+      try {
+        return await context.updateManager.importPackage(filePath, fileName);
+      } catch (error) {
+        await rm(filePath, { force: true }).catch(() => {});
+        throw error;
+      }
+    },
+  );
+
   register(IPC.systemOpenExternal, z.object({ url: z.string().url() }), async (input) => {
     const url = new URL(input.url);
     if (url.protocol !== 'https:' || !['github.com', 'www.github.com'].includes(url.hostname)) {
@@ -1515,6 +1563,25 @@ export function registerIpc(context: IpcContext): void {
   register(IPC.pluginsGetConfig, z.object({ name: z.string().min(1).max(64) }), (input) => {
     return context.services.plugins.getConfig(input.name);
   });
+
+  register(
+    IPC.pluginsSetScopes,
+    z.object({ name: z.string().min(1).max(64), scopes: z.array(z.string().max(64)).max(20) }),
+    (input) => {
+      const admin = actor();
+      const result = context.services.plugins.setGrantedScopes(input.name, input.scopes);
+      context.services.audit.record({
+        actorType: 'admin',
+        actorId: admin.id,
+        action: 'plugin.scopes',
+        result: 'success',
+        targetType: 'plugin',
+        targetId: input.name,
+        detail: { scopes: input.scopes },
+      });
+      return result;
+    },
+  );
 
   register(
     IPC.pluginsSetConfig,

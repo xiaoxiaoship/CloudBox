@@ -270,6 +270,38 @@ export function PluginsPage({ notify }: PluginsPageProps) {
                   </span>
                 </label>
               ) : null}
+
+              {plugin.scopes.length > 0 ? (
+                <div className="mt-3 rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2 text-[11px] text-slate-300">
+                  <p className="font-medium">下载权限范围</p>
+                  <p className="mt-0.5 text-slate-500">插件必须声明且由管理员授权后才可调用下载 API。</p>
+                  <div className="mt-2 flex flex-wrap gap-4">
+                    {([
+                      ['download.read', '读取下载任务与节点'],
+                      ['download.write', '创建 / 暂停 / 取消下载'],
+                    ] as const).filter(([scope]) => plugin.scopes.includes(scope)).map(([scope, label]) => (
+                      <label key={scope} className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={plugin.grantedScopes.includes(scope)}
+                          disabled={pending !== null}
+                          onChange={(event) => {
+                            const next = event.target.checked
+                              ? [...plugin.grantedScopes, scope]
+                              : plugin.grantedScopes.filter((item) => item !== scope);
+                            setPending(`scopes:${plugin.name}`);
+                            void call(api.plugins.setScopes({ name: plugin.name, scopes: next }))
+                              .then((rows) => { setPlugins(rows); notify('success', '插件权限已更新'); })
+                              .catch((error) => notify('error', errorMessage(error)))
+                              .finally(() => setPending(null));
+                          }}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </section>
           ))}
         </div>

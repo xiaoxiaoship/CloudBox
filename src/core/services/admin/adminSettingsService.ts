@@ -67,9 +67,17 @@ export function buildAdminSettings(services: CoreServices): AdminSettings {
       allowUserExtract: services.settings.get('allow_user_extract'),
       allowUserScan: services.settings.get('allow_user_scan'),
       allowUserCompress: services.settings.get('allow_user_compress'),
+      allowUserDownload: services.settings.get('allow_user_download'),
+      allowUserBt: services.settings.get('allow_user_bt'),
       allowUserDirectShare: services.settings.get('allow_user_direct_share'),
       allowUserArchivePreview: services.settings.get('allow_user_archive_preview'),
       allowGuestMode: services.settings.get('allow_guest_mode'),
+    },
+    download: {
+      fileAllocation: services.settings.get('download.fileAllocation'),
+      btLpd: services.settings.get('download.btLpd'),
+      dht6: services.settings.get('download.dht6'),
+      proxyUrl: services.settings.get('download.proxyUrl'),
     },
     scan: {
       enabled: services.settings.get('scan.enabled'),

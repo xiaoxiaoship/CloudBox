@@ -42,6 +42,17 @@ export interface LowLevelSecurity {
   compressTimeoutSeconds: number;
   compressConcurrent: number;
 
+  downloadMaxOverallDownloadLimit: number;
+  downloadMaxOverallUploadLimit: number;
+  downloadConcurrent: number;
+  downloadMaxConnectionsPerServer: number;
+  downloadBtMaxPeers: number;
+  downloadDiskCacheBytes: number;
+  downloadTimeoutSeconds: number;
+  downloadRpcTimeoutSeconds: number;
+  downloadBtMetadataTimeoutSeconds: number;
+  downloadPeersTimeoutSeconds: number;
+
   archivePreviewMaxEntries: number;
   archivePreviewMaxBytes: number;
   archivePreviewTimeoutSeconds: number;
@@ -107,6 +118,17 @@ export const DEFAULT_LOW_LEVEL_SECURITY: LowLevelSecurity = {
   compressTimeoutSeconds: 300,
   compressConcurrent: 2,
 
+  downloadMaxOverallDownloadLimit: 10 * 1024 ** 2,
+  downloadMaxOverallUploadLimit: 1 * 1024 ** 2,
+  downloadConcurrent: 3,
+  downloadMaxConnectionsPerServer: 16,
+  downloadBtMaxPeers: 55,
+  downloadDiskCacheBytes: 64 * 1024 ** 2,
+  downloadTimeoutSeconds: 30 * 24 * 60 * 60,
+  downloadRpcTimeoutSeconds: 60,
+  downloadBtMetadataTimeoutSeconds: 12 * 60 * 60,
+  downloadPeersTimeoutSeconds: 300,
+
   archivePreviewMaxEntries: 2_000,
   archivePreviewMaxBytes: 512 * 1024 * 1024,
   archivePreviewTimeoutSeconds: 60,
@@ -139,7 +161,7 @@ export function parseLowLevelSecurity(raw: string | null | undefined): LowLevelS
         (result as Record<string, unknown>)[key] = value;
       }
     }
-    return result;
+    return clampLowLevelSecurity(result);
   } catch {
     return { ...DEFAULT_LOW_LEVEL_SECURITY };
   }
@@ -158,6 +180,8 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
     'extractTimeoutSeconds', 'pluginPackageBytes', 'pluginPackageEntries',
     'pluginUncompressedBytes', 'pluginEntryBytes', 'pluginCompressionRatio',
     'compressMaxFiles', 'compressMaxBytes', 'compressTimeoutSeconds', 'compressConcurrent',
+    'downloadMaxOverallDownloadLimit', 'downloadMaxOverallUploadLimit', 'downloadConcurrent',
+    'downloadMaxConnectionsPerServer', 'downloadBtMaxPeers', 'downloadDiskCacheBytes', 'downloadTimeoutSeconds', 'downloadRpcTimeoutSeconds', 'downloadBtMetadataTimeoutSeconds', 'downloadPeersTimeoutSeconds',
     'archivePreviewMaxEntries', 'archivePreviewMaxBytes', 'archivePreviewTimeoutSeconds',
     'guestMaxConcurrent', 'guestLinkTtlHours',
     'sessionTtlHours', 'adminSessionTtlHours', 'adminInitTokenTtlHours', 'onlineWindowSeconds',
@@ -187,6 +211,16 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
     ['compressMaxBytes', 1, 1024 ** 4],
     ['compressTimeoutSeconds', 10, 3_600],
     ['compressConcurrent', 1, 100],
+    ['downloadMaxOverallDownloadLimit', 64 * 1024, 10 * 1024 ** 3],
+    ['downloadMaxOverallUploadLimit', 64 * 1024, 10 * 1024 ** 3],
+    ['downloadConcurrent', 1, 100],
+    ['downloadMaxConnectionsPerServer', 1, 16],
+    ['downloadBtMaxPeers', 1, 500],
+    ['downloadDiskCacheBytes', 16 * 1024 ** 2, 4 * 1024 ** 3],
+    ['downloadTimeoutSeconds', 3_600, 7_776_000],
+    ['downloadRpcTimeoutSeconds', 10, 600],
+    ['downloadBtMetadataTimeoutSeconds', 600, 604_800],
+    ['downloadPeersTimeoutSeconds', 5, 600],
     ['archivePreviewMaxEntries', 1, 100_000],
     ['archivePreviewMaxBytes', 1, 1024 ** 4],
     ['archivePreviewTimeoutSeconds', 5, 600],

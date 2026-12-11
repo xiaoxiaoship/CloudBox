@@ -1,3 +1,8 @@
+import { createWriteStream } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import Busboy from 'busboy';
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import type { CoreServices } from '../../core/container.ts';
@@ -90,6 +95,58 @@ export function createAdminSystemRouter(
     }
     void updateManager.install().catch(() => { /* status exposes the error */ });
     res.status(202).json(updateManager.status());
+  });
+
+  router.post('/update/import', csrf, async (req, res) => {
+    if (updateManager === undefined) {
+      res.status(501).json({ code: 'UPDATE_NOT_AVAILABLE', message: '自动更新未启用' });
+      return;
+    }
+    const filePath = path.join(updateManager.getDownloadDir(), `import-${randomUUID()}.exe`);
+    try {
+      const received = await new Promise<{ name: string; size: number }>((resolve, reject) => {
+        const parser = Busboy({ headers: req.headers, limits: { files: 1, fileSize: 1024 * 1024 * 1024 } });
+        let name: string | null = null;
+        let writer: ReturnType<typeof createWriteStream> | null = null;
+        let writeDone: Promise<void> | null = null;
+        let bytes = 0;
+        parser.on('file', (field, stream, info) => {
+          if (field !== 'file' || name !== null) { stream.resume(); return; }
+          const candidate = path.basename(info.filename ?? '');
+          if (!/\.exe$/i.test(candidate)) { stream.resume(); return; }
+          name = candidate;
+          writer = createWriteStream(filePath, { mode: 0o700 });
+          writeDone = new Promise<void>((done, fail) => {
+            writer!.once('finish', done);
+            writer!.once('error', fail);
+          });
+          stream.on('data', (chunk: Buffer) => { bytes += chunk.length; });
+          stream.once('limit', () => reject(new Error('更新包超过 1GB 限制')));
+          stream.pipe(writer);
+        });
+        parser.once('error', reject);
+        parser.once('close', () => {
+          void (async () => {
+            try {
+              if (name === null) throw new Error('没有收到 .exe 更新包');
+              if (writeDone !== null) await writeDone;
+              if (bytes === 0) throw new Error('更新包为空');
+              resolve({ name, size: bytes });
+            } catch (error) {
+              reject(error);
+            }
+          })();
+        });
+        req.pipe(parser);
+      });
+      res.json(await updateManager.importPackage(filePath, received.name));
+    } catch (error) {
+      await rm(filePath, { force: true }).catch(() => {});
+      res.status(400).json({
+        code: 'UPDATE_IMPORT_FAILED',
+        message: error instanceof Error ? error.message : '更新包导入失败',
+      });
+    }
   });
 
   router.get('/task-usage', (_req, res) => {

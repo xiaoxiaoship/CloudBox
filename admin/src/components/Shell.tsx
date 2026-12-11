@@ -185,7 +185,6 @@ export function Shell({ status, user, page, onNavigate, onLogout, notify }: Shel
               >
                 <Icon className="h-4 w-4" />
                 <span className="flex-1 text-left">{t(item.label)}</span>
-                {item.key === 'settings' && updateAvailable ? <span className="h-2 w-2 rounded-full bg-rose-500" aria-label={t('admin.shell.newVersion')} /> : null}
               </button>
             );
           })}
@@ -222,7 +221,10 @@ export function Shell({ status, user, page, onNavigate, onLogout, notify }: Shel
 
           <div className="flex items-center justify-between px-2 text-[10px] text-slate-600">
             <span>v{status.version}</span>
-            <button type="button" onClick={() => setUpdateOpen(true)} className="text-[10px] text-indigo-400 hover:text-indigo-300">
+            <button type="button" onClick={() => setUpdateOpen(true)} className="relative text-[10px] text-indigo-400 hover:text-indigo-300">
+              {updateAvailable ? (
+                <span className="absolute -left-2 -top-1.5 h-2 w-2 rounded-full bg-rose-500" aria-label={t('admin.shell.newVersion')} />
+              ) : null}
               {t('admin.shell.updateAbout')}
             </button>
           </div>

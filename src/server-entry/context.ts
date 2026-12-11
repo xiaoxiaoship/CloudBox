@@ -15,6 +15,7 @@ import { FrpService } from '../main/frpService.ts';
 import { CaManager } from '../main/caManager.ts';
 import { ServiceAutomation } from '../main/serviceAutomation.ts';
 import { clearResourceCache } from '../core/services/cacheCleanupService.ts';
+import { cleanupIdleAuxiliaryProcesses, killStaleAuxiliaryProcesses } from '../core/services/auxiliaryProcess.ts';
 import { loadHeadlessPaths } from './paths.ts';
 
 export { ADMIN_WEB_PORT } from '../shared/admin.ts';
@@ -72,6 +73,17 @@ export function createHeadlessContext(): HeadlessContext {
     secretPath: path.join(dataDir, 'ai-secret.key'),
     secretLegacyPath: path.join(storageRoot, '.ai-secret'),
   });
+
+  void killStaleAuxiliaryProcesses().catch(() => {});
+  const auxiliaryTimer = setInterval(() => {
+    const activeTypes = new Set(
+      services.tasks.listAll(500)
+        .filter((task) => task.status === 'running' || task.status === 'scanning')
+        .map((task) => task.type),
+    );
+    void cleanupIdleAuxiliaryProcesses(activeTypes).catch(() => {});
+  }, 60_000);
+  auxiliaryTimer.unref?.();
 
   const version = getAppVersion();
   const adminUsers = new AdminUserService({

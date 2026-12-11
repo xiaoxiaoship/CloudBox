@@ -28,12 +28,16 @@ export interface PluginManifest {
   adminUrl?: string;
   /** Optional configuration schema rendered by plugin management. */
   config?: Record<string, PluginConfigField>;
+  /** Optional capability scopes requested by the plugin. */
+  scopes?: string[];
   /** Allow token-only external calls to this plugin's HTTP routes. */
   tokenAuth?: boolean;
 }
 
 export interface PluginStatus extends PluginRecord {
   previews: string[];
+  scopes: string[];
+  grantedScopes: string[];
   running: boolean;
   hasAdminUi: boolean;
   hasTheme: boolean;
@@ -73,6 +77,11 @@ export interface PluginHost {
   fileWrite(userId: number, path: string, content: string): Promise<unknown>;
   fileList(userId: number, dir: string): Promise<unknown>;
   fileGetUrl(userId: number, path: string): Promise<unknown>;
+  downloadList(userId?: number): unknown;
+  downloadPeers(taskId: string): Promise<unknown>;
+  downloadCreate(userId: number, url: string, targetPath: string): Promise<unknown>;
+  downloadPause(taskId: string): unknown;
+  downloadCancel(taskId: string): unknown;
 }
 
 export interface PluginFrpController {
@@ -208,6 +217,13 @@ function normalizeConfigSchema(value: unknown): Record<string, PluginConfigField
   return result;
 }
 
+const KNOWN_SCOPES = new Set(['download.read', 'download.write']);
+
+function normalizeScopes(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  return [...new Set(input.filter((value): value is string => typeof value === 'string' && KNOWN_SCOPES.has(value)))];
+}
+
 function parseManifestText(text: string): PluginManifest {
   const manifest = JSON.parse(text) as PluginManifest;
   if (!NAME_PATTERN.test(manifest.name ?? '')) {
@@ -225,6 +241,7 @@ function parseManifestText(text: string): PluginManifest {
     ...(typeof manifest.adminUrl === 'string' ? { adminUrl: manifest.adminUrl } : {}),
     ...(manifest.tokenAuth === true ? { tokenAuth: true } : {}),
     config: normalizeConfigSchema(manifest.config),
+    scopes: normalizeScopes(manifest.scopes),
   };
 }
 
@@ -305,6 +322,8 @@ export class PluginService {
     this.events.on('security.banned', (payload) => this.broadcast('security.banned', payload));
     this.events.on('security.limit', (payload) => this.broadcast('security.limit', payload));
     this.events.on('security.global.limit', (payload) => this.broadcast('security.global.limit', payload));
+    this.events.on('download.started', (payload) => this.broadcast('download.started', payload));
+    this.events.on('download.completed', (payload) => this.broadcast('download.completed', payload));
   }
 
   setHost(host: PluginHost): void {
@@ -375,9 +394,12 @@ export class PluginService {
     const configuredAdminUrl = typeof manifest.adminUrl === 'string' && /^https?:\/\//i.test(manifest.adminUrl) ? manifest.adminUrl : null;
     const hasAdminUi = configuredAdminUrl !== null || existsSync(path.join(directory, 'admin-ui', 'index.html'));
     const configSchema = normalizeConfigSchema(manifest.config);
+    const manifestScopes = normalizeScopes((JSON.parse(record.manifestJson) as PluginManifest).scopes);
     return {
       ...record,
       previews,
+      scopes: manifestScopes,
+      grantedScopes: this.readGrantedScopes(record.name, manifestScopes),
       running: this.children.has(record.name) && this.children.get(record.name)!.ready,
       hasAdminUi,
       hasTheme: existsSync(path.join(directory, 'web-theme.css')),
@@ -527,6 +549,39 @@ export class PluginService {
     } finally {
       await rm(temp, { recursive: true, force: true }).catch(() => {});
     }
+  }
+
+  private grantedScopesPath(name: string): string {
+    return path.join(this.pluginRoot, '.storage', name, 'scopes.json');
+  }
+
+  private readGrantedScopes(name: string, declared: string[]): string[] {
+    try {
+      const parsed = JSON.parse(readFileSync(this.grantedScopesPath(name), 'utf8')) as unknown;
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter((value): value is string => typeof value === 'string' && declared.includes(value));
+    } catch {
+      return [];
+    }
+  }
+
+  setGrantedScopes(name: string, scopes: string[]): PluginStatus[] {
+    this.scanInstalled();
+    const record = this.plugins.get(name);
+    if (record === null) throw new Error('插件不存在');
+    const declared = normalizeScopes((JSON.parse(record.manifestJson) as PluginManifest).scopes);
+    const granted = normalizeScopes(scopes).filter((scope) => declared.includes(scope));
+    const file = this.grantedScopesPath(name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify(granted, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+    return this.list();
+  }
+
+  private hasScope(name: string, scope: string): boolean {
+    const record = this.plugins.get(name);
+    if (record === null) return false;
+    const declared = normalizeScopes((JSON.parse(record.manifestJson) as PluginManifest).scopes);
+    return this.readGrantedScopes(name, declared).includes(scope);
   }
 
   async setEnabled(name: string, enabled: boolean): Promise<void> {
@@ -712,6 +767,9 @@ export class PluginService {
     try {
       const method = String(message.method ?? '');
       const args = Array.isArray(message.args) ? message.args : [];
+      const requireScope = (scope: string): void => {
+        if (!this.hasScope(name, scope)) throw new Error(`插件缺少权限：${scope}`);
+      };
       let result: unknown;
       switch (method) {
         case 'system.getStats': result = this.requireHost().getSystemStats(); break;
@@ -736,6 +794,26 @@ export class PluginService {
         case 'file.write': result = await this.requireHost().fileWrite(Number(args[0]), String(args[1] ?? ''), String(args[2] ?? '')); break;
         case 'file.list': result = await this.requireHost().fileList(Number(args[0]), String(args[1] ?? '')); break;
         case 'file.getUrl': result = await this.requireHost().fileGetUrl(Number(args[0]), String(args[1] ?? '')); break;
+        case 'download.list':
+          requireScope('download.read');
+          result = this.requireHost().downloadList(args[0] === undefined ? undefined : Number(args[0]));
+          break;
+        case 'download.getPeers':
+          requireScope('download.read');
+          result = await this.requireHost().downloadPeers(String(args[0] ?? ''));
+          break;
+        case 'download.create':
+          requireScope('download.write');
+          result = await this.requireHost().downloadCreate(Number(args[0]), String(args[1] ?? ''), String(args[2] ?? ''));
+          break;
+        case 'download.pause':
+          requireScope('download.write');
+          result = this.requireHost().downloadPause(String(args[0] ?? ''));
+          break;
+        case 'download.cancel':
+          requireScope('download.write');
+          result = this.requireHost().downloadCancel(String(args[0] ?? ''));
+          break;
         case 'frp.status': result = this.requireFrp().status(); break;
         case 'frp.start': result = await this.requireFrp().start(); break;
         case 'frp.stop': result = await this.requireFrp().stop(); break;

@@ -64,6 +64,13 @@ rules.push(
     severity: 'critical',
   },
   {
+    id: 'owasp:ssrf-metadata',
+    name: 'SSRF cloud metadata endpoint',
+    category: 'ssrf',
+    pattern: /(?:169\.254\.169\.254|metadata\.google\.internal|100\.100\.100\.200)/i,
+    severity: 'critical',
+  },
+  {
     id: 'scanner:user-agent',
     name: 'Malicious scanner / crawler user-agent',
     category: 'scanner',

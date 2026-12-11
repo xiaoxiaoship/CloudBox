@@ -17,7 +17,7 @@ export type TaskStatus =
 export interface TaskRecord {
   id: string;
   userId: number;
-  type: 'extract' | 'scan' | 'compress' | 'upload';
+  type: 'extract' | 'scan' | 'compress' | 'upload' | 'download';
   status: TaskStatus;
   createdAt: number;
   updatedAt: number;
@@ -25,12 +25,24 @@ export interface TaskRecord {
   error: string | null;
   payload?: unknown;
   progress?: number;
+  speed?: number;
+  completedBytes?: number;
+  totalBytes?: number;
   queuePosition?: number | null;
   residualPaths?: string[];
   hidden?: boolean;
 }
 
 const TASK_TTL_MS = 60 * 60 * 1_000;
+
+function isTerminalStatus(status: TaskStatus): boolean {
+  return status === 'completed'
+    || status === 'failed'
+    || status === 'cancelled'
+    || status === 'clean'
+    || status === 'infected'
+    || status === 'skipped';
+}
 
 /** 进程内异步任务注册表；应用重启后任务自然失效。 */
 export class TaskService {
@@ -39,6 +51,8 @@ export class TaskService {
 
   private readonly storeFile: string | null;
   private readonly cancelHandlers = new Map<string, () => void>();
+  private readonly pauseHandlers = new Map<string, () => void>();
+  private readonly resumeHandlers = new Map<string, () => void>();
 
   constructor(options: { now?: () => number; storeFile?: string } = {}) {
     this.now = options.now ?? Date.now;
@@ -52,7 +66,13 @@ export class TaskService {
       const rows = JSON.parse(readFileSync(this.storeFile, 'utf8')) as TaskRecord[];
       for (const task of rows) {
         if (!task || typeof task.id !== 'string') continue;
-        if (task.status === 'running' || task.status === 'scanning' || task.status === 'queued') {
+        if (
+          task.status === 'running'
+          || task.status === 'scanning'
+          || task.status === 'queued'
+          || task.status === 'pending'
+          || task.status === 'paused'
+        ) {
           task.status = 'failed';
           task.error = '服务重启中断';
           task.queuePosition = null;
@@ -92,7 +112,7 @@ export class TaskService {
 
   update(
     id: string,
-    patch: { status?: TaskStatus; result?: unknown; error?: string | null; progress?: number; queuePosition?: number | null; residualPaths?: string[] },
+    patch: { status?: TaskStatus; result?: unknown; error?: string | null; progress?: number; speed?: number; completedBytes?: number; totalBytes?: number; queuePosition?: number | null; residualPaths?: string[] },
   ): TaskRecord | null {
     const task = this.tasks.get(id);
     if (!task) return null;
@@ -100,6 +120,9 @@ export class TaskService {
     if (patch.result !== undefined) task.result = patch.result;
     if (patch.error !== undefined) task.error = patch.error;
     if (patch.progress !== undefined) task.progress = patch.progress;
+    if (patch.speed !== undefined) task.speed = patch.speed;
+    if (patch.completedBytes !== undefined) task.completedBytes = patch.completedBytes;
+    if (patch.totalBytes !== undefined) task.totalBytes = patch.totalBytes;
     if (patch.queuePosition !== undefined) task.queuePosition = patch.queuePosition;
     if (patch.residualPaths !== undefined) task.residualPaths = patch.residualPaths;
     task.updatedAt = this.now();
@@ -111,6 +134,19 @@ export class TaskService {
     const task = this.tasks.get(id);
     if (!task || task.userId !== userId) return null;
     return { ...task };
+  }
+
+  get(id: string): TaskRecord | null {
+    const task = this.tasks.get(id);
+    return task ? { ...task } : null;
+  }
+
+  listAll(limit = 50): TaskRecord[] {
+    this.prune();
+    return [...this.tasks.values()]
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, Math.max(1, Math.min(200, limit)))
+      .map((task) => ({ ...task }));
   }
 
   listForUser(userId: number, limit = 20): TaskRecord[] {
@@ -128,6 +164,28 @@ export class TaskService {
 
   unregisterCancel(id: string): void {
     this.cancelHandlers.delete(id);
+    this.pauseHandlers.delete(id);
+    this.resumeHandlers.delete(id);
+  }
+
+  registerPause(id: string, handler: () => void): void {
+    this.pauseHandlers.set(id, handler);
+  }
+
+  registerResume(id: string, handler: () => void): void {
+    this.resumeHandlers.set(id, handler);
+  }
+
+  resume(id: string, userId: number): TaskRecord | null {
+    const task = this.tasks.get(id);
+    if (!task || task.userId !== userId || task.status !== 'paused') return null;
+    const handler = this.resumeHandlers.get(id);
+    if (!handler) return null;
+    handler();
+    task.status = 'running';
+    task.updatedAt = this.now();
+    this.save();
+    return { ...task };
   }
 
   cancel(id: string, userId: number): TaskRecord | null {
@@ -146,8 +204,12 @@ export class TaskService {
     if (!task || task.userId !== userId) return null;
     if (task.status === 'queued' || task.status === 'pending') task.status = 'paused';
     else if (task.status === 'running' || task.status === 'scanning') {
-      this.cancelHandlers.get(id)?.();
-      this.cancelHandlers.delete(id);
+      const pause = this.pauseHandlers.get(id);
+      if (pause) pause();
+      else {
+        this.cancelHandlers.get(id)?.();
+        this.cancelHandlers.delete(id);
+      }
       task.status = 'paused';
     }
     else return { ...task };
@@ -198,11 +260,25 @@ export class TaskService {
     return removed;
   }
 
-  featureUsage(): Record<'extract' | 'scan' | 'compress', { users: number; running: number; queued: number; paused: number }> {
+  /** Remove only terminal records; never drop a running/queued/paused task. */
+  clearFinishedForUser(userId: number): number {
+    let removed = 0;
+    for (const [id, task] of this.tasks) {
+      if (task.userId !== userId) continue;
+      if (!isTerminalStatus(task.status)) continue;
+      this.tasks.delete(id);
+      removed += 1;
+    }
+    if (removed > 0) this.save();
+    return removed;
+  }
+
+  featureUsage(): Record<'extract' | 'scan' | 'compress' | 'download', { users: number; running: number; queued: number; paused: number }> {
     const result = {
       extract: { users: new Set<number>(), running: 0, queued: 0, paused: 0 },
       scan: { users: new Set<number>(), running: 0, queued: 0, paused: 0 },
       compress: { users: new Set<number>(), running: 0, queued: 0, paused: 0 },
+      download: { users: new Set<number>(), running: 0, queued: 0, paused: 0 },
     };
     for (const task of this.tasks.values()) {
       if (task.type === 'upload') continue;
@@ -215,7 +291,8 @@ export class TaskService {
       extract: { ...result.extract, users: result.extract.users.size },
       scan: { ...result.scan, users: result.scan.users.size },
       compress: { ...result.compress, users: result.compress.users.size },
-    } as Record<'extract' | 'scan' | 'compress', { users: number; running: number; queued: number; paused: number }>;
+      download: { ...result.download, users: result.download.users.size },
+    } as Record<'extract' | 'scan' | 'compress' | 'download', { users: number; running: number; queued: number; paused: number }>;
   }
 
   stats(): { running: number; queued: number; paused: number } {
@@ -232,6 +309,8 @@ export class TaskService {
   private prune(): void {
     const cutoff = this.now() - TASK_TTL_MS;
     for (const [id, task] of this.tasks) {
+      // Never expire an unfinished task merely because the user is away.
+      if (!isTerminalStatus(task.status)) continue;
       if (task.updatedAt < cutoff) this.tasks.delete(id);
     }
   }

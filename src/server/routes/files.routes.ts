@@ -6,7 +6,7 @@ import { FILE_ERROR, FileServiceError } from '../../core/services/fileService.ts
 import { sendDownload, sendInline } from '../http/download.ts';
 import { requestContext } from '../http/context.ts';
 import { receiveUpload, UploadError } from '../upload/receiveUpload.ts';
-import { recordUploadBytes } from '../traffic.ts';
+import { recordDownloadBytes } from '../traffic.ts';
 import { heavyPreviewGate, previewGateForUser } from '../concurrency.ts';
 
 const listQuery = z.object({
@@ -63,6 +63,12 @@ const compressBody = z.object({
 const uploadQuery = z.object({
   path: z.string().max(900).optional().default(''),
   overwrite: z.string().optional(),
+});
+
+const offlineDownloadBody = z.object({
+  url: z.string().min(1).max(4096),
+  path: z.string().max(900).optional().default(''),
+  name: z.string().max(255).optional(),
 });
 
 /** 这些错误由路由层补记 denied 审计（路径/名称类错误已由 FileService 记录） */
@@ -258,7 +264,7 @@ export function createFilesRouter(services: CoreServices, deps: FilesRouterDeps)
       const received = await receiveUpload(req, {
         maxDrainBytes: services.settings.getLowLevel().uploadDrainBytes,
         tempDir: services.files.getTempDir(),
-        onProgress: recordUploadBytes,
+        onProgress: recordDownloadBytes,
         prepare: (filename) => {
           const prepared = services.files.prepareUpload(user, query.path, filename, overwrite, ctx);
           preparedPath = prepared.relativePath;
@@ -284,6 +290,16 @@ export function createFilesRouter(services: CoreServices, deps: FilesRouterDeps)
       }
       throw error;
     }
+  });
+
+  router.post('/offline-download', deps.uploadLimiter, deps.csrf, async (req, res) => {
+    const body = offlineDownloadBody.parse(req.body);
+    const result = await services.downloader.start(
+      req.user!,
+      { url: body.url, targetPath: body.path, name: body.name },
+      requestContext(req, res),
+    );
+    res.status(202).json(result);
   });
 
   return router;

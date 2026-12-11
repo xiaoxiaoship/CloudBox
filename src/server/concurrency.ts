@@ -117,6 +117,7 @@ export class ConcurrencyGate {
 export const extractionGate = new ConcurrencyGate();
 export const scanGate = new ConcurrencyGate();
 export const compressionGate = new ConcurrencyGate();
+export const downloadGate = new ConcurrencyGate();
 export const heavyPreviewGate = new ConcurrencyGate();
 const previewGates = new Map<number, ConcurrencyGate>();
 

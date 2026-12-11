@@ -29,7 +29,7 @@ function readCookie(name: string): string {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  if (init.body !== undefined && !headers.has('content-type')) {
+  if (typeof init.body === 'string' && !headers.has('content-type')) {
     headers.set('content-type', 'application/json');
   }
   const method = (init.method ?? 'GET').toUpperCase();
@@ -170,6 +170,11 @@ export function createHttpAdminApi(): AdminApi {
     updateStatus: () => resultOf(() => request('/api/admin/system/update/status')),
     downloadUpdate: () => resultOf(() => request('/api/admin/system/update/download', { method: 'POST' })),
     installUpdate: () => resultOf(() => request('/api/admin/system/update/install', { method: 'POST' })),
+    importUpdate: (input) => resultOf(() => {
+      const form = new FormData();
+      form.append('file', new Blob([input.data]), input.name);
+      return request('/api/admin/system/update/import', { method: 'POST', body: form });
+    }),
     openExternal: (input) => resultOf(async () => {
       window.open(input.url, '_blank', 'noopener,noreferrer');
       return null;
@@ -276,6 +281,7 @@ export function createHttpAdminApi(): AdminApi {
       setSecurity: (input) => resultOf(() => request('/api/admin/settings/security', { method: 'POST', body: JSON.stringify(input) })),
       setResources: (input) => resultOf(() => request('/api/admin/settings/resources', { method: 'POST', body: JSON.stringify(input) })),
       setCacheCleanup: (input) => resultOf(() => request('/api/admin/settings/cache-cleanup', { method: 'POST', body: JSON.stringify(input) })),
+      setDownload: (input) => resultOf(() => request('/api/admin/settings/download', { method: 'POST', body: JSON.stringify(input) })),
       setDefaultQuota: (input) => resultOf(() => request('/api/admin/settings/default-quota', { method: 'POST', body: JSON.stringify(input) })),
       setAddressMode: (input) => resultOf(() => request('/api/admin/settings/address-mode', { method: 'POST', body: JSON.stringify(input) })),
       resetDefaults: () => resultOf(() => request('/api/admin/settings/reset-defaults', { method: 'POST' })),
@@ -357,6 +363,7 @@ export function createHttpAdminApi(): AdminApi {
       }),
       setEnabled: (input) => resultOf(() => request(`/api/admin/plugins/${input.name}/enabled`, { method: 'POST', body: JSON.stringify({ enabled: input.enabled }) })),
       setAllowWebOverride: (input) => resultOf(() => request(`/api/admin/plugins/${input.name}/web-override`, { method: 'POST', body: JSON.stringify({ allowed: input.allowed }) })),
+      setScopes: (input) => resultOf(() => request(`/api/admin/plugins/${input.name}/scopes`, { method: 'POST', body: JSON.stringify({ scopes: input.scopes }) })),
       remove: (input) => resultOf(() => request(`/api/admin/plugins/${input.name}`, { method: 'DELETE' })),
       openAdmin: (input) => resultOf(async () => {
         window.open(`/api/admin/plugins/${input.name}/admin/index.html`, '_blank', 'noopener,noreferrer');

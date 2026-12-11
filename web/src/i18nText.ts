@@ -117,6 +117,23 @@ const webEnglish: Record<string, string> = {
   '压缩包名称': 'Archive name',
   '压缩级别': 'Compression level',
   '加密压缩包（ZIP AES-256）': 'Encrypt archive (ZIP AES-256)',
+  '离线下载': 'Offline download',
+  '允许 BT / DHT 网络': 'Allow BT / DHT network',
+  'BT 节点': 'BT peers',
+  '查看节点': 'View peers',
+  '正在寻找节点...': 'Looking for peers...',
+  '节点信息加载失败': 'Failed to load peer details',
+  '离线下载任务已创建': 'Offline download task created',
+  '下载地址': 'Download URL',
+  '保存名称（可选）': 'Save name (optional)',
+  '留空则自动从地址或种子名推断': 'Leave blank to infer from the URL or torrent name',
+  '开始下载': 'Start download',
+  '创建中…': 'Creating…',
+  '保存到：': 'Save to: ',
+  '个节点': 'peers',
+  '更新于': 'Updated at',
+  '内网、本机和重定向地址会被服务端拦截。': 'Private, local, and redirect targets are blocked by the server.',
+  '任务会进入任务队列；可在任务中心查看速度、进度、暂停或取消。': 'The task enters the queue; view speed, progress, pause, or cancel it in the task center.',
 };
 
 function translateValue(value: string): string {

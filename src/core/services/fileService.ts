@@ -167,6 +167,28 @@ export interface FileServiceOptions {
 }
 
 const MAX_LIST_ENTRIES = 5_000;
+function imageMimeFromMagic(header: Buffer): string | null {
+  if (header.length >= 8
+    && header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47
+    && header[4] === 0x0d && header[5] === 0x0a && header[6] === 0x1a && header[7] === 0x0a) {
+    return 'image/png';
+  }
+  if (header.length >= 3 && header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (header.length >= 6) {
+    const first = header.subarray(0, 6).toString('latin1');
+    if (first === 'GIF87a' || first === 'GIF89a') return 'image/gif';
+  }
+  if (header.length >= 12
+    && header.subarray(0, 4).toString('latin1') === 'RIFF'
+    && header.subarray(8, 12).toString('latin1') === 'WEBP') {
+    return 'image/webp';
+  }
+  if (header.length >= 2 && header[0] === 0x42 && header[1] === 0x4d) return 'image/bmp';
+  return null;
+}
+
 const MAX_DELETE_PATHS = 100;
 const TEXT_PREVIEW_LIMIT_BYTES = 512 * 1024;
 const SNIFF_BYTES = 4_100;
@@ -194,6 +216,8 @@ const OFFICE_MIME_BY_EXT: Record<string, string> = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 };
+
+const SAFE_IMAGE_MIMES = new Set(Object.values(IMAGE_MIME_BY_EXT));
 
 const AUDIO_MIME_BY_EXT: Record<string, string> = {
   mp3: 'audio/mpeg',
@@ -333,6 +357,7 @@ export class FileService {
   private readonly events: EventBus | null;
   private readonly now: () => number;
   private readonly mutex = new KeyedMutex();
+  private readonly folderSizeCache = new Map<string, { size: number; at: number }>();
 
   constructor(options: FileServiceOptions) {
     this.db = options.db;
@@ -364,6 +389,7 @@ export class FileService {
 
     const entries: FileEntry[] = [];
     for (const dirent of dirents) {
+      if (dirent.name === '.cloudbox-downloads') continue;
       if (dirent.isSymbolicLink()) continue;
 
       const absolute = path.join(resolved.absolutePath, dirent.name);
@@ -377,7 +403,9 @@ export class FileService {
 
       const childRelative =
         resolved.relativePath === '' ? dirent.name : `${resolved.relativePath}/${dirent.name}`;
-      entries.push(entryOf(childRelative, dirent.name, info));
+      const entry = entryOf(childRelative, dirent.name, info);
+      if (info.isDirectory()) entry.size = await this.directorySize(absolute);
+      entries.push(entry);
     }
 
     entries.sort((a, b) => {
@@ -395,6 +423,36 @@ export class FileService {
     };
   }
 
+  private async directorySize(directory: string): Promise<number> {
+    const cached = this.folderSizeCache.get(directory);
+    if (cached !== undefined && Date.now() - cached.at < 15_000) return cached.size;
+    let total = 0;
+    const stack = [directory];
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      let rows;
+      try {
+        rows = await readdir(current, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const row of rows) {
+        if (row.name === '.cloudbox-downloads' || row.isSymbolicLink()) continue;
+        const absolute = path.join(current, row.name);
+        try {
+          const info = await lstat(absolute);
+          if (info.isSymbolicLink()) continue;
+          if (info.isDirectory()) stack.push(absolute);
+          else if (info.isFile()) total += info.size;
+        } catch {
+          // The entry may be removed while the listing is being built.
+        }
+      }
+    }
+    this.folderSizeCache.set(directory, { size: total, at: Date.now() });
+    return total;
+  }
+
   async search(user: SessionUser, query: string, limit = 200): Promise<FileEntry[]> {
     const needle = query.trim().toLowerCase();
     if (!needle) return [];
@@ -406,6 +464,7 @@ export class FileService {
       try { rows = await readdir(dir.absolutePath, { withFileTypes: true }); } catch { return; }
       for (const row of rows) {
         if (results.length >= limit) return;
+        if (row.name === '.cloudbox-downloads') continue;
         const child = relative ? `${relative}/${row.name}` : row.name;
         try {
           const info = await lstat(path.join(dir.absolutePath, row.name));
@@ -994,8 +1053,15 @@ export class FileService {
 
     const imageMime = IMAGE_MIME_BY_EXT[extension];
     if (imageMime !== undefined) {
-      // 扩展名与魔数必须同时匹配，防止伪装成图片的可执行内容
-      return sniffedMime === imageMime ? { kind: 'image', mime: imageMime } : null;
+      // A .png can still contain a valid JPEG/WebP/GIF (common after a rename
+      // or download). Accept any safe raster image MIME, but never SVG/HTML.
+      if (sniffedMime !== undefined && SAFE_IMAGE_MIMES.has(sniffedMime)) {
+        return { kind: 'image', mime: sniffedMime };
+      }
+      const magicMime = imageMimeFromMagic(header);
+      return magicMime !== null
+        ? { kind: 'image', mime: magicMime }
+        : sniffedMime === imageMime ? { kind: 'image', mime: imageMime } : null;
     }
 
     if (extension === 'pdf') {
@@ -1187,6 +1253,108 @@ export class FileService {
     return entryOf(prepared.relativePath, prepared.filename, info);
   }
 
+  /** 校验离线下载的目标目录与文件名，返回规范化后的目标。 */
+  prepareDownload(
+    user: SessionUser,
+    dirPath: string,
+    rawName: string,
+    ctx: RequestContext,
+  ): { targetDir: string; name: string } {
+    const dir = this.resolve(user, dirPath, { expect: 'dir' }, 'file.download', ctx);
+    const name = this.validateName(user, rawName, 'file.download', ctx);
+    return { targetDir: dir.relativePath, name };
+  }
+
+  /**
+   * 将 aria2 的临时下载目录提交到用户网盘。
+   * 必须在 files.runExclusive(userId) 内调用；此处会二次核对真实大小与配额。
+   */
+  async commitDownloaded(
+    user: SessionUser,
+    targetDir: string,
+    tempRoot: string,
+    requestedName: string,
+    ctx: RequestContext,
+  ): Promise<{ files: FileEntry[]; totalBytes: number }> {
+    const dir = this.resolve(user, targetDir, { expect: 'dir' }, 'file.download', ctx);
+    const rootEntries = (await readdir(tempRoot, { withFileTypes: true }))
+      .filter((entry) => entry.name !== '.aria2' && !entry.name.endsWith('.aria2'));
+    const allFiles = await collectDownloadFiles(tempRoot);
+    if (allFiles.length === 0) {
+      throw new FileServiceError(FILE_ERROR.INVALID_OPERATION, '下载没有生成任何文件', 400);
+    }
+    const totalBytes = allFiles.reduce((sum, item) => sum + item.size, 0);
+    if (totalBytes <= 0) {
+      throw new FileServiceError(FILE_ERROR.INVALID_OPERATION, '下载文件为空', 400);
+    }
+
+    const quota = this.quotas.get(user.id);
+    if (quota !== null && quota.quotaBytes !== null) {
+      const remaining = Math.max(0, quota.quotaBytes - quota.usedBytes);
+      if (totalBytes > remaining) {
+        throw new FileServiceError(FILE_ERROR.QUOTA_EXCEEDED, '可用配额不足，无法完成下载', 413, {
+          quotaBytes: quota.quotaBytes,
+          usedBytes: quota.usedBytes,
+          remainingBytes: remaining,
+        });
+      }
+    }
+
+    const single = rootEntries.length === 1 && rootEntries[0]?.isFile() === true;
+    const fallbackName = single ? path.basename(allFiles[0]!.relativePath) : 'download';
+    const name = this.validateName(user, requestedName.trim() || fallbackName, 'file.download', ctx);
+    const targetRelative = dir.relativePath === '' ? name : `${dir.relativePath}/${name}`;
+    const targetAbsolute = path.join(this.userRoot(user), ...targetRelative.split('/'));
+
+    try {
+      await lstat(targetAbsolute);
+      throw new FileServiceError(FILE_ERROR.EXISTS, '目标已存在，请换一个名称', 409);
+    } catch (error) {
+      if (error instanceof FileServiceError) throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+
+    let finalRelativePaths: string[];
+    if (single) {
+      const source = allFiles[0]!.absolutePath;
+      try {
+        await rename(source, targetAbsolute);
+      } catch {
+        throw new FileServiceError(FILE_ERROR.RENAME_FAILED, '下载文件落盘失败，请重试', 500);
+      }
+      finalRelativePaths = [targetRelative];
+    } else {
+      try {
+        await rename(tempRoot, targetAbsolute);
+      } catch {
+        throw new FileServiceError(FILE_ERROR.RENAME_FAILED, '下载目录落盘失败，请重试', 500);
+      }
+      finalRelativePaths = allFiles.map((item) => `${targetRelative}/${item.relativePath}`.replace(/\\/g, '/'));
+    }
+
+    this.quotas.addUsed(user.id, totalBytes, this.now());
+    for (const relative of finalRelativePaths) this.scans.clear(user.id, relative);
+    this.auditSuccess(user, 'file.download', targetRelative, ctx, {
+      size: totalBytes,
+      files: finalRelativePaths.length,
+      source: 'offline',
+    });
+
+    const files: FileEntry[] = [];
+    for (const relative of finalRelativePaths) {
+      const info = await lstat(path.join(this.userRoot(user), ...relative.split('/')));
+      this.events?.emit('file.uploaded', {
+        userId: user.id,
+        username: user.username,
+        path: relative,
+        size: info.size,
+        overwrite: false,
+      });
+      files.push(entryOf(relative, path.basename(relative), info));
+    }
+    return { files, totalBytes };
+  }
+
   auditUploadFailure(
     user: SessionUser,
     targetPath: string,
@@ -1300,4 +1468,25 @@ export class FileService {
       detail: { code, message },
     });
   }
+}
+
+async function collectDownloadFiles(
+  root: string,
+  relative = '',
+): Promise<Array<{ absolutePath: string; relativePath: string; size: number }>> {
+  const out: Array<{ absolutePath: string; relativePath: string; size: number }> = [];
+  const dir = relative === '' ? root : path.join(root, ...relative.split('/'));
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.name === '.aria2' || entry.name.endsWith('.aria2')) continue;
+    if (entry.isSymbolicLink()) continue;
+    const childRelative = relative === '' ? entry.name : `${relative}/${entry.name}`;
+    const absolute = path.join(root, ...childRelative.split('/'));
+    if (entry.isDirectory()) {
+      out.push(...await collectDownloadFiles(root, childRelative));
+    } else if (entry.isFile()) {
+      out.push({ absolutePath: absolute, relativePath: childRelative, size: (await lstat(absolute)).size });
+    }
+  }
+  return out;
 }

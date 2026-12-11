@@ -113,7 +113,7 @@ export function createAdminSettingsRouter(services: CoreServices, csrf: RequestH
       allowUserPreviewImage: z.boolean(), allowUserPreviewVideo: z.boolean(),
       allowUserPreviewPdf: z.boolean(), allowUserPreviewOffice: z.boolean(),
       allowUserExtract: z.boolean(), allowUserScan: z.boolean(),
-      allowUserCompress: z.boolean(), allowUserDirectShare: z.boolean(),
+      allowUserCompress: z.boolean(), allowUserDownload: z.boolean(), allowUserBt: z.boolean(), allowUserDirectShare: z.boolean(),
       allowUserArchivePreview: z.boolean(), allowGuestMode: z.boolean(),
     }).parse(req.body);
     services.settings.set('allow_user_preview_image', input.allowUserPreviewImage, null);
@@ -123,9 +123,32 @@ export function createAdminSettingsRouter(services: CoreServices, csrf: RequestH
     services.settings.set('allow_user_extract', input.allowUserExtract, null);
     services.settings.set('allow_user_scan', input.allowUserScan, null);
     services.settings.set('allow_user_compress', input.allowUserCompress, null);
+    services.settings.set('allow_user_download', input.allowUserDownload, null);
+    services.settings.set('allow_user_bt', input.allowUserBt, null);
     services.settings.set('allow_user_direct_share', input.allowUserDirectShare, null);
     services.settings.set('allow_user_archive_preview', input.allowUserArchivePreview, null);
     services.settings.set('allow_guest_mode', input.allowGuestMode, null);
+    res.json(buildAdminSettings(services));
+  });
+
+  router.post('/download', csrf, (req, res) => {
+    const input = z.object({
+      fileAllocation: z.enum(['none', 'trunc']),
+      btLpd: z.boolean(),
+      dht6: z.boolean(),
+      proxyUrl: z.string().max(500).refine((value) => {
+        if (value.trim() === '') return true;
+        try {
+          return new URL(value).protocol === 'http:';
+        } catch {
+          return false;
+        }
+      }, '代理地址必须是 http:// 地址或留空'),
+    }).parse(req.body);
+    services.settings.set('download.fileAllocation', input.fileAllocation, null);
+    services.settings.set('download.btLpd', input.btLpd, null);
+    services.settings.set('download.dht6', input.dht6, null);
+    services.settings.set('download.proxyUrl', input.proxyUrl.trim(), null);
     res.json(buildAdminSettings(services));
   });
 

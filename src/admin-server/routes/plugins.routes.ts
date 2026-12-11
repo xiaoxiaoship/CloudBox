@@ -73,6 +73,22 @@ export function createAdminPluginsRouter(
     res.json(services.plugins.list());
   });
 
+  router.post('/:name/scopes', csrf, (req, res) => {
+    const input = z.object({ scopes: z.array(z.string().max(64)).max(20) }).parse(req.body);
+    const result = services.plugins.setGrantedScopes(nameOf(req.params.name), input.scopes);
+    const user = res.locals.adminUser as { id: number };
+    services.audit.record({
+      actorType: 'admin',
+      actorId: user.id,
+      action: 'plugin.scopes',
+      result: 'success',
+      targetType: 'plugin',
+      targetId: nameOf(req.params.name),
+      detail: { scopes: input.scopes },
+    });
+    res.json(result);
+  });
+
   router.post('/:name/web-override', csrf, (req, res) => {
     const input = z.object({ allowed: z.boolean() }).parse(req.body);
     services.plugins.setAllowWebOverride(nameOf(req.params.name), input.allowed);

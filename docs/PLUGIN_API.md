@@ -1,7 +1,7 @@
 # CloudBox 插件开发与 API / Plugin Development & API
 
-> 适用版本：1.0.3  
-> Applies to: 1.0.3
+> 适用版本：1.0.5  
+> Applies to: 1.0.5
 
 ## 本文目录 / Contents
 
@@ -62,6 +62,7 @@ plugins/
   "description": "调用外部 AI 生成摘要",
   "author": "CloudBox",
   "previews": [".json"],
+  "scopes": ["download.read", "download.write"],
   "adminUrl": "https://example.com/plugin-settings"
 }
 ```
@@ -99,6 +100,11 @@ module.exports = async function activate(ctx) {
 
 ### ctx 提供
 
+- `ctx.download.list(userId?)`
+- `ctx.download.getPeers(taskId)`
+- `ctx.download.create(userId, url, targetPath)`
+- `ctx.download.pause(taskId)`
+- `ctx.download.cancel(taskId)`
 - `ctx.createRouter()`
 - `ctx.registerRouter(prefix, router)`
 - `ctx.on(event, handler)`
@@ -161,6 +167,8 @@ X-CSRF-Token: ...
 
 - `file.uploaded`
 - `file.deleted`
+- `download.started`
+- `download.completed`
 - `user.registered`
 - `user.created`
 
@@ -542,3 +550,36 @@ Custom UI lives in `web-ui/index.html`; the host posts:
 ```
 
 Forbidden: modifying WAF/security mode, banning/unbanning, clearing security counters.
+
+
+## 12. 下载能力与 Scope（1.0.5）
+
+插件必须在 manifest.json 声明 scope，并由管理员在“插件”页面授权，否则调用直接返回 403。
+
+```json
+{
+  "scopes": ["download.read", "download.write"]
+}
+```
+
+### API
+
+```js
+const tasks = await ctx.download.list(userId);
+const peers = await ctx.download.getPeers(taskId);
+const created = await ctx.download.create(userId, url, targetPath);
+await ctx.download.pause(taskId);
+await ctx.download.cancel(taskId);
+```
+
+- download.read：list / getPeers
+- download.write：create / pause / cancel
+- create 内部走与 Web 相同的 SSRF、队列和配额逻辑。
+- 未声明 scope 或管理员未勾选授权时，宿主返回“插件缺少权限：download.read/write”。
+
+### 事件
+
+```js
+ctx.on('download.started', (payload) => { /* taskId, userId, url, name, kind */ });
+ctx.on('download.completed', (payload) => { /* taskId, userId, files, bytes */ });
+```

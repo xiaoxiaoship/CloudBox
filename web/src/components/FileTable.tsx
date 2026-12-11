@@ -6,6 +6,7 @@ import {
   formatBytes,
   formatDate,
   isArchiveName,
+  isAudioName,
   isImageName,
   isPdfName,
   isVideoName,
@@ -13,6 +14,7 @@ import {
 import {
   AlertIcon,
   ArchiveIcon,
+  AudioIcon,
   DownloadIcon,
   ExcelIcon,
   FileIcon,
@@ -48,6 +50,8 @@ interface FileTableProps {
   busyPaths: Set<string>;
   onRename: (entry: FileEntry) => void;
   onDelete: (entry: FileEntry) => void;
+  onDeploy: (entry: FileEntry) => void;
+  allowDeploy: boolean;
   onToggleSelected: (path: string) => void;
   onSelectAll: (paths: string[]) => void;
   readOnly?: boolean;
@@ -111,6 +115,14 @@ function EntryIcon({ entry, previewable }: { entry: FileEntry; previewable: bool
     );
   }
 
+  if (isAudioName(entry.name)) {
+    return (
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fuchsia-50 text-fuchsia-500 dark:bg-fuchsia-950/30 dark:text-fuchsia-400">
+        <AudioIcon className="h-4.5 w-4.5" />
+      </span>
+    );
+  }
+
   if (isVideoName(entry.name)) {
     return (
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-500 dark:bg-violet-950/30 dark:text-violet-400">
@@ -166,6 +178,8 @@ export function FileTable({
   busyPaths,
   onRename,
   onDelete,
+  onDeploy,
+  allowDeploy,
   onToggleSelected,
   onSelectAll,
   readOnly = false,
@@ -225,9 +239,15 @@ export function FileTable({
           aria-label={t('files.selectAll')}
           className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-800 dark:focus:ring-indigo-400"
         />
-        <button type="button" onClick={() => sort('name')} className="text-left">{t('files.name')}</button>
-        <button type="button" onClick={() => sort('size')} className="text-right">{t('files.size')}</button>
-        <button type="button" onClick={() => sort('modified')} className="text-right">{t('files.modified')}</button>
+        <button type="button" onClick={() => sort('name')} className="text-left">
+          {t('files.name')} {sortKey === 'name' ? (sortDesc ? '↓' : '↑') : ''}
+        </button>
+        <button type="button" onClick={() => sort('size')} className="text-right">
+          {t('files.size')} {sortKey === 'size' ? (sortDesc ? '↓' : '↑') : ''}
+        </button>
+        <button type="button" onClick={() => sort('modified')} className="text-right">
+          {t('files.modified')} {sortKey === 'modified' ? (sortDesc ? '↓' : '↑') : ''}
+        </button>
         <span className="text-right">{t('files.actions')}</span>
       </div>
 
@@ -270,7 +290,7 @@ export function FileTable({
                     {entry.name}
                   </button>
                   <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 sm:hidden">
-                    {entry.type === 'dir' ? '文件夹' : formatBytes(entry.size)}
+                    {entry.type === 'dir' ? `文件夹 · ${formatBytes(entry.size ?? 0)}` : formatBytes(entry.size)}
                     {' · '}
                     {formatDate(entry.modifiedAt)}
                     {entry.type === 'file' && fileExtension(entry.name)
@@ -281,7 +301,7 @@ export function FileTable({
               </div>
 
               <span className="hidden text-right text-xs tabular-nums text-slate-500 dark:text-slate-400 sm:block">
-                {entry.type === 'dir' ? '—' : formatBytes(entry.size)}
+                {formatBytes(entry.size ?? 0)}
               </span>
 
               <span className="hidden text-right text-xs text-slate-500 dark:text-slate-400 sm:block">
@@ -333,6 +353,17 @@ export function FileTable({
                     title={t('common.download')}
                   >
                     <DownloadIcon className="h-4 w-4" />
+                  </button>
+                ) : null}
+                {!readOnly && allowDeploy && entry.type === 'dir' ? (
+                  <button
+                    type="button"
+                    onClick={() => onDeploy(entry)}
+                    className="rounded-lg p-1.5 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-300"
+                    aria-label={`部署为网站：${entry.name}`}
+                    title="部署为网站"
+                  >
+                    <FolderIcon className="h-4 w-4" />
                   </button>
                 ) : null}
                 {!readOnly ? (

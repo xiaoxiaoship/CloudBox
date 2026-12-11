@@ -58,6 +58,8 @@ export interface PublicSettings {
     allow_user_extract: boolean;
     allow_user_scan: boolean;
     allow_user_compress: boolean;
+    allow_user_download: boolean;
+    allow_user_bt: boolean;
     allow_user_direct_share: boolean;
     allow_user_archive_preview: boolean;
     allow_guest_mode: boolean;
@@ -149,7 +151,7 @@ export interface AiStreamEvent {
 export interface BackgroundTask {
   id: string;
   userId: number;
-  type: 'extract' | 'scan' | 'compress' | 'upload';
+  type: 'extract' | 'scan' | 'compress' | 'upload' | 'download';
   status:
     | 'pending'
     | 'queued'
@@ -165,7 +167,12 @@ export interface BackgroundTask {
   result: unknown;
   error: string | null;
   queuePosition?: number | null;
+  progress?: number;
+  speed?: number;
+  completedBytes?: number;
+  totalBytes?: number;
   residualPaths?: string[];
+  payload?: Record<string, unknown>;
 }
 
 export interface TextPreview {
@@ -212,6 +219,7 @@ export function setCsrfToken(token: string): void {
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  signal?: AbortSignal;
 }
 
 let capSolvePromise: Promise<string> | null = null;
@@ -254,8 +262,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
         headers,
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
         credentials: 'same-origin',
+        signal: options.signal,
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error;
       throw new ApiError('Unable to connect to CloudBox service', 0, 'NETWORK_ERROR');
     }
 
@@ -529,7 +539,7 @@ export const api = {
     return request<BackgroundTask[]>('/api/tasks');
   },
 
-  taskUsage(): Promise<Record<'extract' | 'scan' | 'compress', { users: number; running: number; queued: number; paused: number }>> {
+  taskUsage(): Promise<Record<'extract' | 'scan' | 'compress' | 'download', { users: number; running: number; queued: number; paused: number }>> {
     return request('/api/tasks/usage');
   },
 
@@ -568,6 +578,18 @@ export const api = {
 
   searchFiles(query: string): Promise<FileEntry[]> {
     return request<{ entries: FileEntry[] }>(`/api/files/search?q=${encodeURIComponent(query)}`).then((result) => result.entries);
+  },
+
+  offlineDownload(url: string, targetPath: string, name?: string): Promise<{ taskId: string }> {
+    return request<{ taskId: string }>('/api/files/offline-download', { method: 'POST', body: { url, path: targetPath, ...(name ? { name } : {}) } });
+  },
+
+  resumeTask(id: string): Promise<{ taskId: string }> {
+    return request<{ taskId: string }>(`/api/tasks/${encodeURIComponent(id)}/resume`, { method: 'POST' });
+  },
+
+  taskPeers(id: string, signal?: AbortSignal): Promise<{ peers: Array<{ ip: string; port: number; downloadSpeed: number; uploadSpeed: number; client: string; seeder: boolean }>; updatedAt: number }> {
+    return request(`/api/tasks/${encodeURIComponent(id)}/peers`, { signal });
   },
 
   task(taskId: string): Promise<BackgroundTask> {

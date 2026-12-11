@@ -1,3 +1,5 @@
+// Counters are from the server's point of view:
+// upload = bytes sent by CloudBox to clients; download = bytes received by CloudBox.
 let uploadedBytes = 0;
 let downloadedBytes = 0;
 

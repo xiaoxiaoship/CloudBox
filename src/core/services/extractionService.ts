@@ -75,7 +75,7 @@ async function verifyArchivePassword(archive: string, binary: string, password: 
 function listArchive(archive: string, binary: string, maxFiles: number, timeoutMs: number, password?: string): Promise<ArchiveEntry[]> {
   return new Promise<ArchiveEntry[]>((resolve, reject) => {
     const entries: ArchiveEntry[] = [];
-    const stream = Seven.list(archive, { $bin: binary, ...(password ? { password } : {}) });
+    const stream = Seven.list(archive, { $bin: binary, $raw: ['-sccUTF-8'], ...(password ? { password } : {}) });
     let settled = false;
     const fail = (error: Error): void => {
       if (settled) return;
@@ -105,7 +105,7 @@ function listArchive(archive: string, binary: string, maxFiles: number, timeoutM
 
 function extractArchive(archive: string, target: string, binary: string, timeoutMs: number, password: string, onCancelReady?: (kill: () => void) => void): Promise<void> {
   return new Promise<void>((resolve, reject) => {
-    const stream = Seven.extractFull(archive, target, { $bin: binary, yes: true, ...(password ? { password } : {}) });
+    const stream = Seven.extractFull(archive, target, { $bin: binary, $raw: ['-sccUTF-8'], yes: true, ...(password ? { password } : {}) });
     const kill = (): void => { (stream as unknown as { destroy?: () => void; _childProcess?: { kill?: () => void } })._childProcess?.kill?.(); (stream as unknown as { destroy?: () => void }).destroy?.(); };
     onCancelReady?.(kill);
     const timer = setTimeout(() => { (stream as unknown as { destroy?: () => void; _childProcess?: { kill?: () => void } })._childProcess?.kill?.(); (stream as unknown as { destroy?: () => void }).destroy?.(); reject(new Error(`7z 解压超时（${Math.round(timeoutMs / 60_000)} 分钟）`)); }, timeoutMs);

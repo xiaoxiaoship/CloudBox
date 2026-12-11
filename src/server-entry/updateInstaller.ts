@@ -20,6 +20,7 @@ export function scheduleServerUpdate(options: {
     `sc stop "${serviceName}" >nul 2>nul`,
     'ping -n 5 127.0.0.1 >nul',
     `start "" /wait "${options.installerPath}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`,
+    `del "${options.installerPath}" >nul 2>nul`,
     `sc start "${serviceName}" >nul 2>nul`,
     'del "%~f0" >nul 2>nul',
     '',

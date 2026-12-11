@@ -34,6 +34,8 @@ export function UpdateDialog({ currentVersion, onClose, onFoundUpdate }: UpdateD
   const [error, setError] = useState<string | null>(null);
   const [environment, setEnvironment] = useState<AppEnvironment | null>(null);
   const [starting, setStarting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
   const pollRef = useRef<number | null>(null);
   const autoInstallRef = useRef(false);
 
@@ -105,6 +107,34 @@ export function UpdateDialog({ currentVersion, onClose, onFoundUpdate }: UpdateD
       .finally(() => setStarting(false));
   };
 
+  const importUpdate = async (): Promise<void> => {
+    if (!importFile || !api.system.importUpdate) return;
+    setImporting(true);
+    setError(null);
+    try {
+      const next = await call(api.system.importUpdate({
+        name: importFile.name,
+        data: await importFile.arrayBuffer(),
+      }));
+      setStatus(next);
+      if (next.latestVersion) {
+        setResult({
+          hasUpdate: true,
+          currentVersion: next.currentVersion,
+          latestVersion: next.latestVersion,
+          releaseNotes: '',
+          downloadUrl: '',
+          assetName: next.assetName ?? undefined,
+        });
+      }
+      setImportFile(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const startInstall = async (): Promise<void> => {
     setError(null);
     if (!api.system.installUpdate) return;
@@ -150,18 +180,16 @@ export function UpdateDialog({ currentVersion, onClose, onFoundUpdate }: UpdateD
             {checking ? <Spinner className="h-3.5 w-3.5" /> : null}
             {t('admin.update.check')}
           </button>
-          {result?.hasUpdate ? (
-            status?.phase === 'downloaded' ? (
-              <button type="button" onClick={() => void startInstall()} disabled={starting} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-60">
-                {starting ? <Spinner className="h-3.5 w-3.5" /> : null}
-                {t('admin.update.installNow')}
-              </button>
-            ) : (
-              <button type="button" onClick={() => void startDownload()} disabled={starting || status?.phase === 'downloading'} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-60">
-                {status?.phase === 'downloading' ? <Spinner className="h-3.5 w-3.5" /> : null}
-                {status?.phase === 'downloading' ? downloadLabel : t('admin.update.downloadAndInstall')}
-              </button>
-            )
+          {status?.phase === 'downloaded' ? (
+            <button type="button" onClick={() => void startInstall()} disabled={starting} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-60">
+              {starting ? <Spinner className="h-3.5 w-3.5" /> : null}
+              {t('admin.update.installNow')}
+            </button>
+          ) : result?.hasUpdate ? (
+            <button type="button" onClick={() => void startDownload()} disabled={starting || status?.phase === 'downloading'} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-60">
+              {status?.phase === 'downloading' ? <Spinner className="h-3.5 w-3.5" /> : null}
+              {status?.phase === 'downloading' ? downloadLabel : t('admin.update.downloadAndInstall')}
+            </button>
           ) : null}
         </>
       }
@@ -169,6 +197,35 @@ export function UpdateDialog({ currentVersion, onClose, onFoundUpdate }: UpdateD
       <div className="space-y-4 text-sm text-slate-300">
         {error ? <p className="rounded-lg border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-xs text-rose-300">{error}</p> : null}
         {status?.phase === 'error' && status.error ? <p className="rounded-lg border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-xs text-rose-300">{status.error}</p> : null}
+
+        <div className="rounded-xl border border-slate-700 bg-slate-950 p-3">
+          <p className="text-xs font-medium text-slate-200">手动导入更新包</p>
+          <p className="mt-1 text-[11px] leading-5 text-slate-500">
+            支持 CloudBox-Setup 和 CloudBox-Server 的 x64 exe。上传后会在服务端计算 SHA-256，并与 GitHub Release 的 digest 核对；通过后进入待安装状态，仍需点击“立即安装”。
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              type="file"
+              accept=".exe"
+              onChange={(event) => setImportFile(event.target.files?.[0] ?? null)}
+              className="min-w-0 flex-1 text-[11px] text-slate-400 file:mr-2 file:rounded-md file:border-0 file:bg-slate-800 file:px-2 file:py-1.5 file:text-[11px] file:text-slate-200"
+            />
+            <button
+              type="button"
+              onClick={() => void importUpdate()}
+              disabled={importing || importFile === null || !api.system.importUpdate}
+              className="rounded-lg border border-slate-600 px-3 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+            >
+              {importing ? '上传校验中…' : '上传并校验'}
+            </button>
+          </div>
+          {status?.source === 'manual' ? (
+            <div className="mt-2 rounded-lg border border-emerald-900/60 bg-emerald-950/20 px-2 py-1.5 text-[11px] leading-5 text-emerald-300">
+              <p>已通过 GitHub SHA-256 校验，待安装：{status.assetName}</p>
+              <p className="truncate font-mono text-emerald-400/70">sha256: {status.sha256}</p>
+            </div>
+          ) : null}
+        </div>
 
         {result === null ? (
           <p className="text-xs leading-6 text-slate-500">{t('admin.update.intro')}</p>
@@ -223,6 +280,9 @@ export function UpdateDialog({ currentVersion, onClose, onFoundUpdate }: UpdateD
           <p>{t('admin.update.creditsList')}</p>
           <p className="mt-1">{t('admin.update.creditsThanks')}</p>
           <p className="mt-1">{t('admin.update.creditsDsh')}</p>
+          <p className="mt-2 text-slate-400">
+            离线下载引擎 / Offline engine：aria2 1.37.0 (GPL-2.0) · OpenSSL (Apache-2.0) · 7-Zip (LGPL) · licenses: resources/bin/ 与 THIRD_PARTY_NOTICES.md
+          </p>
         </div>
       </div>
     </Modal>

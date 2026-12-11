@@ -1,6 +1,8 @@
 export type CoreEvent =
   | 'file.uploaded'
   | 'file.deleted'
+  | 'download.started'
+  | 'download.completed'
   | 'user.registered'
   | 'user.created'
   | 'security.alert'

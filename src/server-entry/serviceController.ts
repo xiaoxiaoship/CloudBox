@@ -16,6 +16,7 @@ import {
   disposeHeadlessContext,
   type HeadlessContext,
 } from './context.ts';
+import { killStaleAuxiliaryProcesses } from '../core/services/auxiliaryProcess.ts';
 
 export class HeadlessServiceError extends Error {
   readonly code: string;
@@ -255,6 +256,8 @@ export class ServiceController implements AdminServerRuntime {
         setTimeout(resolve, 1_000).unref?.();
       });
     }
+    await this.context.services.downloader.shutdown().catch(() => {});
+    await killStaleAuxiliaryProcesses().catch(() => {});
     disposeHeadlessContext(this.context);
   }
 }

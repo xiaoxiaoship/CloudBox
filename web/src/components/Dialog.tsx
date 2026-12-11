@@ -9,9 +9,10 @@ interface DialogShellProps {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  width?: 'md' | 'lg';
 }
 
-export function DialogShell({ title, description, onClose, children, footer }: DialogShellProps) {
+export function DialogShell({ title, description, onClose, children, footer, width = 'md' }: DialogShellProps) {
   useLockBodyScroll();
   useEscapeKey(onClose);
 
@@ -26,7 +27,7 @@ export function DialogShell({ title, description, onClose, children, footer }: D
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-md rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6 dark:bg-slate-900 dark:ring-1 dark:ring-slate-800"
+        className={`w-full ${width === 'lg' ? 'max-w-3xl' : 'max-w-md'} rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6 dark:bg-slate-900 dark:ring-1 dark:ring-slate-800`}
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>

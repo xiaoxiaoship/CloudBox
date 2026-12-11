@@ -32,6 +32,24 @@ CloudBox 仅将该 npm 包作为**未修改的运行时依赖**使用，不复�
 | `uuid` | MIT |
 | `echarts` | Apache-2.0 |
 
+## Offline download and archive binaries
+
+| 组件 | 版本 | 许可证 | 用途 |
+|---|---:|---|---|
+| aria2c | 1.37.0 | GPL-2.0 | 离线下载引擎，JSON-RPC 仅监听 127.0.0.1 |
+| OpenSSL (aria2 build) | bundled | Apache-2.0 | aria2 TLS/HTTPS |
+| 7za | 7zip-bin 5.2.0 | LGPL / unRAR restriction | ZIP/7z 解压与压缩 |
+
+许可证文本随 `resources/bin/` 分发：
+
+```text
+LICENSE-aria2.txt
+LICENSE-aria2-openssl.txt
+LICENSE-7zip-bin.txt
+```
+
+aria2 作为独立子进程运行，CloudBox 不修改其源码。
+
 ## Full license texts
 
 完整许可证文本随各 npm 包分发，也可在对应 npm/GitHub 页面查看。发布安装包时应保留本节及所使用的第三方许可证文件。

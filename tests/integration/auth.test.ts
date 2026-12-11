@@ -414,33 +414,29 @@ describe('authService', () => {
     assert.equal(audit.action, 'auth.login.success');
   });
 
-  it('默认 WAF 策略中的改名限制会生效', async () => {
+  it('高级模式默认不再限制改名', async () => {
     h.settings.set('security.mode', 'advanced', null);
     const userId = await createUser(h);
-    for (const name of ['alice2', 'alice3', 'alice4']) {
+    for (const name of ['alice2', 'alice3', 'alice4', 'alice5']) {
       const current = toSessionUser(h.users.findById(userId)!);
       await h.auth.rename(current, name);
     }
-    const fourth = toSessionUser(h.users.findById(userId)!);
-    await assert.rejects(
-      h.auth.rename(fourth, 'alice5'),
-      authError(AUTH_ERROR.RENAME_LIMITED),
-    );
+    const current = toSessionUser(h.users.findById(userId)!);
+    const renamed = await h.auth.rename(current, 'alice6');
+    assert.equal(renamed.username, 'alice6');
   });
 
-  it('默认 WAF 策略中的头像修改限制会生效', async () => {
+  it('高级模式默认不再限制头像修改', async () => {
     h.settings.set('security.mode', 'advanced', null);
     const userId = await createUser(h);
     const avatar = 'data:image/png;base64,AAAA';
-    for (let index = 0; index < 3; index += 1) {
+    for (let index = 0; index < 5; index += 1) {
       const current = toSessionUser(h.users.findById(userId)!);
       await h.auth.changeAvatar(current, avatar);
     }
-    const fourth = toSessionUser(h.users.findById(userId)!);
-    await assert.rejects(
-      h.auth.changeAvatar(fourth, avatar),
-      authError(AUTH_ERROR.AVATAR_LIMITED),
-    );
+    const current = toSessionUser(h.users.findById(userId)!);
+    const saved = await h.auth.changeAvatar(current, avatar);
+    assert.equal(saved, avatar);
   });
 
   it('登录参数非法时拒绝，且不写会话', async () => {

@@ -25,3 +25,13 @@
 - 来源：`7zip-bin` 5.2.0（Windows x64）
 - 用途：`node-7z` 在线解压；开发环境使用 `7zip-bin` 路径，打包后使用本目录的 `7za.exe`
 - 许可证：见 `LICENSE-7zip-bin.txt`
+
+## aria2c
+
+- 版本：1.37.0（Windows x64）
+- 来源：https://github.com/aria2/aria2/releases/tag/release-1.37.0
+- 用途：离线下载引擎，JSON-RPC 仅监听 127.0.0.1
+- 许可证：GPL-2.0（见同目录 LICENSE-aria2.txt）
+- OpenSSL 许可证：见 LICENSE-aria2-openssl.txt
+
+启动参数由 downloaderService 管理，不在插件或前端直接拼接。

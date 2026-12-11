@@ -18,6 +18,7 @@ import { AuditService } from './services/auditService.ts';
 import { AiService, type AiChatClient } from './services/aiService.ts';
 import { ExtractionService } from './services/extractionService.ts';
 import { CompressionService } from './services/compressionService.ts';
+import { DownloaderService } from './services/downloaderService.ts';
 import { AnnouncementService } from './services/announcementService.ts';
 import { EventBus } from './services/eventBus.ts';
 import { FileService } from './services/fileService.ts';
@@ -59,6 +60,7 @@ export interface CoreServices {
   scan: ScanService;
   extraction: ExtractionService;
   compression: CompressionService;
+  downloader: DownloaderService;
   announcements: AnnouncementService;
   events: EventBus;
   plugins: PluginService;
@@ -76,6 +78,7 @@ export interface CreateCoreServicesOptions {
   virusTotalClient?: VirusTotalClient;
   localScanner?: LocalScanner;
   sevenZipBinary?: string;
+  aria2Binary?: string;
   pluginRoot?: string;
   pluginChildScript?: string;
   pluginExecPath?: string;
@@ -140,8 +143,8 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     quotas,
     settings,
     audit,
-    storageRoot,
     events,
+    storageRoot,
     now,
   });
   const scan = new ScanService({
@@ -171,6 +174,16 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     tasks,
     quotas,
     audit,
+  });
+  const downloader = new DownloaderService({
+    files,
+    settings,
+    tasks,
+    quotas,
+    audit,
+    events,
+    storageRoot,
+    aria2Binary: options.aria2Binary,
   });
   const announcements = new AnnouncementService({ repo: new AnnouncementRepository(db), users, now });
   const secrets = new SecretBox(
@@ -275,6 +288,31 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
       const created = await shares.create(toSessionUser(user), filePath, 3_600, pluginCtx());
       return { token: created.token, url: `/api/public/s/${created.token}`, expiresAt: created.expiresAt };
     },
+    downloadList: (userId) => {
+      const rows = userId === undefined
+        ? tasks.listAll(100).filter((task) => task.type === 'download')
+        : tasks.listForUser(userId, 20).filter((task) => task.type === 'download');
+      return rows.map(({ residualPaths: _residualPaths, ...task }) => task);
+    },
+    downloadPeers: async (taskId) => {
+      const task = tasks.get(taskId);
+      if (!task || task.type !== 'download') throw new Error('下载任务不存在');
+      return downloader.peers(task.userId, taskId);
+    },
+    downloadCreate: async (userId, url, targetPath) => {
+      const user = users.findById(userId); if (user === null) throw new Error('用户不存在');
+      return downloader.start(toSessionUser(user), { url, targetPath }, pluginCtx());
+    },
+    downloadPause: (taskId) => {
+      const task = tasks.get(taskId);
+      if (!task || task.type !== 'download') throw new Error('下载任务不存在');
+      return tasks.pause(taskId, task.userId);
+    },
+    downloadCancel: (taskId) => {
+      const task = tasks.get(taskId);
+      if (!task || task.type !== 'download') throw new Error('下载任务不存在');
+      return tasks.cancel(taskId, task.userId);
+    },
   });
 
   return {
@@ -296,6 +334,7 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     scan,
     extraction,
     compression,
+    downloader,
     announcements,
     events,
     plugins,
