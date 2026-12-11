@@ -801,10 +801,10 @@ export function SettingsPage({
               <div className="flex gap-2">
                 <button type="button" onClick={() => void refreshAdminSessions()} disabled={sessionsPending} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-60">
                   {sessionsPending ? <Spinner className="h-3.5 w-3.5" /> : null}
-                  t('admin.sessions.refresh')
+                  {t('admin.sessions.refresh')}
                 </button>
                 <button type="button" onClick={() => void revokeAllAdminSessions()} disabled={sessionsPending} className="rounded-lg border border-rose-800/60 px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-950/30 disabled:opacity-60">
-                  t('admin.sessions.revokeAll')
+                  {t('admin.sessions.revokeAll')}
                 </button>
               </div>
             </div>
