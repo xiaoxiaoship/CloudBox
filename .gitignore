@@ -37,3 +37,7 @@ Desktop.ini
 
 # generated/external installer prerequisites
 /node.exe
+
+# local-only: server ACL records must never be committed/uploaded
+docs/SERVER_NETWORK_ACL.md
+docs/SERVER_NETWORK_ACL_*.md
