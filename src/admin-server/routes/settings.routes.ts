@@ -6,6 +6,7 @@ import { clampLowLevelSecurity, type LowLevelSecurity } from '../../shared/lowLe
 import { resetLimitedIps } from '../../server/middleware/rateLimit.ts';
 import { buildAdminSettings } from '../../core/services/admin/adminSettingsService.ts';
 import { clearResourceCache } from '../../core/services/cacheCleanupService.ts';
+import { isValidBaseDomain, normalizeBaseDomain } from '../../core/services/hostingService.ts';
 
 const securitySchema = z.object({
   mode: z.enum(['simple', 'advanced']),
@@ -153,8 +154,9 @@ export function createAdminSettingsRouter(services: CoreServices, csrf: RequestH
   });
 
   router.post('/address-mode', csrf, (req, res) => {
-    const input = z.object({ target: z.enum(['guest', 'share']), mode: z.enum(['auto', 'public']) }).parse(req.body);
+    const input = z.object({ target: z.enum(['guest', 'share']), mode: z.enum(['auto', 'public']), baseUrl: z.string().max(500).optional() }).parse(req.body);
     services.settings.set(input.target === 'guest' ? 'guest.addressMode' : 'share.addressMode', input.mode, null);
+    if (input.baseUrl !== undefined) services.settings.set(input.target === 'guest' ? 'guest.base_url' : 'share.base_url', input.baseUrl.trim(), null);
     res.json(buildAdminSettings(services));
   });
 
@@ -196,11 +198,13 @@ export function createAdminSettingsRouter(services: CoreServices, csrf: RequestH
     const input = z.object({
       enabled: z.boolean(),
       baseUrl: z.string().max(500),
+      baseDomain: z.string().max(255).default('').transform(normalizeBaseDomain).refine((value) => value === '' || isValidBaseDomain(value), '泛域名格式不正确，例如 pan.example.com'),
       mode: z.enum(['auto', 'public']).default('auto'),
     }).parse(req.body);
     services.settings.set('hosting.enabled', input.enabled, null);
     services.settings.set('hosting.mode', input.mode, null);
     services.settings.set('hosting.base_url', input.baseUrl, null);
+    services.settings.set('network.baseDomain', input.baseDomain, null);
     res.json(buildAdminSettings(services));
   });
 

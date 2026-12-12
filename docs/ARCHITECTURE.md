@@ -311,6 +311,8 @@ Electron IPC 和 HTTP 路由只做适配，不直接实现业务规则。
 - 任务队列通过 `cloudbox:tasks-changed` 事件与轮询同步，上传任务还使用本地队列状态。
 - 流量计数使用服务器视角：`uploadedBytes` 是服务器发出的字节，`downloadedBytes` 是服务器接收的字节，包含 Web 传输与 aria2 下载。
 - 手动更新包由 `UpdateManager` 服务端计算 SHA-256，并与 GitHub Release asset digest 核对；安装前保持待确认状态。
+- 静态托管自动模式支持可选泛域名：最前的 `wildcardHosting` 中间件把 `<用户名>.<baseDomain>` 重写到 `/host/<用户名>/`，`HostingService.urlFor` 生成子域地址；`network.baseDomain` 为空时完全保持旧路径。
+- 分享、访客和静态托管使用各自独立的基础地址与模式；泛域名只作用于静态托管。
 
 ## 8. 数据模型与迁移
 
@@ -844,6 +846,8 @@ Electron IPC and HTTP routes only adapt; they do not implement business rules di
 - The task queue uses the `cloudbox:tasks-changed` event plus polling; uploads also keep local queue state.
 - Traffic counters use server direction: `uploadedBytes` is server egress, `downloadedBytes` is server ingress, including Web traffic and aria2 downloads.
 - Manual update import hashes the package server-side and verifies it against the GitHub Release asset digest; installation stays pending until admin confirmation.
+- Static hosting supports an optional wildcard domain in auto mode: an early `wildcardHosting` middleware rewrites `<username>.<baseDomain>` to `/host/<username>/`, and `HostingService.urlFor` emits the subdomain URL. An empty `network.baseDomain` keeps the old path behavior.
+- Share, guest and static hosting use independent base URLs and modes; the wildcard domain applies only to static hosting.
 
 ### 8. Data model and migrations
 

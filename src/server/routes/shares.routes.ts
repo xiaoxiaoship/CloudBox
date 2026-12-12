@@ -32,7 +32,7 @@ export function createSharesRouter(services: CoreServices, deps: SharesRouterDep
         id: share.id,
         token: share.token,
         path,
-        url: services.hosting.absoluteUrl(path, origin, mode),
+        url: services.hosting.absoluteUrl(path, origin, mode, services.settings.get('share.base_url')),
         file_path: share.filePath,
         expires_at: share.expiresAt,
         created_at: share.createdAt,
@@ -83,7 +83,12 @@ export function createSharesRouter(services: CoreServices, deps: SharesRouterDep
 
     // 与静态托管共用地址解析：public 模式优先公网固定地址，否则用当前请求协议 + Host。
     const path = `/api/public/s/${created.token}`;
-    const url = services.hosting.absoluteUrl(path, requestOrigin(req));
+    const url = services.hosting.absoluteUrl(
+      path,
+      requestOrigin(req),
+      services.settings.get('share.addressMode'),
+      services.settings.get('share.base_url'),
+    );
 
     res.status(201).json({
       token: created.token,

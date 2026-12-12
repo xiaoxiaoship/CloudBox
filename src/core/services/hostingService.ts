@@ -11,6 +11,17 @@ import type { SettingsService } from './settingsService.ts';
 
 export type HostingMode = 'auto' | 'public';
 
+export function normalizeBaseDomain(value: string): string {
+  return value.trim().toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/\/.*$/, '')
+    .replace(/\.$/, '');
+}
+
+export function isValidBaseDomain(value: string): boolean {
+  return /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(value);
+}
+
 /** 当前 HTTP 请求的协议与 Host，用于 auto 模式生成绝对地址。 */
 export interface RequestOrigin {
   protocol: 'http' | 'https';
@@ -60,6 +71,15 @@ export class HostingService {
     return this.settings.get('hosting.base_url').trim().replace(/\/+$/, '');
   }
 
+  /** 静态托管自定义泛域名，空串表示关闭，回退 /host/<username>/。 */
+  configuredBaseDomain(): string {
+    return normalizeBaseDomain(this.settings.get('network.baseDomain'));
+  }
+
+  wildcardEnabled(): boolean {
+    return this.mode() === 'auto' && this.configuredBaseDomain() !== '';
+  }
+
   mode(): HostingMode {
     return this.settings.get('hosting.mode');
   }
@@ -70,20 +90,32 @@ export class HostingService {
    *  - 其余情况（auto 模式或未配置公网地址）：使用当前请求的协议 + Host；
    *  - 没有请求上下文时退回已配置的 base_url，避免拼出 "undefined"。
    */
-  resolveBaseUrl(origin?: RequestOrigin | null, mode?: HostingMode): string {
-    const configured = this.configuredBaseUrl();
+  resolveBaseUrl(origin?: RequestOrigin | null, mode?: HostingMode, baseUrlOverride?: string): string {
+    const configured = (baseUrlOverride ?? this.configuredBaseUrl()).trim().replace(/\/+$/, '');
     if ((mode ?? this.mode()) === 'public' && configured !== '') return configured;
     if (origin && origin.host !== '') return `${origin.protocol}://${origin.host}`;
     return configured;
   }
 
   /** 拼接绝对地址；没有可用基础地址时保留以 "/" 开头的相对路径。 */
-  absoluteUrl(pathname: string, origin?: RequestOrigin | null, mode?: HostingMode): string {
-    const base = this.resolveBaseUrl(origin, mode);
+  absoluteUrl(pathname: string, origin?: RequestOrigin | null, mode?: HostingMode, baseUrlOverride?: string): string {
+    const base = this.resolveBaseUrl(origin, mode, baseUrlOverride);
     return `${base}${pathname.startsWith('/') ? pathname : `/${pathname}`}`;
   }
 
   urlFor(user: { username: string }, origin?: RequestOrigin | null): string {
+    if (this.wildcardEnabled()) {
+      const baseDomain = this.configuredBaseDomain();
+      const scheme = origin?.protocol
+        ?? (this.configuredBaseUrl().startsWith('https://') ? 'https' : 'http');
+      const host = origin?.host ?? '';
+      const portMatch = /:(\d+)$/.exec(host);
+      const port = portMatch === null ? '' : portMatch[1];
+      const portSuffix = port === '' || (scheme === 'https' && port === '443') || (scheme === 'http' && port === '80')
+        ? ''
+        : `:${port}`;
+      return `${scheme}://${user.username.toLowerCase()}.${baseDomain}${portSuffix}/`;
+    }
     return this.absoluteUrl(`/host/${encodeURIComponent(user.username)}/`, origin);
   }
 

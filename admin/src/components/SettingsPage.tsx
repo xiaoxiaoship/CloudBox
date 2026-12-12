@@ -69,7 +69,9 @@ export function SettingsPage({
   const [defaultQuotaBytes, setDefaultQuotaBytes] = useState(5 * 1024 ** 3);
   const [defaultQuotaPending, setDefaultQuotaPending] = useState(false);
   const [guestAddressMode, setGuestAddressMode] = useState<'auto' | 'public'>('auto');
+  const [guestBaseUrl, setGuestBaseUrl] = useState('');
   const [shareAddressMode, setShareAddressMode] = useState<'auto' | 'public'>('auto');
+  const [shareBaseUrl, setShareBaseUrl] = useState('');
   const [addressModePending, setAddressModePending] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
   const [usageData, setUsageData] = useState<Record<string, { users?: number; running: number; queued: number; paused: number }> | null>(null);
@@ -132,7 +134,7 @@ export function SettingsPage({
   });
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [aiPending, setAiPending] = useState(false);
-  const [hosting, setHosting] = useState<AdminSettings['hosting']>({ enabled: false, baseUrl: '', mode: 'auto' });
+  const [hosting, setHosting] = useState<AdminSettings['hosting']>({ enabled: false, baseUrl: '', baseDomain: '', mode: 'auto' });
   const [hostingPending, setHostingPending] = useState(false);
   const [mail, setMail] = useState({
     enabled: false,
@@ -186,7 +188,9 @@ export function SettingsPage({
         setPermissions(settings.permissions);
         setDefaultQuotaBytes(settings.defaultQuotaBytes);
         setGuestAddressMode(settings.guestAddressMode);
+        setGuestBaseUrl(settings.guestBaseUrl ?? '');
         setShareAddressMode(settings.shareAddressMode);
+        setShareBaseUrl(settings.shareBaseUrl ?? '');
         setSecurity(settings.security);
         setSecurityModeSnapshot(settings.security.mode);
         setScan(settings.scan);
@@ -303,12 +307,18 @@ export function SettingsPage({
     catch (cause) { notify('error', errorMessage(cause)); }
   };
 
-  const setAddressMode = async (target: 'guest' | 'share', mode: 'auto' | 'public'): Promise<void> => {
+  const setAddressMode = async (
+    target: 'guest' | 'share',
+    mode: 'auto' | 'public',
+    baseUrl?: string,
+  ): Promise<void> => {
     setAddressModePending(true);
     try {
-      const next = await call(api.settings.setAddressMode({ target, mode }));
+      const next = await call(api.settings.setAddressMode({ target, mode, baseUrl }));
       setGuestAddressMode(next.guestAddressMode);
+      setGuestBaseUrl(next.guestBaseUrl ?? '');
       setShareAddressMode(next.shareAddressMode);
+      setShareBaseUrl(next.shareBaseUrl ?? '');
       notify('success', t('admin.settings.address-mode-saved'));
     } catch (cause) { notify('error', errorMessage(cause)); } finally { setAddressModePending(false); }
   };
@@ -450,7 +460,7 @@ export function SettingsPage({
       await call(api.settings.setSecurity(next.security));
       await call(api.settings.setPermissions(next.permissions));
       await call(api.settings.setScan({ ...next.scan, apiKey: next.scan.apiKey.includes('***') ? '' : next.scan.apiKey }));
-      await call(api.settings.setHosting(next.hosting));
+      await call(api.settings.setHosting({ ...next.hosting, baseDomain: next.hosting.baseDomain ?? '' }));
       notify('success', t('admin.settings.configuration-imported-cross-version-settings-ma'));
       window.setTimeout(() => window.location.reload(), 500);
     } catch (cause) { notify('error', errorMessage(cause)); }
@@ -498,6 +508,35 @@ export function SettingsPage({
       const settings = await call(api.settings.setHosting(hosting));
       setHosting(settings.hosting);
       notify('success', t('admin.settings.static-hosting-settings-saved'));
+
+      // Best-effort wildcard certificate for the private-CA HTTPS deployment.
+      // Imported certificates and HTTP-only deployments are intentionally skipped.
+      const domain = settings.hosting.baseDomain.trim();
+      if (domain !== '' && settings.hosting.mode === 'auto') {
+        try {
+          const status = await call(api.server.status());
+          const ca = await call(api.ca.info());
+          const caSubject = ca.subject ?? '';
+          const issuer = status.certificate.issuer ?? '';
+          const privateCaCert = status.httpsEnabled
+            && status.running
+            && ca.exists
+            && status.certificate.configured
+            && caSubject !== ''
+            && issuer.includes(caSubject);
+          if (privateCaCert) {
+            await call(api.ca.issueServerCert({ extraHosts: `*.${domain}` }));
+            await call(api.server.applyNetwork({
+              protocol: 'https',
+              port: status.port,
+              mtlsEnabled: status.mtlsEnabled,
+            }));
+            notify('success', `泛域名证书已签发并应用：*.${domain}`);
+          }
+        } catch (cause) {
+          notify('error', `托管设置已保存，但泛域名证书自动签发失败：${errorMessage(cause)}`);
+        }
+      }
     } catch (cause) {
       notify('error', errorMessage(cause));
     } finally {
@@ -1184,6 +1223,12 @@ export function SettingsPage({
       ] as const).map(([key, title, description]) => {
         const checked = permissions[key];
         const Icon = key === 'allowUserExtract' ? ArchiveIcon : key === 'allowUserCompress' ? CompressIcon : key === 'allowUserDirectShare' ? ShareIcon : UsersIcon;
+        const addressMode = key === 'allowGuestMode' ? guestAddressMode : shareAddressMode;
+        const baseUrl = key === 'allowGuestMode' ? guestBaseUrl : shareBaseUrl;
+        const updateBaseUrl = (value: string): void => {
+          if (key === 'allowGuestMode') setGuestBaseUrl(value);
+          else setShareBaseUrl(value);
+        };
         return (
           <CollapsibleSection key={key}>
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1210,7 +1255,21 @@ export function SettingsPage({
             <input type="radio" name={`address-mode-${key}`} checked={(key === 'allowGuestMode' ? guestAddressMode : shareAddressMode) === 'public'} disabled={addressModePending} onChange={() => void setAddressMode(key === 'allowGuestMode' ? 'guest' : 'share', 'public')} />
             <span><strong className="text-slate-300">{t('admin.settings.text-28')}</strong>{t('admin.settings.ip-3')}</span>
             </label>
-          <p className="mt-1 text-slate-500">当前公网基础地址：{hosting.baseUrl || '未配置，自动模式会回退到当前访问地址'}</p>
+          {addressMode === 'public' ? (
+            <label className="mt-2 block text-[11px] text-slate-500">
+              此功能的公网基础地址（独立配置）
+              <input
+                value={baseUrl}
+                onChange={(event) => updateBaseUrl(event.target.value)}
+                onBlur={() => void setAddressMode(key === 'allowGuestMode' ? 'guest' : 'share', addressMode, baseUrl)}
+                className={INPUT_CLASS}
+                placeholder="https://pan.example.com"
+              />
+              <span className="mt-1 block text-[10px] text-slate-600">
+                留空时回退到当前请求地址；不会影响另外两个功能的地址。
+              </span>
+            </label>
+          ) : null}
             </div>
             ) : null}
           </CollapsibleSection>
@@ -1417,7 +1476,35 @@ export function SettingsPage({
             </label>
           </div>
           <p className="mt-1.5 text-[11px] text-slate-500">
-            自动模式使用当前访问的协议与 Host（含端口）生成绝对地址；公网模式优先使用下方固定地址，未填写时同样回退到当前请求地址。</p>
+            自动模式使用当前访问的协议与 Host（含端口）生成绝对地址；公网模式优先使用下方固定地址，未填写时同样回退到当前请求地址。
+          </p>
+          {hosting.mode === 'auto' ? (
+            <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+              <label className="block text-[11px] text-slate-500" htmlFor="hosting-base-domain">
+                自定义泛域名（可选）
+              </label>
+              <input
+                id="hosting-base-domain"
+                value={hosting.baseDomain ?? ''}
+                onChange={(event) => setHosting((current) => ({ ...current, baseDomain: event.target.value }))}
+                className={INPUT_CLASS}
+                placeholder="pan.example.com"
+              />
+              <p className="mt-2 text-[11px] leading-5 text-slate-500">
+                留空时保持旧版 <code className="text-slate-300">/host/&lt;用户名&gt;/</code> 路径；填写后使用
+                <code className="ml-1 text-slate-300">&lt;用户名&gt;.&lt;泛域名&gt;</code> 访问。
+              </p>
+              <div className="mt-2 rounded-lg bg-slate-900/60 p-2 font-mono text-[10px] leading-5 text-slate-400">
+                <p>留空：http://192.168.3.178:8686/host/zhangsan/</p>
+                <p>填写 pan.example.com：http://zhangsan.pan.example.com/</p>
+              </div>
+              <p className="mt-2 text-[11px] leading-5 text-amber-300/80">
+                HTTPS 必须使用泛域名证书 <code>*.pan.example.com</code>，并需要在 DNS、反向代理或 CDN 侧自行开启泛域名支持。
+                使用 CloudBox 私有 CA 且 HTTPS 已开启时，保存后会自动签发并应用泛域名证书；
+                使用自有证书或 HTTP 时跳过自动签发，自有证书请自行导入泛域名证书，HTTP 可忽略证书要求。
+              </p>
+            </div>
+          ) : null}
         </div>
         {hosting.mode === 'public' ? (
           <div className="mt-3">

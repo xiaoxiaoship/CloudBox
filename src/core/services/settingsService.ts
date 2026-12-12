@@ -64,6 +64,7 @@ interface SettingDefinitions {
   'ca.installed': { schema: z.ZodType<boolean>; fallback: boolean };
   allow_public_registration: { schema: z.ZodType<boolean>; fallback: boolean };
   'network.trustProxy': { schema: z.ZodType<boolean>; fallback: boolean };
+  'network.baseDomain': { schema: z.ZodType<string>; fallback: string };
   allow_user_preview_image: { schema: z.ZodType<boolean>; fallback: boolean };
   allow_user_preview_video: { schema: z.ZodType<boolean>; fallback: boolean };
   allow_user_preview_pdf: { schema: z.ZodType<boolean>; fallback: boolean };
@@ -96,7 +97,9 @@ interface SettingDefinitions {
   'hosting.enabled': { schema: z.ZodType<boolean>; fallback: boolean };
   'hosting.mode': { schema: z.ZodType<'auto' | 'public'>; fallback: 'auto' | 'public' };
   'guest.addressMode': { schema: z.ZodType<'auto' | 'public'>; fallback: 'auto' | 'public' };
+  'guest.base_url': { schema: z.ZodType<string>; fallback: string };
   'share.addressMode': { schema: z.ZodType<'auto' | 'public'>; fallback: 'auto' | 'public' };
+  'share.base_url': { schema: z.ZodType<string>; fallback: string };
   'hosting.base_url': { schema: z.ZodType<string>; fallback: string };
   'mail.enabled': { schema: z.ZodType<boolean>; fallback: boolean };
   'mail.host': { schema: z.ZodType<string>; fallback: string };
@@ -173,6 +176,7 @@ const DEFINITIONS: SettingDefinitions = {
   'ca.installed': { schema: z.boolean(), fallback: false },
   allow_public_registration: { schema: z.boolean(), fallback: false },
   'network.trustProxy': { schema: z.boolean(), fallback: false },
+  'network.baseDomain': { schema: z.string().max(255), fallback: '' },
   allow_user_preview_image: { schema: z.boolean(), fallback: true },
   allow_user_preview_video: { schema: z.boolean(), fallback: true },
   allow_user_preview_pdf: { schema: z.boolean(), fallback: true },
@@ -205,7 +209,9 @@ const DEFINITIONS: SettingDefinitions = {
   'hosting.enabled': { schema: z.boolean(), fallback: false },
   'hosting.mode': { schema: z.enum(['auto', 'public']), fallback: 'auto' },
   'guest.addressMode': { schema: z.enum(['auto', 'public']), fallback: 'auto' },
+  'guest.base_url': { schema: z.string().max(500), fallback: '' },
   'share.addressMode': { schema: z.enum(['auto', 'public']), fallback: 'auto' },
+  'share.base_url': { schema: z.string().max(500), fallback: '' },
   'hosting.base_url': { schema: z.string().max(500), fallback: '' },
   'mail.enabled': { schema: z.boolean(), fallback: false },
   'mail.host': { schema: z.string().max(255), fallback: '' },

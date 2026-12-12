@@ -250,10 +250,13 @@ export interface AdminSettings {
   hosting: {
     enabled: boolean;
     baseUrl: string;
+    baseDomain: string;
     mode: 'auto' | 'public';
   };
   guestAddressMode: 'auto' | 'public';
+  guestBaseUrl: string;
   shareAddressMode: 'auto' | 'public';
+  shareBaseUrl: string;
   mail: {
     enabled: boolean;
     host: string;
@@ -432,7 +435,7 @@ export interface CloudboxApi {
     setCacheCleanup: (input: AdminSettings['cacheCleanup']) => Promise<Result<AdminSettings>>;
     setDownload: (input: AdminSettings['download']) => Promise<Result<AdminSettings>>;
     setDefaultQuota: (input: { bytes: number }) => Promise<Result<AdminSettings>>;
-    setAddressMode: (input: { target: 'guest' | 'share'; mode: 'auto' | 'public' }) => Promise<Result<AdminSettings>>;
+    setAddressMode: (input: { target: 'guest' | 'share'; mode: 'auto' | 'public'; baseUrl?: string }) => Promise<Result<AdminSettings>>;
     resetDefaults: () => Promise<Result<AdminSettings>>;
     clearResourceCache: () => Promise<Result<{ removedFiles: number; removedLogs: number }>>;
     setPermissions: (input: FeaturePermissions) => Promise<Result<AdminSettings>>;
@@ -448,6 +451,7 @@ export interface CloudboxApi {
     setHosting: (input: {
       enabled: boolean;
       baseUrl: string;
+      baseDomain: string;
       mode: 'auto' | 'public';
     }) => Promise<Result<AdminSettings>>;
     setMail: (input: {

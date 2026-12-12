@@ -16,6 +16,7 @@ import { clampLowLevelSecurity, type LowLevelSecurity } from '../shared/lowLevel
 import { PathSecurityError } from '../core/security/safePath.ts';
 import { ADMIN_ERROR, AdminError, type ManagedUser } from '../core/services/admin/adminUserService.ts';
 import { buildAdminSettings } from '../core/services/admin/adminSettingsService.ts';
+import { isValidBaseDomain, normalizeBaseDomain } from '../core/services/hostingService.ts';
 import { AUTH_ERROR, AuthError } from '../core/services/authService.ts';
 import { FileServiceError } from '../core/services/fileService.ts';
 import { toPublicUser, toSessionUser, type PublicUser } from '../core/types/models.ts';
@@ -873,9 +874,10 @@ export function registerIpc(context: IpcContext): void {
     return result;
   });
 
-  register(IPC.settingsSetAddressMode, z.object({ target: z.enum(['guest', 'share']), mode: z.enum(['auto', 'public']) }), (input) => {
+  register(IPC.settingsSetAddressMode, z.object({ target: z.enum(['guest', 'share']), mode: z.enum(['auto', 'public']), baseUrl: z.string().max(500).optional() }), (input) => {
     const admin = actor();
     context.services.settings.set(input.target === 'guest' ? 'guest.addressMode' : 'share.addressMode', input.mode, admin.id);
+    if (input.baseUrl !== undefined) context.services.settings.set(input.target === 'guest' ? 'guest.base_url' : 'share.base_url', input.baseUrl.trim(), admin.id);
     return adminSettings();
   });
 
@@ -991,6 +993,7 @@ export function registerIpc(context: IpcContext): void {
     z.object({
       enabled: z.boolean(),
       baseUrl: z.string().max(500),
+      baseDomain: z.string().max(255).default('').transform(normalizeBaseDomain).refine((value) => value === '' || isValidBaseDomain(value), '泛域名格式不正确，例如 pan.example.com'),
       mode: z.enum(['auto', 'public']).default('auto'),
     }),
     (input) => {
@@ -998,6 +1001,7 @@ export function registerIpc(context: IpcContext): void {
       context.services.settings.set('hosting.enabled', input.enabled, admin.id);
       context.services.settings.set('hosting.mode', input.mode, admin.id);
       context.services.settings.set('hosting.base_url', input.baseUrl.trim(), admin.id);
+      context.services.settings.set('network.baseDomain', input.baseDomain, admin.id);
       context.services.audit.record({
         actorType: 'admin',
         actorId: admin.id,

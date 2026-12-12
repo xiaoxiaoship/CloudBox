@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import type { RequestContext } from '../../src/core/services/fileService.ts';
 import { createTestServer, type TestServer } from '../helpers/testServer.ts';
+import { createWildcardHostingMiddleware } from '../../src/server/middleware/wildcardHosting.ts';
 
 const ctx: RequestContext = { ip: '127.0.0.1', userAgent: 'host-test', requestId: null };
 
@@ -76,6 +77,40 @@ describe('static hosting', () => {
 
     const traversal = await t.client.request('/host/alice/%2e%2e%2f%2e%2e%2fetc%2fpasswd');
     assert.equal(traversal.status, 403);
+  });
+
+  it('泛域名模式生成用户名子域并只重写已启用的托管站点', async () => {
+    t = await createTestServer();
+    t.services.settings.set('hosting.enabled', true, null);
+    t.services.settings.set('hosting.mode', 'auto', null);
+    t.services.settings.set('network.baseDomain', 'pan.example.com', null);
+    await deploySite(t);
+
+    const settings = t.services.hosting.get(t.user, {
+      protocol: 'https',
+      host: 'cloudbox.internal:8686',
+    });
+    assert.equal(settings.url, `https://${t.user.username.toLowerCase()}.pan.example.com:8686/`);
+
+    const middleware = createWildcardHostingMiddleware(t.services);
+    const rewrittenReq = {
+      hostname: `${t.user.username.toLowerCase()}.pan.example.com`,
+      url: '/assets/app.js?x=1',
+    } as Parameters<typeof middleware>[0];
+    let passed = false;
+    middleware(rewrittenReq, {} as Parameters<typeof middleware>[1], () => { passed = true; });
+    assert.equal(passed, true);
+    assert.equal(rewrittenReq.url, `/host/${t.user.username}/assets/app.js?x=1`);
+
+    const missingReq = { hostname: 'nobody.pan.example.com', url: '/' } as Parameters<typeof middleware>[0];
+    let statusCode = 0;
+    const response = {
+      status(code: number) { statusCode = code; return this; },
+      type() { return this; },
+      send() { return this; },
+    } as unknown as Parameters<typeof middleware>[1];
+    middleware(missingReq, response, () => { throw new Error('missing site must not continue'); });
+    assert.equal(statusCode, 404);
   });
 
   it('auto 模式按当前请求协议 + Host 生成绝对地址（空 base_url 不产生 undefined）', async () => {

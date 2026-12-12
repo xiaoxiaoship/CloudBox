@@ -68,9 +68,9 @@ describe('share links API', () => {
     assert.equal(Buffer.from(await download.arrayBuffer()).toString('utf8'), 'hello');
   });
 
-  it('public 模式优先使用 hosting.base_url 生成分享地址', async () => {
-    t.services.settings.set('hosting.mode', 'public', null);
-    t.services.settings.set('hosting.base_url', 'https://pan.example.com/', null);
+  it('public 模式优先使用分享独立地址配置生成分享地址', async () => {
+    t.services.settings.set('share.addressMode', 'public', null);
+    t.services.settings.set('share.base_url', 'https://pan.example.com/', null);
 
     const response = await createShare(300);
     assert.equal(response.status, 201);
@@ -81,8 +81,8 @@ describe('share links API', () => {
   });
 
   it('public 模式未配置 base_url 时回退到当前请求协议 + Host', async () => {
-    t.services.settings.set('hosting.mode', 'public', null);
-    t.services.settings.set('hosting.base_url', '', null);
+    t.services.settings.set('share.addressMode', 'public', null);
+    t.services.settings.set('share.base_url', '', null);
 
     const response = await createShare(300);
     const created = await readJson<ShareResponse>(response);

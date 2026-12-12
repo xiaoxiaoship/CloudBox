@@ -475,6 +475,14 @@ v1.0.6 起，功能控制顶部依次为：
 - 端口复用依赖 frp HTTP/HTTPS 隧道
 - 支持公开/私有站点
 - hosted 页面与主站 API 隔离
+- 自动模式可选“自定义泛域名”：
+  - 留空：继续使用 `/host/<用户名>/`
+  - 填写 `pan.example.com`：生成 `http(s)://<用户名>.pan.example.com/`
+  - 子域名请求由最前面的中间件重写到 `/host/<用户名>/`，未启用托管或用户不存在返回 404
+- HTTPS 需要泛域名证书 `*.pan.example.com`
+- 使用 CloudBox 私有 CA 且 HTTPS 已开启时，保存泛域名会尝试自动签发并应用证书
+- 使用自有证书或 HTTP 时跳过自动签发；自有证书需自行导入泛域名证书
+- 分享、访客、静态托管分别使用独立的地址模式/基础地址，互不覆盖
 
 ### 5.6 邮件通知
 
@@ -1141,6 +1149,14 @@ When disabled, the front end hides the entry and the backend interface returns 4
 - Port reuse relies on frp HTTP/HTTPS tunnels
 - Supports public/private sites
 - Hosted pages are isolated from the main site API
+- Optional custom wildcard domain in auto mode:
+  - Empty: keep `/host/<username>/`
+  - `pan.example.com`: generate `http(s)://<username>.pan.example.com/`
+  - A front middleware rewrites matching subdomains to `/host/<username>/`; unknown users or disabled hosting return 404
+- HTTPS requires a wildcard certificate `*.pan.example.com`
+- With CloudBox private CA and HTTPS enabled, saving the domain attempts to issue and apply the wildcard certificate automatically
+- HTTP and imported certificates skip auto-issuance; import a wildcard certificate manually for your own CA
+- Share, guest and static hosting use independent address modes/base URLs and do not overwrite each other
 
 #### 5.6 Email Notifications
 

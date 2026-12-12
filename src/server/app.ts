@@ -9,6 +9,7 @@ import { createRateLimiters } from './middleware/rateLimit.ts';
 import { createRequireUser } from './middleware/requireUser.ts';
 import { createIpsMiddleware } from './middleware/ips.ts';
 import { createApiFloodMiddleware } from './middleware/apiFlood.ts';
+import { createWildcardHostingMiddleware } from './middleware/wildcardHosting.ts';
 import { requestId } from './middleware/requestId.ts';
 import { createAuthRouter } from './routes/auth.routes.ts';
 import { createCapRouter } from './routes/cap.routes.ts';
@@ -91,6 +92,7 @@ export function createApp(options: CreateAppOptions): Express {
     }),
   );
   app.use(requestId);
+  app.use(createWildcardHostingMiddleware(services));
   app.use(express.json({ limit: '1mb' }));
   app.use((req, res, next) => {
     const countBody = (chunk: unknown): void => {

@@ -95,10 +95,13 @@ export function buildAdminSettings(services: CoreServices): AdminSettings {
       dailyLimit: ai.dailyLimit,
     },
     guestAddressMode: services.settings.get('guest.addressMode'),
+    guestBaseUrl: services.settings.get('guest.base_url'),
     shareAddressMode: services.settings.get('share.addressMode'),
+    shareBaseUrl: services.settings.get('share.base_url'),
     hosting: {
       enabled: services.settings.get('hosting.enabled'),
       baseUrl: services.settings.get('hosting.base_url'),
+      baseDomain: services.settings.get('network.baseDomain'),
       mode: services.settings.get('hosting.mode'),
     },
     mail: services.mail.adminSettings() as AdminSettings['mail'],

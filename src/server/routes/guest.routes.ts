@@ -39,7 +39,7 @@ function tokenOf(req: Request): string {
 
 function absoluteUrl(services: CoreServices, req: Request, token: string, mode: 'auto' | 'public'): string {
   const origin = { protocol: req.protocol as 'http' | 'https', host: req.get('host') ?? '' };
-  return services.hosting.absoluteUrl(`/guest/${token}`, origin, mode);
+  return services.hosting.absoluteUrl(`/guest/${token}`, origin, mode, services.settings.get('guest.base_url'));
 }
 
 /** 访客链接管理接口（普通用户，需登录 + CSRF） */
