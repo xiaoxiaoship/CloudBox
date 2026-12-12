@@ -4,6 +4,7 @@ import { api, type GuestLinkView } from '../api/client.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import { DialogShell } from './Dialog.tsx';
 import { LanguageSwitcher } from './LanguageSwitcher.tsx';
+import { PencilIcon } from './Icons.tsx';
 
 async function copyText(text: string): Promise<void> {
   if (navigator.clipboard?.writeText) {
@@ -137,9 +138,21 @@ export function UserSettingsDialog({ onClose }: { onClose: () => void }) {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void changeAvatar(file); }} />
-          <button type="button" onClick={() => fileInput.current?.click()} className="h-14 w-14 overflow-hidden rounded-full bg-gradient-to-br from-indigo-500 to-sky-500 text-lg font-semibold text-white" title="更换头像">
-            {user?.avatarDataUrl ? <img src={user.avatarDataUrl} alt="" className="h-full w-full object-cover" /> : (user?.displayName || user?.username || 'U').slice(0, 1).toUpperCase()}
-          </button>
+          <div className="relative h-14 w-14 shrink-0">
+            <button type="button" onClick={() => fileInput.current?.click()} className="h-full w-full overflow-hidden rounded-full bg-gradient-to-br from-indigo-500 to-sky-500 text-lg font-semibold text-white" title="更换头像">
+              {user?.avatarDataUrl ? <img src={user.avatarDataUrl} alt="" className="h-full w-full object-cover" /> : (user?.displayName || user?.username || 'U').slice(0, 1).toUpperCase()}
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              disabled={pending}
+              className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-indigo-600 text-white shadow-md transition hover:bg-indigo-500 disabled:opacity-60 dark:border-slate-900"
+              aria-label="修改头像"
+              title="修改头像"
+            >
+              <PencilIcon className="h-3 w-3" />
+            </button>
+          </div>
           <div className="min-w-0 text-xs text-slate-500">
             <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{user?.displayName || user?.username}</p>
             <p>{user?.role === 'admin' ? '管理员' : '普通用户'}</p>
