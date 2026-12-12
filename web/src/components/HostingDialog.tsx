@@ -57,32 +57,32 @@ export function HostingDialog({ onClose }: { onClose: () => void }) {
       }
     >
       {!settings ? (
-        error ? <p className="text-sm text-rose-300">{error}</p> : <Spinner className="h-5 w-5" />
+        error ? <p className="text-sm text-rose-600 dark:text-rose-300">{error}</p> : <Spinner className="h-5 w-5" />
       ) : (
         <div className="space-y-3">
-          <label className="block text-xs text-slate-400">站点根目录（相对网盘路径）
-            <input value={settings.rootPath} onChange={(event) => setSettings({ ...settings, rootPath: event.target.value })} placeholder="例如 public 或 dist" className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100" />
+          <label className="block text-xs text-slate-500 dark:text-slate-400">站点根目录（相对网盘路径）
+            <input value={settings.rootPath} onChange={(event) => setSettings({ ...settings, rootPath: event.target.value })} placeholder="例如 public 或 dist" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
           </label>
           <div>
-            <p className="text-xs text-slate-400">访问权限</p>
-            <div className="mt-2 space-y-2 text-xs text-slate-300">
+            <p className="text-xs text-slate-500 dark:text-slate-400">访问权限</p>
+            <div className="mt-2 space-y-2 text-xs text-slate-600 dark:text-slate-300">
               <label className="flex items-center gap-2"><input type="radio" checked={settings.visibility === 'public'} onChange={() => setSettings({ ...settings, visibility: 'public' })} className="accent-indigo-500" />公开访问（任何人）</label>
               <label className="flex items-center gap-2"><input type="radio" checked={settings.visibility === 'private'} onChange={() => setSettings({ ...settings, visibility: 'private' })} className="accent-indigo-500" />私有访问（必须登录网盘）</label>
             </div>
           </div>
-          <label className="flex items-center gap-2 text-xs text-slate-300">
+          <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
             <input type="checkbox" checked={settings.enabled} onChange={(event) => setSettings({ ...settings, enabled: event.target.checked })} className="accent-indigo-500" />
             开启托管
           </label>
           {settings.rootPath ? (
-            <p className="break-all rounded-lg bg-slate-950 px-3 py-2 text-[11px] text-indigo-300">
+            <p className="break-all rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-indigo-600 dark:bg-slate-950 dark:text-indigo-300">
               访问地址：<a href={settings.url} target="_blank" rel="noreferrer" className="underline">{settings.url}</a>
             </p>
           ) : null}
           {settings.enabled ? (
-            <button type="button" onClick={() => void disable()} disabled={pending} className="text-xs text-rose-300 underline">取消部署</button>
+            <button type="button" onClick={() => void disable()} disabled={pending} className="text-xs text-rose-600 dark:text-rose-300 underline">取消部署</button>
           ) : null}
-          {error ? <p className="text-xs text-rose-300">{error}</p> : null}
+          {error ? <p className="text-xs text-rose-600 dark:text-rose-300">{error}</p> : null}
         </div>
       )}
     </DialogShell>
