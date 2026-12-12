@@ -51,7 +51,7 @@ export function AudioPlayer() {
 
   return (
     <>
-      <div className="fixed bottom-4 left-4 right-4 z-30 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-2xl backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 sm:right-24">
+      <div className="fixed bottom-4 left-1/2 z-30 w-[min(92vw,760px)] -translate-x-1/2 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-2xl backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
         <audio
           ref={audioRef}
           preload="metadata"
@@ -106,7 +106,7 @@ export function AudioPlayer() {
       </div>
 
       {playlistOpen ? (
-        <aside className="fixed bottom-24 right-4 z-30 w-72 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+        <aside className="fixed bottom-24 left-1/2 z-30 w-72 -translate-x-1/2 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">播放列表</p>
             <span className="text-[11px] text-slate-400">{queue.length} 首</span>
