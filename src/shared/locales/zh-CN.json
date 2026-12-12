@@ -285,7 +285,8 @@
       "creditsList": "Electron、React、Vite、Express、better-sqlite3、Tailwind CSS、Cap、@mertcanureten/node-waf、OWASP Core Rule Set、7-Zip、ClamAV、ddns-go、pdfjs-dist、docx-preview、ExcelJS、pptx-preview、pdf-lib、Node.js 及所有依赖项目的贡献者。",
       "creditsThanks": "感谢这些开源项目让 CloudBox 得以运行。",
       "creditsDsh": "本项目的开发、静态审计与动态渗透测试使用了 DeepSeek Harness（DSH）及其插件生态。",
-      "downloadAndInstall": "下载并静默安装"
+      "downloadAndInstall": "下载并静默安装",
+      "ddnsInline": "动态域名解析（DDNS）："
     },
     "pluginsPage": {
       "title": "插件平台",

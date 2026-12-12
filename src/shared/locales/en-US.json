@@ -285,7 +285,8 @@
       "creditsList": "Electron, React, Vite, Express, better-sqlite3, Tailwind CSS, Cap, @mertcanureten/node-waf, OWASP Core Rule Set, 7-Zip, ClamAV, ddns-go, pdfjs-dist, docx-preview, ExcelJS, pptx-preview, pdf-lib, Node.js, and all dependency contributors.",
       "creditsThanks": "Thanks to these open-source projects for making CloudBox possible.",
       "creditsDsh": "Development, static audit and dynamic penetration testing used DeepSeek Harness (DSH) and its plugin ecosystem.",
-      "downloadAndInstall": "Download and install silently"
+      "downloadAndInstall": "Download and install silently",
+      "ddnsInline": "Dynamic DNS (DDNS): "
     },
     "pluginsPage": {
       "title": "Plugin Platform",
