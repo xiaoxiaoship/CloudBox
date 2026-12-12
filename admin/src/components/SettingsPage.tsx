@@ -986,6 +986,78 @@ export function SettingsPage({
       </div>
 
       <CollapsibleSection>
+        <div className="flex items-center gap-2">
+          <UsersIcon className="h-4 w-4 text-indigo-400" />
+          <h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.text-29')}</h2>
+        </div>
+        <p className="mt-1 text-xs text-slate-500">{t('admin.settings.text-30')}</p>
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          <label className="text-[11px] text-slate-500">{t('admin.settings.gb')}
+            <input type="number" min={0} step="0.5" value={defaultQuotaBytes / 1024 ** 3} onChange={(event) => setDefaultQuotaBytes(Math.max(0, Number(event.target.value) || 0) * 1024 ** 3)} className="mt-1 block w-32 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <button type="button" onClick={() => void saveDefaultQuota()} disabled={defaultQuotaPending} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-60">{defaultQuotaPending ? t('admin.settings.saving') : t('admin.settings.text-12')}</button>
+        </div>
+      </CollapsibleSection>
+
+      <CollapsibleSection>
+        <div className="flex items-center gap-2">
+          <EyeIcon className="h-4 w-4 text-sky-400" />
+          <h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.text-25')}</h2>
+        </div>
+        <p className="mt-1 text-xs text-slate-500">
+          {t('admin.settings.when-disabled-the-web-entry-is-hidden-and-backen')}
+        </p>
+
+        <div className="mt-4 divide-y divide-slate-800 rounded-xl border border-slate-800">
+          {(
+            [
+              ['allowUserPreviewImage', t('admin.settings.image-preview'), t('admin.settings.allow-users-to-preview-png-jpg-webp-images-in-th')],
+              ['allowUserPreviewVideo', t('admin.settings.video-playback'), t('admin.settings.allow-mp4-webm-ogg-video-playback')],
+              ['allowUserPreviewPdf', t('admin.settings.pdf-preview'), t('admin.settings.allow-pdf-rendering-in-the-browser')],
+              ['allowUserPreviewOffice', t('admin.settings.word-excel-ppt-preview'), t('admin.settings.allow-online-preview-of-docx-xlsx-pptx-files')],
+              ['allowUserArchivePreview', t('admin.settings.text-4'), t('admin.settings.zip-7z')],
+            ] as const
+          ).map(([key, title, description]) => {
+            const checked = permissions[key];
+            return (
+              <div key={key} className="flex items-start justify-between gap-4 px-3 py-3">
+                <div>
+                  <p className="text-xs font-medium text-slate-200">{title}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">{description}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={checked}
+                  aria-label={title}
+                  disabled={permissionsPending}
+                  onClick={() => void togglePermission(key, !checked)}
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+                    checked ? 'bg-emerald-500' : 'bg-slate-700'
+                  } disabled:opacity-50`}
+                >
+                  <span
+                    className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all ${
+                      checked ? 'left-6' : 'left-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </CollapsibleSection>
+
+      <CollapsibleSection>
+        <div className="flex items-center gap-2">
+          <EyeIcon className="h-4 w-4 text-indigo-400" />
+          <h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.text-17')}</h2>
+        </div>
+        <p className="mt-1 text-xs text-slate-500">查看解压、压缩、查杀的当前用户、运行、排队与暂停数量。</p>
+        <button type="button" onClick={() => void openUsage()} className="mt-3 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">查看功能使用状态</button>
+      </CollapsibleSection>
+
+      <CollapsibleSection>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -1103,54 +1175,6 @@ export function SettingsPage({
         ) : null}
       </CollapsibleSection>
 
-<CollapsibleSection>
-        <div className="flex items-center gap-2">
-          <EyeIcon className="h-4 w-4 text-sky-400" />
-          <h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.text-25')}</h2>
-        </div>
-        <p className="mt-1 text-xs text-slate-500">
-          {t('admin.settings.when-disabled-the-web-entry-is-hidden-and-backen')}
-        </p>
-
-        <div className="mt-4 divide-y divide-slate-800 rounded-xl border border-slate-800">
-          {(
-            [
-              ['allowUserPreviewImage', t('admin.settings.image-preview'), t('admin.settings.allow-users-to-preview-png-jpg-webp-images-in-th')],
-              ['allowUserPreviewVideo', t('admin.settings.video-playback'), t('admin.settings.allow-mp4-webm-ogg-video-playback')],
-              ['allowUserPreviewPdf', t('admin.settings.pdf-preview'), t('admin.settings.allow-pdf-rendering-in-the-browser')],
-              ['allowUserPreviewOffice', t('admin.settings.word-excel-ppt-preview'), t('admin.settings.allow-online-preview-of-docx-xlsx-pptx-files')],
-              ['allowUserArchivePreview', t('admin.settings.text-4'), t('admin.settings.zip-7z')],
-            ] as const
-          ).map(([key, title, description]) => {
-            const checked = permissions[key];
-            return (
-              <div key={key} className="flex items-start justify-between gap-4 px-3 py-3">
-                <div>
-                  <p className="text-xs font-medium text-slate-200">{title}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">{description}</p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={checked}
-                  aria-label={title}
-                  disabled={permissionsPending}
-                  onClick={() => void togglePermission(key, !checked)}
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-                    checked ? 'bg-emerald-500' : 'bg-slate-700'
-                  } disabled:opacity-50`}
-                >
-                  <span
-                    className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all ${
-                      checked ? 'left-6' : 'left-1'
-                    }`}
-                  />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </CollapsibleSection>
 
       {([
         ['allowUserExtract', t('admin.settings.online-extraction'), t('admin.settings.text-5')],
@@ -1193,19 +1217,6 @@ export function SettingsPage({
         );
       })}
 
-      <CollapsibleSection>
-        <div className="flex items-center gap-2">
-          <UsersIcon className="h-4 w-4 text-indigo-400" />
-          <h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.text-29')}</h2>
-        </div>
-        <p className="mt-1 text-xs text-slate-500">{t('admin.settings.text-30')}</p>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="text-[11px] text-slate-500">{t('admin.settings.gb')}
-            <input type="number" min={0} step="0.5" value={defaultQuotaBytes / 1024 ** 3} onChange={(event) => setDefaultQuotaBytes(Math.max(0, Number(event.target.value) || 0) * 1024 ** 3)} className="mt-1 block w-32 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100" />
-          </label>
-          <button type="button" onClick={() => void saveDefaultQuota()} disabled={defaultQuotaPending} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-60">{defaultQuotaPending ? t('admin.settings.saving') : t('admin.settings.text-12')}</button>
-        </div>
-      </CollapsibleSection>
 
       <CollapsibleSection>
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1455,14 +1466,6 @@ export function SettingsPage({
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection>
-        <div className="flex items-center gap-2">
-          <EyeIcon className="h-4 w-4 text-indigo-400" />
-          <h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.text-17')}</h2>
-        </div>
-        <p className="mt-1 text-xs text-slate-500">查看解压、压缩、查杀的当前用户、运行、排队与暂停数量。</p>
-        <button type="button" onClick={() => void openUsage()} className="mt-3 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">查看功能使用状态</button>
-      </CollapsibleSection>
 
             <div className="pt-2">
         <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-indigo-400">{t('admin.settings.system-and-storage')}</p>
