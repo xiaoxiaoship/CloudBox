@@ -6,10 +6,12 @@ import {
   type FileListing,
   type GuestPublicInfo,
 } from '../api/client.ts';
-import { applyTheme, readStoredTheme } from '../lib/theme.ts';
+import { applyTheme, readStoredTheme, writeStoredTheme, type ThemePreference } from '../lib/theme.ts';
 import { formatBytes, formatDate } from '../lib/format.ts';
 import { Breadcrumbs } from './Breadcrumbs.tsx';
 import { AlertIcon, CloudIcon, FileIcon, FolderIcon, RefreshIcon, Spinner } from './Icons.tsx';
+import { LanguageSwitcher } from './LanguageSwitcher.tsx';
+import { ThemeSegment } from './ThemeSegment.tsx';
 
 type GuestPhase = 'loading' | 'locked' | 'ready' | 'blocked';
 
@@ -63,11 +65,25 @@ export default function GuestPage({ token }: { token: string }) {
   const [unlocking, setUnlocking] = useState(false);
   const [listing, setListing] = useState<FileListing | null>(null);
   const [listingLoading, setListingLoading] = useState(false);
+  const [theme, setTheme] = useState<ThemePreference>(() => readStoredTheme());
 
   useEffect(() => {
-    applyTheme(readStoredTheme());
+    applyTheme(theme);
+    if (theme !== 'system') return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (): void => { applyTheme('system'); };
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, [theme]);
+
+  useEffect(() => {
     document.title = '访客访问 - CloudBox';
   }, []);
+
+  const changeTheme = (next: ThemePreference): void => {
+    writeStoredTheme(next);
+    setTheme(next);
+  };
 
   const loadFiles = useCallback(
     async (path: string): Promise<void> => {
@@ -160,6 +176,10 @@ export default function GuestPage({ token }: { token: string }) {
             <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
               访客访问 · 只读
             </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <LanguageSwitcher compact />
+            <ThemeSegment value={theme} onChange={changeTheme} />
           </div>
         </div>
       </header>

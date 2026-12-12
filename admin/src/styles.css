@@ -54,6 +54,14 @@ select {
   animation: fade-in 160ms ease-out;
 }
 
+.admin-auth-bg {
+  background-image: linear-gradient(to bottom right, #020617, #020617, #1e1a4d);
+}
+
+html.theme-light .admin-auth-bg {
+  background-image: linear-gradient(to bottom right, #eef2f7, #ffffff, #eef2ff);
+}
+
 html.theme-light body { background: #eef2f7; }
 html.theme-light { color-scheme: light; }
 html.theme-light #root { filter: none; background: #f8fafc; color: #0f172a; }

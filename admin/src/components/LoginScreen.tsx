@@ -1,8 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { call, errorMessage } from '../api/ipc.ts';
 import { useAdminApi } from '../api/AdminApiContext.tsx';
-import { CloudIcon, EyeIcon, EyeOffIcon, Spinner } from './Icons.tsx';
+import { CloudIcon, EyeIcon, EyeOffIcon, MonitorIcon, MoonIcon, Spinner, SunIcon } from './Icons.tsx';
+import { LanguageSwitcher } from './LanguageSwitcher.tsx';
+import { applyAdminTheme, readAdminTheme, saveAdminTheme, subscribeAdminSystemTheme, type AdminTheme } from '../lib/theme.ts';
 
 const INPUT_CLASS =
   'mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-950';
@@ -107,10 +109,46 @@ export function LoginScreen({ onSuccess }: { onSuccess: () => Promise<void> }) {
 
 function AuthLayout({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
+  const [theme, setTheme] = useState<AdminTheme>(() => readAdminTheme());
+
+  useEffect(() => {
+    applyAdminTheme(theme);
+    if (theme !== 'system') return;
+    return subscribeAdminSystemTheme(() => applyAdminTheme('system'));
+  }, [theme]);
+
+  const themeOptions = [
+    ['light', t('浅色'), SunIcon],
+    ['dark', t('深色'), MoonIcon],
+    ['system', t('跟随系统'), MonitorIcon],
+  ] as const;
+
   return (
-    <div className="relative flex h-full items-center justify-center overflow-hidden bg-gradient-to-br from-slate-950 via-slate-950 to-indigo-950 p-6">
+    <div className="admin-auth-bg relative flex h-full items-center justify-center overflow-hidden p-6">
       <div className="pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-indigo-500/10 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-24 right-0 h-80 w-80 rounded-full bg-sky-500/10 blur-3xl" />
+
+      <div className="absolute right-5 top-5 z-20 flex items-center gap-2">
+        <LanguageSwitcher />
+        <div role="group" aria-label={t('主题模式')} className="inline-flex items-center gap-0.5 rounded-xl border border-slate-700 bg-slate-900 p-0.5">
+          {themeOptions.map(([value, label, Icon]) => {
+            const active = theme === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                onClick={() => { setTheme(value); saveAdminTheme(value); }}
+                aria-label={label}
+                aria-pressed={active}
+                title={label}
+                className={`rounded-[10px] p-1.5 transition ${active ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-800 hover:text-slate-200'}`}
+              >
+                <Icon className="h-4 w-4" />
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       <div className="relative w-full max-w-sm">
         <div className="mb-6 text-center">
