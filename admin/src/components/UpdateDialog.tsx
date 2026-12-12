@@ -280,9 +280,6 @@ export function UpdateDialog({ currentVersion, onClose, onFoundUpdate }: UpdateD
           <p>{t('admin.update.creditsList')}</p>
           <p className="mt-1">{t('admin.update.creditsThanks')}</p>
           <p className="mt-1">{t('admin.update.creditsDsh')}</p>
-          <p className="mt-2 text-slate-400">
-            离线下载引擎 / Offline engine：aria2 1.37.0 (GPL-2.0) · OpenSSL (Apache-2.0) · 7-Zip (LGPL) · licenses: resources/bin/ 与 THIRD_PARTY_NOTICES.md
-          </p>
         </div>
       </div>
     </Modal>
