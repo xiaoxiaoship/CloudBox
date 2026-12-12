@@ -252,8 +252,6 @@
       "notes": "更新内容",
       "noNotes": "本次 Release 未提供更新说明。",
       "latest": "当前已是最新版本（v{{version}}）。",
-      "ddnsTitle": "动态域名解析（DDNS）",
-      "ddnsDesc": "由 ddns-go 6.18.2 提供，支持阿里云、腾讯云、Cloudflare、华为云。",
       "devInfo": "开发信息",
       "repo": "GitHub 仓库：",
       "contact": "联系开发者 QQ：3297513155（无事勿扰）",
@@ -285,8 +283,7 @@
       "creditsList": "Electron、React、Vite、Express、better-sqlite3、Tailwind CSS、Cap、@mertcanureten/node-waf、OWASP Core Rule Set、7-Zip、ClamAV、ddns-go、pdfjs-dist、docx-preview、ExcelJS、pptx-preview、pdf-lib、Node.js 及所有依赖项目的贡献者。",
       "creditsThanks": "感谢这些开源项目让 CloudBox 得以运行。",
       "creditsDsh": "本项目的开发、静态审计与动态渗透测试使用了 DeepSeek Harness（DSH）及其插件生态。",
-      "downloadAndInstall": "下载并静默安装",
-      "ddnsInline": "动态域名解析（DDNS）："
+      "downloadAndInstall": "下载并静默安装"
     },
     "pluginsPage": {
       "title": "插件平台",

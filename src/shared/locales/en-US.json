@@ -252,8 +252,6 @@
       "notes": "Release notes",
       "noNotes": "This release has no notes.",
       "latest": "You are running the latest version (v{{version}}).",
-      "ddnsTitle": "Dynamic DNS (DDNS)",
-      "ddnsDesc": "Powered by ddns-go 6.18.2; supports Aliyun, Tencent Cloud, Cloudflare and Huawei Cloud.",
       "devInfo": "Development info",
       "repo": "GitHub repository: ",
       "contact": "Developer QQ: 3297513155 (only when necessary)",
@@ -285,8 +283,7 @@
       "creditsList": "Electron, React, Vite, Express, better-sqlite3, Tailwind CSS, Cap, @mertcanureten/node-waf, OWASP Core Rule Set, 7-Zip, ClamAV, ddns-go, pdfjs-dist, docx-preview, ExcelJS, pptx-preview, pdf-lib, Node.js, and all dependency contributors.",
       "creditsThanks": "Thanks to these open-source projects for making CloudBox possible.",
       "creditsDsh": "Development, static audit and dynamic penetration testing used DeepSeek Harness (DSH) and its plugin ecosystem.",
-      "downloadAndInstall": "Download and install silently",
-      "ddnsInline": "Dynamic DNS (DDNS): "
+      "downloadAndInstall": "Download and install silently"
     },
     "pluginsPage": {
       "title": "Plugin Platform",

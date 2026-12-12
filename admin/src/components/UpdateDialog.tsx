@@ -278,7 +278,6 @@ export function UpdateDialog({ currentVersion, onClose, onFoundUpdate }: UpdateD
         <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3 text-[11px] leading-6 text-slate-500">
           <p className="font-medium text-slate-300">{t('admin.update.credits')}</p>
           <p>{t('admin.update.creditsList')}</p>
-          <p className="mt-1"><span className="text-slate-400">{t('admin.update.ddnsInline')}</span>{t('admin.update.ddnsDesc')}</p>
           <p className="mt-1">{t('admin.update.creditsThanks')}</p>
           <p className="mt-1">{t('admin.update.creditsDsh')}</p>
         </div>
