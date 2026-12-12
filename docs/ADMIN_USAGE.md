@@ -4,6 +4,66 @@
 > 按管理端侧边栏从上到下的实际顺序编写。  
 > 字段级细节见 [配置指南](GUI_CONFIGURATION.md)。
 
+## 导读树
+
+```text
+CloudBox 管理端
+│
+├─ 0. 快速开始
+│  ├─ 登录 / 初始化管理员
+│  ├─ 概览开启用户 Web、确认端口
+│  ├─ 用户页创建普通用户
+│  ├─ 设置页完成默认配额/预览/功能
+│  ├─ 网络页配置 HTTPS / DDNS / frp
+│  └─ 用普通用户登录验证
+│
+├─ 1. 概览
+│  ├─ 实时上传/下载流量
+│  ├─ 在线模式与端口
+│  ├─ 访问地址、局域网地址
+│  └─ 用户/配额/数据目录、更新-关于
+│
+├─ 2. 用户
+│  ├─ 发布公告
+│  ├─ 新建用户、搜索、排序、批量操作
+│  └─ 配额 / 重置密码 / 禁用 / IP 历史 / 删除
+│
+├─ 3. 文件
+│  ├─ 按用户浏览目录
+│  └─ 文件夹大小、预览、下载
+│
+├─ 4. 网络
+│  ├─ 本地 Web：在线、端口、启停、定时
+│  ├─ TLS 证书 / 私有 CA / mTLS
+│  ├─ 访问地址与二维码
+│  ├─ DDNS：服务商、域名、IPv4/6、日志、随在线启停
+│  └─ frp：frps、隧道、映射、日志、随在线启停
+│
+├─ 5. 插件
+│  ├─ 导入 / 启用 / 配置
+│  ├─ Scope 授权 / 管理页
+│  └─ 移除
+│
+└─ 6. 设置
+   ├─ 顶部：恢复默认 / 导出 / 导入 / 语言
+   ├─ 管理员账户：密码、用户名、空闲锁定、会话
+   ├─ 安全与运行：简洁/高级、底层控制、日志缓存
+   ├─ 功能控制
+   │  ├─ 新用户默认配额
+   │  ├─ 预览设置
+   │  ├─ 功能使用状态
+   │  ├─ 离线下载 / BT
+   │  ├─ 用户网页自助注册
+   │  ├─ 在线解压 / 文件压缩
+   │  ├─ 直链分享 / 访客模式
+   │  ├─ 安全查杀 / AI 服务
+   │  └─ 内嵌静态托管 / 邮件通知
+   └─ 系统与存储
+      ├─ 缓存清理 / 数据库备份
+      ├─ 数据/网盘/插件目录迁移
+      └─ 开机启动/托盘、运行日志、审计日志
+```
+
 ## 快速开始
 
 第一次使用按下面顺序完成即可：
@@ -304,6 +364,62 @@
 
 > Applies to 1.0.7  
 > Follows the sidebar order. Field-level details: [Configuration Guide](GUI_CONFIGURATION.md).
+
+## Guide tree
+
+```text
+CloudBox Admin
+│
+├─ 0. Quick start
+│  ├─ Sign in / create the administrator
+│  ├─ Enable user Web and confirm the port
+│  ├─ Create a normal user
+│  ├─ Set quota, previews and features
+│  ├─ Configure HTTPS / DDNS / frp
+│  └─ Verify with a normal user
+│
+├─ 1. Dashboard
+│  ├─ Real-time upload/download traffic
+│  ├─ Online mode and port
+│  └─ Access URLs, users/quota, data dir, Update/About
+│
+├─ 2. Users
+│  ├─ Announcements
+│  ├─ Create/search/sort/batch actions
+│  └─ Quota / reset password / disable / IP history / delete
+│
+├─ 3. Files
+│  └─ Read-only browsing, folder size, preview, download
+│
+├─ 4. Network
+│  ├─ Local Web: online, port, start/stop, schedule
+│  ├─ TLS / private CA / mTLS
+│  ├─ Access URLs and QR code
+│  ├─ DDNS: provider, domain, IPv4/6, logs, online-mode sync
+│  └─ frp: frps, tunnel, mapping, logs, online-mode sync
+│
+├─ 5. Plugins
+│  └─ Import / enable / configure / scopes / admin page / remove
+│
+└─ 6. Settings
+   ├─ Top: restore defaults / export / import / language
+   ├─ Admin account: password, username, idle lock, sessions
+   ├─ Security/runtime: simple/advanced, lower-level, logs/cache
+   ├─ Feature Controls
+   │  ├─ Default quota
+   │  ├─ Preview settings
+   │  ├─ Feature usage
+   │  ├─ Offline download / BT
+   │  ├─ Self-registration
+   │  ├─ Extraction / compression
+   │  ├─ Direct share / guest mode
+   │  ├─ Scanning / AI
+   │  └─ Static hosting / email
+   └─ System and storage
+      ├─ Cache cleanup / database backup
+      ├─ Data/storage/plugin directory migration
+      └─ Startup/tray, runtime logs, audit logs
+```
 
 ## Quick start
 
