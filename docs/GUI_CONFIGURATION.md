@@ -10,6 +10,7 @@ This guide covers both the **Electron GUI** and the **Web Admin**. Business sett
 ## 目录 / Contents
 
 ```text
+0. 管理页使用顺序
 1. 先读：GUI 与 Web 管理版
 2. 首次启动与登录
 3. 管理员账户
@@ -30,6 +31,21 @@ This guide covers both the **Electron GUI** and the **Web Admin**. Business sett
 ```
 
 ---
+
+## 0. 管理页使用顺序
+
+第一次使用建议按以下顺序操作：
+
+1. **登录 / 初始化**：创建管理员，确认管理 Session。
+2. **网络设置**：开启用户 Web 在线模式，确认端口；需要 HTTPS 时配置证书。
+3. **DDNS / frp（可选）**：固定公网入口；两者一般不建议同时开启。
+4. **用户管理**：创建普通用户、配额、状态。
+5. **功能控制**：先设置默认配额与预览权限，再按需开启下载、解压、扫描、托管和邮件。
+6. **安全与运行**：确认管理员账户、安全模式、限流和日志。
+7. **系统与存储**：设置备份、缓存清理和目录。
+8. **验证**：用普通用户登录用户 Web，上传/预览/分享一次。
+
+下文按管理页顺序逐项说明字段和行为。
 
 ## 1. 先读：GUI 与 Web 管理版
 
@@ -687,6 +703,21 @@ frp token 留空表示不启用 token 认证，仅建议在可信 frps 使用。
 ---
 
 # English
+
+## 0. Admin-page usage order
+
+Recommended first-run order:
+
+1. **Login / setup**: create the administrator and confirm the admin session.
+2. **Network**: enable user Web online mode and confirm the port; configure HTTPS if needed.
+3. **DDNS / frp (optional)**: choose a stable public entry; generally do not enable both.
+4. **Users**: create normal users, quotas and status.
+5. **Feature Controls**: set default quota and previews first, then downloads, extraction, scanning, hosting and email.
+6. **Security and runtime**: confirm admin account, security mode, limits and logs.
+7. **System and storage**: configure backup, cache cleanup and directories.
+8. **Verify**: sign in to the user Web as a normal user and test upload/preview/share.
+
+The following sections describe fields and behavior in admin-page order.
 
 ## CloudBox Configuration Guide
 

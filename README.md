@@ -216,7 +216,7 @@ npm run e2e:electron
 
 ## 文档
 
-- [配置指南（GUI 与 Web 管理）](docs/GUI_CONFIGURATION.md)
+- [管理页使用与配置指南（GUI 与 Web 管理）](docs/GUI_CONFIGURATION.md)
 - [插件开发与 API](docs/PLUGIN_API.md)
 - [架构与实现原理](docs/ARCHITECTURE.md)
 - [Windows Server 安装说明](installer/README.md)
@@ -472,7 +472,7 @@ npm run e2e:electron
 
 ## Documentation
 
-- [Configuration guide (GUI and Web Admin)](docs/GUI_CONFIGURATION.md)
+- [Admin usage and configuration guide (GUI and Web Admin)](docs/GUI_CONFIGURATION.md)
 - [Plugin development and API](docs/PLUGIN_API.md)
 - [Architecture and implementation](docs/ARCHITECTURE.md)
 - [Windows Server installation](installer/README.md)
