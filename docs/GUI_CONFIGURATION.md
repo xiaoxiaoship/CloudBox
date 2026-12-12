@@ -3,6 +3,8 @@
 > 适用版本：1.0.7  
 > Applies to: 1.0.7
 
+按页面操作顺序的完整使用流程见 [管理页使用指南](ADMIN_USAGE.md)。
+
 本指南同时说明 **Electron GUI** 与 **Web 管理版**。两者共用业务设置，但入口、认证和部分桌面能力不同。
 
 This guide covers both the **Electron GUI** and the **Web Admin**. Business settings are shared; entry points, authentication and some desktop-only capabilities differ.
