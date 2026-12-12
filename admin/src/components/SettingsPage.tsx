@@ -251,7 +251,7 @@ export function SettingsPage({
     try {
       const data = await call(api.logs.get({ limit: 500 }));
       const result = await call(api.logs.export(data));
-      if (result.saved) notify('success', `鏃ュ織宸插鍑猴細${result.fileName ?? ''}`);
+      if (result.saved) notify('success', `日志已导出：${result.fileName ?? ''}`);
     } catch (cause) {
       notify('error', errorMessage(cause));
     } finally {
@@ -586,7 +586,7 @@ export function SettingsPage({
     try {
       const result = await call(api.app.backupDatabase());
       if (result.saved) {
-        notify('success', `鏁版嵁搴撳凡澶囦唤锛?{result.fileName ?? t('admin.settings.backup-file')}`);
+        notify('success', `数据库已备份：${result.fileName ?? t('admin.settings.backup-file')}`);
       }
     } catch (cause) {
       notify('error', errorMessage(cause));
