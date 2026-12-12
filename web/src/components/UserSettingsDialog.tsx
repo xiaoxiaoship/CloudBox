@@ -240,10 +240,6 @@ export function UserSettingsDialog({ onClose }: { onClose: () => void }) {
               <p className="text-[11px] text-slate-500 dark:text-slate-400">留空密码并点击生成，即可创建无密码链接。</p>
             ) : null}
 
-            <p className="rounded-lg bg-indigo-50 px-3 py-2 text-[11px] text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
-              访客只能预览与下载。重新生成或撤销后，旧链接以及所有已解锁的访客会话都会立即失效。
-            </p>
-
             {guestNotice ? <p className="text-xs text-emerald-600 dark:text-emerald-400">{guestNotice}</p> : null}
             {guestError ? <p className="text-xs text-rose-500">{guestError}</p> : null}
           </section>
