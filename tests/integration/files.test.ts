@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -182,6 +182,40 @@ describe('files API', () => {
     const usage = await t.client.request('/api/files/usage');
     const usageBody = await readJson<{ usedBytes: number; quotaBytes: number | null }>(usage);
     assert.equal(usageBody.usedBytes, 10);
+  });
+
+  it('单文件下载落盘时保留实际文件后缀', async () => {
+    const tempRoot = path.join(t.dataDir, 'download-preserve-ext');
+    mkdirSync(tempRoot, { recursive: true });
+    writeFileSync(path.join(tempRoot, '[Studio] test [07].mp4'), Buffer.from('video'));
+
+    const result = await t.services.files.commitDownloaded(
+      t.user,
+      '',
+      tempRoot,
+      '07',
+      { ip: null, userAgent: 'test', requestId: null },
+    );
+
+    assert.equal(result.files.length, 1);
+    assert.equal(result.files[0]?.name, '07.mp4');
+    assert.equal(result.files[0]?.path, '07.mp4');
+  });
+
+  it('用户明确填写后缀时不会被替换', async () => {
+    const tempRoot = path.join(t.dataDir, 'download-explicit-ext');
+    mkdirSync(tempRoot, { recursive: true });
+    writeFileSync(path.join(tempRoot, 'payload.mp4'), Buffer.from('video'));
+
+    const result = await t.services.files.commitDownloaded(
+      t.user,
+      '',
+      tempRoot,
+      'custom.webm',
+      { ip: null, userAgent: 'test', requestId: null },
+    );
+
+    assert.equal(result.files[0]?.name, 'custom.webm');
   });
 
   it('路径穿越被拦截，并记录 denied 审计', async () => {

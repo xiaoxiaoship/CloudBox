@@ -182,6 +182,7 @@ export class DownloaderService {
   private readonly audit: AuditService;
   private readonly events: EventBus | null;
   private readonly storageRoot: string;
+  private readonly tempDir: string;
   private readonly aria2Binary: string;
   private engine: Engine | null = null;
   private engineStarting: Promise<Engine> | null = null;
@@ -196,6 +197,7 @@ export class DownloaderService {
     audit: AuditService;
     events?: EventBus;
     storageRoot: string;
+    tempDir: string;
     aria2Binary?: string;
   }) {
     this.files = options.files;
@@ -205,6 +207,7 @@ export class DownloaderService {
     this.audit = options.audit;
     this.events = options.events ?? null;
     this.storageRoot = options.storageRoot;
+    this.tempDir = options.tempDir;
     this.aria2Binary = options.aria2Binary ?? resolveAria2Binary();
     process.once('exit', () => {
       this.engine?.child.kill();
@@ -232,8 +235,11 @@ export class DownloaderService {
       kind: source.kind,
       displayName: prepared.name,
     });
-    const tempRoot = path.join(this.storageRoot, user.storageKey, '.cloudbox-downloads', task.id);
-    const residual = `.cloudbox-downloads/${task.id}`;
+    // Keep the working path short: torrent-internal names can already be long
+    // enough that adding a full user path and UUID exceeds Windows MAX_PATH.
+    const shortId = this.shortTaskId(task.id);
+    const tempRoot = path.join(this.tempDir, 'downloads', shortId);
+    const residual = `downloads/${shortId}`;
     await mkdir(tempRoot, { recursive: true });
     this.tasks.update(task.id, { residualPaths: [residual] });
     this.events?.emit('download.started', { taskId: task.id, userId: user.id, url: source.url, targetDir: prepared.targetDir, name: prepared.name, kind: source.kind });
@@ -374,7 +380,8 @@ export class DownloaderService {
 
   private async inspectSource(raw: string): Promise<{ url: string; kind: DownloadPayload['kind']; suggestedName: string }> {
     const value = raw.trim();
-    if (!value || value.length > 4096 || /[\r\n]/.test(value)) {
+    const low = this.settings.getLowLevel();
+    if (!value || value.length > low.downloadUrlMaxLength || /[\r\n]/.test(value)) {
       throw new FileServiceError(FILE_ERROR.INVALID_OPERATION, '下载地址不合法', 400);
     }
     if (/^magnet:/i.test(value)) {
@@ -391,13 +398,21 @@ export class DownloaderService {
       // of the magnet (DHT and the healthy trackers still work).
       const sanitized = new URL(value);
       const kept = new URLSearchParams();
+      const seenTrackers = new Set<string>();
+      let trackerCount = 0;
       for (const [key, candidate] of params) {
+        if (key === 'tr' && trackerCount >= low.downloadTrackerLimit) continue;
         if (key === 'xs' || key === 'as' || key === 'ws' || key === 'tr') {
           let tracker: URL;
           try {
             tracker = new URL(candidate);
           } catch {
             continue;
+          }
+          if (key === 'tr') {
+            const normalizedTracker = tracker.toString();
+            if (seenTrackers.has(normalizedTracker)) continue;
+            seenTrackers.add(normalizedTracker);
           }
           if (['http:', 'https:', 'udp:'].includes(tracker.protocol)) {
             try {
@@ -408,6 +423,33 @@ export class DownloaderService {
           }
         }
         kept.append(key, candidate);
+        if (key === 'tr') trackerCount += 1;
+      }
+      // Only fall back to admin-configured trackers when the magnet has no
+      // usable tracker of its own. Tracker URLs are validated with the same
+      // public-host check as the magnet's original trackers.
+      if (kept.getAll('tr').length === 0) {
+        const configured = this.settings.get('download.extraTrackers')
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter((line) => line !== '')
+          .slice(0, 10);
+        for (const candidate of configured) {
+          let tracker: URL;
+          try {
+            tracker = new URL(candidate);
+          } catch {
+            continue;
+          }
+          if (!['http:', 'https:', 'udp:'].includes(tracker.protocol)) continue;
+          if (tracker.username !== '' || tracker.password !== '') continue;
+          try {
+            await this.assertPublicHost(tracker.hostname);
+          } catch {
+            continue;
+          }
+          kept.append('tr', tracker.toString());
+        }
       }
       sanitized.search = kept.toString();
       const name = (params.get('dn') ?? '').trim();
@@ -650,24 +692,42 @@ export class DownloaderService {
     this.controllers.delete(controller.taskId);
   }
 
+  /** Short directory name keeps torrent-internal paths under Windows MAX_PATH. */
+  private shortTaskId(taskId: string): string {
+    return taskId.replace(/-/g, '').slice(0, 12);
+  }
+
   /** Remove abandoned aria2 temp dirs left after task-list clearing or service crashes. */
   private async sweepOrphans(): Promise<void> {
     const activeStatuses = new Set(['pending', 'queued', 'running', 'paused', 'scanning']);
-    const known = new Set(
-      this.tasks.listAll(500)
-        .filter((task) => activeStatuses.has(task.status))
-        .map((task) => task.id),
-    );
+    const activeIds = this.tasks.listAll(500)
+      .filter((task) => activeStatuses.has(task.status))
+      .map((task) => task.id);
+    const knownShort = new Set(activeIds.map((taskId) => this.shortTaskId(taskId)));
+
+    // Current temp layout.
+    const tempRoot = path.join(this.tempDir, 'downloads');
+    const entries = await readdir(tempRoot, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (!entry.isDirectory() || knownShort.has(entry.name)) continue;
+      try {
+        await rm(path.join(tempRoot, entry.name), { recursive: true, force: true });
+      } catch {
+        // retry on the next startup / cache cleanup
+      }
+    }
+
+    // Legacy layout left by older builds. It cannot be resumed by the new
+    // controller/engine, so remove it instead of leaking hidden partial data.
     const users = await readdir(this.storageRoot, { withFileTypes: true }).catch(() => []);
     for (const userDir of users) {
       if (!userDir.isDirectory()) continue;
-      const tempRoot = path.join(this.storageRoot, userDir.name, '.cloudbox-downloads');
-      const entries = await readdir(tempRoot, { withFileTypes: true }).catch(() => []);
-      for (const entry of entries) {
-        if (!entry.isDirectory() || known.has(entry.name)) continue;
-        const target = path.join(tempRoot, entry.name);
+      const legacyRoot = path.join(this.storageRoot, userDir.name, '.cloudbox-downloads');
+      const legacyEntries = await readdir(legacyRoot, { withFileTypes: true }).catch(() => []);
+      for (const entry of legacyEntries) {
+        if (!entry.isDirectory()) continue;
         try {
-          await rm(target, { recursive: true, force: true });
+          await rm(path.join(legacyRoot, entry.name), { recursive: true, force: true });
         } catch {
           // retry on the next startup / cache cleanup
         }

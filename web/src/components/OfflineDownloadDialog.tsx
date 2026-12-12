@@ -57,6 +57,7 @@ export function OfflineDownloadDialog({ currentPath, allowBt, onClose, onStarted
           placeholder="https://example.com/file.zip&#10;magnet:?xt=urn:btih:...&#10;ftp://example.com/file.iso"
           className="mt-1.5 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
         />
+        <span className="mt-1 block text-[11px] text-slate-400">最多 65,536 字符；磁力链接的 tracker 只保留前 30 个。</span>
       </label>
       <label className="mt-3 block text-xs font-medium text-slate-600 dark:text-slate-300">
         保存名称（可选）

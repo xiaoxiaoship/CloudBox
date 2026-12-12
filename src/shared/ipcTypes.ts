@@ -230,6 +230,7 @@ export interface AdminSettings {
     fileAllocation: 'none' | 'trunc';
     btLpd: boolean;
     dht6: boolean;
+    extraTrackers: string;
     proxyUrl: string;
   };
   scan: {

@@ -1301,8 +1301,13 @@ export class FileService {
     }
 
     const single = rootEntries.length === 1 && rootEntries[0]?.isFile() === true;
-    const fallbackName = single ? path.basename(allFiles[0]!.relativePath) : 'download';
-    const name = this.validateName(user, requestedName.trim() || fallbackName, 'file.download', ctx);
+    const actualName = single ? path.basename(allFiles[0]!.relativePath) : 'download';
+    const fallbackName = single ? actualName : 'download';
+    const requested = requestedName.trim();
+    const candidate = requested === ''
+      ? fallbackName
+      : preserveFileExtension(requested, actualName);
+    const name = this.validateName(user, candidate, 'file.download', ctx);
     const targetRelative = dir.relativePath === '' ? name : `${dir.relativePath}/${name}`;
     const targetAbsolute = path.join(this.userRoot(user), ...targetRelative.split('/'));
 
@@ -1468,6 +1473,18 @@ export class FileService {
       detail: { code, message },
     });
   }
+}
+
+/**
+ * Keep the payload's extension when a magnet/torrent fallback name (for example
+ * "07" or "magnet-XXXXXXXX") is used as the final single-file name.
+ * An explicit extension chosen by the user is never replaced.
+ */
+function preserveFileExtension(requestedName: string, actualName: string): string {
+  const requested = requestedName.replace(/[. ]+$/, '');
+  if (path.extname(requested).length > 1) return requested;
+  const actualExtension = path.extname(path.basename(actualName));
+  return actualExtension.length > 1 ? `${requested}${actualExtension}` : requested;
 }
 
 async function collectDownloadFiles(

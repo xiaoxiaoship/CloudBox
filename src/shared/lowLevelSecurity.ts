@@ -42,6 +42,8 @@ export interface LowLevelSecurity {
   compressTimeoutSeconds: number;
   compressConcurrent: number;
 
+  downloadUrlMaxLength: number;
+  downloadTrackerLimit: number;
   downloadMaxOverallDownloadLimit: number;
   downloadMaxOverallUploadLimit: number;
   downloadConcurrent: number;
@@ -118,6 +120,8 @@ export const DEFAULT_LOW_LEVEL_SECURITY: LowLevelSecurity = {
   compressTimeoutSeconds: 300,
   compressConcurrent: 2,
 
+  downloadUrlMaxLength: 65_536,
+  downloadTrackerLimit: 30,
   downloadMaxOverallDownloadLimit: 10 * 1024 ** 2,
   downloadMaxOverallUploadLimit: 1 * 1024 ** 2,
   downloadConcurrent: 3,
@@ -180,7 +184,7 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
     'extractTimeoutSeconds', 'pluginPackageBytes', 'pluginPackageEntries',
     'pluginUncompressedBytes', 'pluginEntryBytes', 'pluginCompressionRatio',
     'compressMaxFiles', 'compressMaxBytes', 'compressTimeoutSeconds', 'compressConcurrent',
-    'downloadMaxOverallDownloadLimit', 'downloadMaxOverallUploadLimit', 'downloadConcurrent',
+    'downloadUrlMaxLength', 'downloadTrackerLimit', 'downloadMaxOverallDownloadLimit', 'downloadMaxOverallUploadLimit', 'downloadConcurrent',
     'downloadMaxConnectionsPerServer', 'downloadBtMaxPeers', 'downloadDiskCacheBytes', 'downloadTimeoutSeconds', 'downloadRpcTimeoutSeconds', 'downloadBtMetadataTimeoutSeconds', 'downloadPeersTimeoutSeconds',
     'archivePreviewMaxEntries', 'archivePreviewMaxBytes', 'archivePreviewTimeoutSeconds',
     'guestMaxConcurrent', 'guestLinkTtlHours',
@@ -211,6 +215,8 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
     ['compressMaxBytes', 1, 1024 ** 4],
     ['compressTimeoutSeconds', 10, 3_600],
     ['compressConcurrent', 1, 100],
+    ['downloadUrlMaxLength', 1_024, 512 * 1024],
+    ['downloadTrackerLimit', 1, 100],
     ['downloadMaxOverallDownloadLimit', 64 * 1024, 10 * 1024 ** 3],
     ['downloadMaxOverallUploadLimit', 64 * 1024, 10 * 1024 ** 3],
     ['downloadConcurrent', 1, 100],

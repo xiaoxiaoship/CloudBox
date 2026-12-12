@@ -66,7 +66,7 @@ const uploadQuery = z.object({
 });
 
 const offlineDownloadBody = z.object({
-  url: z.string().min(1).max(4096),
+  url: z.string().min(1).max(512 * 1024),
   path: z.string().max(900).optional().default(''),
   name: z.string().max(255).optional(),
 });
@@ -294,6 +294,10 @@ export function createFilesRouter(services: CoreServices, deps: FilesRouterDeps)
 
   router.post('/offline-download', deps.uploadLimiter, deps.csrf, async (req, res) => {
     const body = offlineDownloadBody.parse(req.body);
+    const maxUrlLength = services.settings.getLowLevel().downloadUrlMaxLength;
+    if (body.url.length > maxUrlLength) {
+      throw new FileServiceError(FILE_ERROR.INVALID_OPERATION, `下载地址超过上限 ${maxUrlLength} 字符`, 400);
+    }
     const result = await services.downloader.start(
       req.user!,
       { url: body.url, targetPath: body.path, name: body.name },

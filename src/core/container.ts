@@ -190,6 +190,7 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     audit,
     events,
     storageRoot,
+    tempDir,
     aria2Binary: options.aria2Binary,
   });
   const announcements = new AnnouncementService({ repo: new AnnouncementRepository(db), users, now });

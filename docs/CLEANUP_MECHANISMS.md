@@ -1,30 +1,66 @@
 # CloudBox 清理机制说明
 
-> 适用于 v1.0.7 及后续版本。
+> 适用于 v1.0.8 及后续版本。
 > 本文记录临时文件、下载残留、上传残留、更新包、日志和进程清理的实际行为。
 
 ## 1. 下载临时目录
 
-下载任务使用隐藏目录：
+当前下载任务使用短路径临时目录：
 
 ```text
-storage/<user>/.cloudbox-downloads/<taskId>/
+<tempDir>/downloads/<shortTaskId>/
 ```
 
-包含：
+默认 `tempDir` 为 `dataDir/tmp/uploads`，实际为：
+
+```text
+dataDir/tmp/uploads/downloads/<shortTaskId>/
+```
+
+`shortTaskId` 是任务 UUID 去掉连字符后的前 12 位。
+
+选择短路径的原因：BT 种子内部经常包含很长的目录名和文件名；旧路径：
+
+```text
+storage/<user>/.cloudbox-downloads/<完整UUID>/
+```
+
+叠加种子内部路径后容易超过 Windows 默认 260 字符限制，aria2 会报：
+
+```text
+Failed to open the file ... cause: The system cannot find the path specified.
+```
+
+临时目录包含：
 
 - HTTP/FTP/BT 下载中的文件
 - `.aria2` 控制文件
 - BT metadata / 实际文件
-- 打包临时文件
+
+### 下载完成后的落盘
+
+完成后调用 `FileService.commitDownloaded`，把临时文件移动到最终网盘目录：
+
+```text
+单文件：rename 临时文件 → 最终文件
+多文件：rename 整个临时目录 → 最终目录
+```
+
+随后 `DownloaderService.finish` 删除：
+
+```text
+<tempDir>/downloads/<shortTaskId>/
+```
+
+这是**移动，不是复制**。默认 `tempDir` 和 `storageRoot` 都在 `C:\ProgramData\CloudBox` 下，通常在同一卷；如果自定义到不同磁盘/卷，`rename` 可能失败，任务会报“下载文件落盘失败”，不会自动退化为跨盘复制。
 
 ### 任务取消/失败
 
-`fail()` / `cancel` 会：
+`fail()` / cancel 会：
 
 ```text
 forceRemove aria2 GID
-删除当前任务的 .cloudbox-downloads/<taskId>
+删除当前任务的 <tempDir>/downloads/<shortTaskId>/
 清空 residualPaths
 ```
 
@@ -37,25 +73,34 @@ forceRemove aria2 GID
 
 ### 服务启动清理
 
-headless 启动后执行一次：
+启动后执行一次 `sweepOrphans()`：
+
+- 遍历 `<tempDir>/downloads/`
+- 删除没有 active TaskService 记录的目录
+- 保留仍在 pending / queued / running / paused / scanning 的任务目录
+
+旧版遗留目录：
 
 ```text
-遍历 storage/*/.cloudbox-downloads/
-删除没有 active TaskService 记录的目录
+storage/<user>/.cloudbox-downloads/
 ```
 
-启动时 TaskService 会把 running / queued / paused / scanning / pending 全部标记失败，因此旧任务的临时目录会被删除。
+启动时会被全部清理。旧任务无法被新控制器恢复，保留只会留下隐藏的半成品。
 
 ### 缓存清理
 
 手动或自动缓存清理会删除：
 
 ```text
-没有对应 TaskService 记录
-且 mtime 超过 1 小时
+<tempDir>/downloads/<shortTaskId>/
 ```
 
-的 `.cloudbox-downloads/<taskId>` 目录。
+条件：
+
+- 没有对应 active TaskService 记录
+- mtime 超过 1 小时
+
+同时兼容清理旧版 `.cloudbox-downloads` 目录。
 
 缓存清理默认：
 
@@ -65,6 +110,10 @@ cacheCleanup.intervalHours = 24
 ```
 
 需要管理员手动开启自动清理。
+
+### Windows 路径限制
+
+短临时路径只保证**临时路径**不因根目录过长而超限；如果最终网盘路径本身超过 260 字符，或自定义存储目录很长，`rename` 仍可能失败。当前没有依赖 `LongPathsEnabled`，也没有自动截断种子内部文件名。
 
 ## 2. 上传临时文件
 
@@ -90,12 +139,13 @@ residualPaths
 
 - 解压失败后生成的半个目录
 - 压缩失败留下的半成品 zip
-- 下载清理失败留下的临时目录
+- 下载清理失败留下的临时目录（新路径记录为 `downloads/<shortTaskId>`）
 
 缓存清理会：
 
 ```text
 按 residualPaths 删除文件/目录
+新下载残留解析到 tempDir，旧下载残留解析到用户网盘目录
 然后 clearResidual(task.id)
 ```
 
@@ -179,7 +229,10 @@ dataDir/tmp/updates/
 # 遗留进程
 Get-Process aria2c,7za,7z,clamscan,clamdscan -ErrorAction SilentlyContinue
 
-# 下载临时目录
+# 当前下载临时目录
+Get-ChildItem 'C:\ProgramData\CloudBox\tmp\uploads\downloads' -Directory
+
+# 旧版遗留临时目录（新版本启动时会清理）
 Get-ChildItem 'C:\ProgramData\CloudBox\storage' -Recurse -Directory -Filter '.cloudbox-downloads'
 
 # 更新包目录

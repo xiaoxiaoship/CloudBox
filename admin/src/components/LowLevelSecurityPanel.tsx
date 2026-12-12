@@ -63,6 +63,8 @@ const SECTIONS: Array<{
       { key: 'compressMaxFiles', label: '压缩最大文件数', unit: '个', max: 100_000 },
       { key: 'compressMaxBytes', label: '压缩源文件总大小', unit: '字节', max: 1024 ** 4 },
       { key: 'compressTimeoutSeconds', label: '压缩超时', unit: '秒', min: 10, max: 3_600 },
+      { key: 'downloadUrlMaxLength', label: '单条下载 URL 最大长度', unit: '字符', min: 1_024, max: 512 * 1024 },
+      { key: 'downloadTrackerLimit', label: '磁力链接 Tracker 上限', unit: '个', min: 1, max: 100 },
       { key: 'downloadMaxOverallDownloadLimit', label: 'BT/HTTP 全局下载限速', unit: '字节/秒', min: 64 * 1024 },
       { key: 'downloadMaxOverallUploadLimit', label: 'BT 全局上行限速', unit: '字节/秒', min: 64 * 1024 },
       { key: 'downloadConcurrent', label: '最大同时下载任务数', unit: '个', max: 100 },

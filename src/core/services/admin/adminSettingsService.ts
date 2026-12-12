@@ -77,6 +77,7 @@ export function buildAdminSettings(services: CoreServices): AdminSettings {
       fileAllocation: services.settings.get('download.fileAllocation'),
       btLpd: services.settings.get('download.btLpd'),
       dht6: services.settings.get('download.dht6'),
+      extraTrackers: services.settings.get('download.extraTrackers'),
       proxyUrl: services.settings.get('download.proxyUrl'),
     },
     scan: {

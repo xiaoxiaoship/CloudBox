@@ -137,6 +137,7 @@ export function createAdminSettingsRouter(services: CoreServices, csrf: RequestH
       fileAllocation: z.enum(['none', 'trunc']),
       btLpd: z.boolean(),
       dht6: z.boolean(),
+      extraTrackers: z.string().max(4000).optional(),
       proxyUrl: z.string().max(500).refine((value) => {
         if (value.trim() === '') return true;
         try {
@@ -149,6 +150,7 @@ export function createAdminSettingsRouter(services: CoreServices, csrf: RequestH
     services.settings.set('download.fileAllocation', input.fileAllocation, null);
     services.settings.set('download.btLpd', input.btLpd, null);
     services.settings.set('download.dht6', input.dht6, null);
+    services.settings.set('download.extraTrackers', (input.extraTrackers ?? '').trim(), null);
     services.settings.set('download.proxyUrl', input.proxyUrl.trim(), null);
     res.json(buildAdminSettings(services));
   });

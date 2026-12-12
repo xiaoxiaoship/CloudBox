@@ -86,6 +86,7 @@ interface SettingDefinitions {
   'download.fileAllocation': { schema: z.ZodType<'none' | 'trunc'>; fallback: 'none' | 'trunc' };
   'download.btLpd': { schema: z.ZodType<boolean>; fallback: boolean };
   'download.dht6': { schema: z.ZodType<boolean>; fallback: boolean };
+  'download.extraTrackers': { schema: z.ZodType<string>; fallback: string };
   'download.proxyUrl': { schema: z.ZodType<string>; fallback: string };
   allow_user_direct_share: { schema: z.ZodType<boolean>; fallback: boolean };
   allow_user_archive_preview: { schema: z.ZodType<boolean>; fallback: boolean };
@@ -207,6 +208,7 @@ const DEFINITIONS: SettingDefinitions = {
   'download.fileAllocation': { schema: z.enum(['none', 'trunc']), fallback: 'none' },
   'download.btLpd': { schema: z.boolean(), fallback: false },
   'download.dht6': { schema: z.boolean(), fallback: false },
+  'download.extraTrackers': { schema: z.string().max(4000), fallback: '' },
   'download.proxyUrl': { schema: z.string().max(500), fallback: '' },
   allow_user_direct_share: { schema: z.boolean(), fallback: true },
   allow_user_archive_preview: { schema: z.boolean(), fallback: true },

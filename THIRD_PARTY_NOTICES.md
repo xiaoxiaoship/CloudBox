@@ -36,7 +36,7 @@ CloudBox 仅将该 npm 包作为**未修改的运行时依赖**使用，不复�
 
 | 组件 | 版本 | 许可证 | 用途 |
 |---|---:|---|---|
-| aria2c | 1.37.0 | GPL-2.0 | 离线下载引擎，JSON-RPC 仅监听 127.0.0.1 |
+| aria2c | 1.37.0-motrix.27 | GPL-2.0 | 离线下载引擎（Motrix DNS/连接恢复补丁），JSON-RPC 仅监听 127.0.0.1 |
 | OpenSSL (aria2 build) | bundled | Apache-2.0 | aria2 TLS/HTTPS |
 | 7za | 7zip-bin 5.2.0 | LGPL / unRAR restriction | ZIP/7z 解压与压缩 |
 
@@ -48,7 +48,7 @@ LICENSE-aria2-openssl.txt
 LICENSE-7zip-bin.txt
 ```
 
-aria2 作为独立子进程运行，CloudBox 不修改其源码。
+aria2 作为独立子进程运行，CloudBox 不修改其源码。Motrix fork 的来源与补丁说明见 `resources/bin/NOTICE-aria2-motrix.txt`。
 
 ## Full license texts
 

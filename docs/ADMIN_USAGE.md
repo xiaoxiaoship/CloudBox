@@ -1,6 +1,6 @@
 # CloudBox 管理页使用指南
 
-> 适用版本：1.0.7  
+> 适用版本：1.0.8  
 > 按管理端侧边栏从上到下的实际顺序编写。  
 > 字段级细节见 [配置指南](GUI_CONFIGURATION.md)。
 
@@ -279,6 +279,7 @@ CloudBox 管理端
   - IP/账户黑白名单。
 - **底层安全控制**：
   - 下载/RPC/BT/DDNS 相关超时等。
+  - 单条下载 URL 最大长度、磁力 Tracker 上限。
   - 文件、压缩、解压、插件资源上限。
   - 代理、TLS、请求头/请求超时。
 - **本地资源与日志**：
@@ -297,7 +298,9 @@ CloudBox 管理端
    - 总开关。
    - 连接数、限速、并发、磁盘缓存、Peer 数。
    - 整体下载超时、RPC 超时、BT metadata 等待、peers 超时。
+   - 附加 Tracker：仅管理员可见，每行一个，仅当磁力链接没有可用 tracker 时追加；最多 10 个，仅 http/https/udp。
    - 保存后运行中热重载。
+   - 用户 Web 单条下载 URL 最多 65,536 字符；磁力链接只保留前 30 个 tracker。
 5. **用户网页自助注册**：开放注册、注册频率。
 6. **在线解压**：用户解压权限。
 7. **文件压缩**：用户压缩权限。
@@ -362,7 +365,7 @@ CloudBox 管理端
 
 # CloudBox Admin Usage Guide
 
-> Applies to 1.0.7  
+> Applies to 1.0.8  
 > Follows the sidebar order. Field-level details: [Configuration Guide](GUI_CONFIGURATION.md).
 
 ## Guide tree
@@ -477,7 +480,7 @@ Sections in order:
 1. Quick-start hints.
 2. Admin account: password, username, GUI idle lock, admin sessions.
 3. Security/runtime: simple/advanced mode, lower-level limits, logs/cache.
-4. Feature Controls: default quota, previews, usage status, offline download/BT, registration, extraction, compression, direct share, guest mode, scanning, AI, static hosting, email.
+4. Feature Controls: default quota, previews, usage status, offline download/BT, registration, extraction, compression, direct share, guest mode, scanning, AI, static hosting, email. Admin-only extra trackers are appended only to magnets with no usable tracker.
 5. System and storage: cache cleanup, database backup, directory migration, startup/tray, logs.
 6. Theme and About.
 

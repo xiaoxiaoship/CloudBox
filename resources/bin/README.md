@@ -28,8 +28,9 @@
 
 ## aria2c
 
-- 版本：1.37.0（Windows x64）
-- 来源：https://github.com/aria2/aria2/releases/tag/release-1.37.0
+- 版本：1.37.0-motrix.27（Windows x64）
+- 来源：https://github.com/motrixapp/aria2/releases/tag/v1.37.0-motrix.27
+- 说明：Motrix aria2 fork，包含 DNS/select-loop 恢复与 Windows 连接回退补丁
 - 用途：离线下载引擎，JSON-RPC 仅监听 127.0.0.1
 - 许可证：GPL-2.0（见同目录 LICENSE-aria2.txt）
 - OpenSSL 许可证：见 LICENSE-aria2-openssl.txt

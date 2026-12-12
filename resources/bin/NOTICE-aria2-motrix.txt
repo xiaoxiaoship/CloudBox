@@ -1,0 +1,19 @@
+﻿Motrix aria2 fork
+=================
+
+Version: 1.37.0-motrix.27
+Base: aria2 1.37.0
+Source: https://github.com/motrixapp/aria2/tree/v1.37.0-motrix.27
+Release: https://github.com/motrixapp/aria2/releases/tag/v1.37.0-motrix.27
+License: GNU General Public License v2.0 (see LICENSE-aria2.txt)
+
+This binary is the Motrix fork with DNS/select-loop recovery and Windows
+connect failover patches. CloudBox replaces the upstream aria2c.exe and does
+not modify the binary itself.
+
+Binary SHA-256:
+E0626A8B0B7CB6668F60BD02C2747FA4B7DFE8AC4D369880A3CC51855FA4E115
+
+Corresponding source is available at the Source URL above. If CloudBox is
+redistributed, keep this notice, the GPL text, and the source availability
+information with the binary.

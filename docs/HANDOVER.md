@@ -1,11 +1,11 @@
 # CloudBox 开发与交接指南
 
-> 适用版本：v1.0.7  
+> 适用版本：v1.0.8  
 > 目标读者：后续接手开发、构建、发布和排障的维护者
 
 ## 1. 项目形态
 
-CloudBox v1.0.7 有两种运行形态，共用同一套 `core/services` 和 SQLite：
+CloudBox v1.0.8 有两种运行形态，共用同一套 `core/services` 和 SQLite：
 
 ```text
 Electron GUI
@@ -178,6 +178,7 @@ resources/uninstall-cleanup.ps1
 - HTTP/FTP/BT/magnet 统一走 aria2；BT metadata 完成后必须跟随 `followedBy` GID。
 - 任务持久化在 `TaskService`，重启结束任务但不自动续传。
 - 超时设置：整体下载、RPC、BT metadata、peers；暂停时间不计入整体/metadata。
+- 下载临时目录为 `<tempDir>/downloads/<12位任务ID>`；完成后 rename 到最终路径并删除临时目录，旧 `.cloudbox-downloads` 在启动时清理，避免 Windows MAX_PATH。
 - 下载临时目录、上传 `.part`、更新包和辅助进程清理见 `docs/CLEANUP_MECHANISMS.md`、`docs/RUNTIME_PROCESS_CLEANUP.md`。
 
 ### DDNS
@@ -284,12 +285,12 @@ release\CloudBox-Setup-*-__uninstaller.exe
 
 ## CloudBox Development and Handover Guide
 
-> Applies to version: v1.0.7  
+> Applies to version: v1.0.8  
 > Intended audience: maintainers who will take over development, builds, releases, and troubleshooting
 
 ### 1. Project Forms
 
-CloudBox v1.0.7 has two runtime forms, which share the same `core/services` and SQLite:
+CloudBox v1.0.8 has two runtime forms, which share the same `core/services` and SQLite:
 
 ```text
 Electron GUI
@@ -462,6 +463,7 @@ Safety rules:
 - HTTP/FTP/BT/magnet use aria2; after BT metadata, follow the `followedBy` GID.
 - Tasks persist in `TaskService`; restart ends tasks without auto-resume.
 - Timeouts cover overall download, RPC, BT metadata and peers; paused time is excluded from overall/metadata timers.
+- Download temp lives at `<tempDir>/downloads/<12-char task id>`; completed files are renamed to the final path and the temp dir is removed. Legacy `.cloudbox-downloads` is cleaned at startup to avoid Windows MAX_PATH failures.
 - Cleanup rules are in `docs/CLEANUP_MECHANISMS.md` and `docs/RUNTIME_PROCESS_CLEANUP.md`.
 
 #### DDNS

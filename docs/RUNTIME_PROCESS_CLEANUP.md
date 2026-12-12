@@ -1,6 +1,6 @@
 # CloudBox 运行时进程清理与服务器专用假设
 
-> 适用于 v1.0.7 及后续版本的 Windows 部署。
+> 适用于 v1.0.8 及后续版本的 Windows 部署。
 > 本文记录离线下载、7za、ClamAV 辅助进程的归属策略、启动清理位置，以及发布前必须确认的服务器假设。
 
 ## 1. 服务器假设
@@ -83,7 +83,7 @@ createHeadlessContext()
 5. 确认 `.tasks.json` 中没有异常的 running 记录
 6. 确认临时下载目录没有大量孤儿 ISO：
    ```text
-   storage/<user>/.cloudbox-downloads/
+   <tempDir>/downloads/
    ```
 
 ## 6. 相关实现位置

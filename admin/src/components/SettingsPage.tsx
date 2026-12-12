@@ -38,7 +38,7 @@ export function SettingsPage({
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [backupPending, setBackupPending] = useState(false);
   const [cacheCleanup, setCacheCleanup] = useState({ autoEnabled: false, intervalHours: 24 });
-  const [download, setDownload] = useState<AdminSettings['download']>({ fileAllocation: 'none', btLpd: false, dht6: false, proxyUrl: '' });
+  const [download, setDownload] = useState<AdminSettings['download']>({ fileAllocation: 'none', btLpd: false, dht6: false, extraTrackers: '', proxyUrl: '' });
   const [cachePending, setCachePending] = useState(false);
   const [directoryChange, setDirectoryChange] = useState<{
     kind: 'data' | 'storage' | 'plugins';
@@ -198,7 +198,7 @@ export function SettingsPage({
         setHosting(settings.hosting);
         setMail(settings.mail);
         setCacheCleanup(settings.cacheCleanup);
-        setDownload({ ...settings.download, proxyUrl: settings.download.proxyUrl ?? '' });
+        setDownload({ ...settings.download, extraTrackers: settings.download.extraTrackers ?? '', proxyUrl: settings.download.proxyUrl ?? '' });
       })
       .catch(() => {})
       .finally(() => {
@@ -1155,6 +1155,18 @@ export function SettingsPage({
           <label className="flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={download.btLpd} onChange={(event) => setDownload((current) => ({ ...current, btLpd: event.target.checked }))} /> BT 局域网发现（LPD）</label>
           <label className="flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={download.dht6} onChange={(event) => setDownload((current) => ({ ...current, dht6: event.target.checked }))} /> IPv6 DHT</label>
         </div>
+        <label className="mt-3 block text-xs text-slate-400">
+          附加 Tracker（仅磁力链接，每行一个）
+          <textarea
+            value={download.extraTrackers}
+            onChange={(event) => setDownload((current) => ({ ...current, extraTrackers: event.target.value }))}
+            rows={3}
+            placeholder={'udp://tracker.example:6969/announce\nhttps://tracker.example/announce'}
+            className="mt-1 w-full resize-y rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-200"
+          />
+          <span className="mt-1 block text-[11px] text-slate-500">仅当磁力链接没有可用 tracker 时追加；最多 10 个，仅支持 http/https/udp，保存后对新任务生效。普通用户不可见。</span>
+        </label>
+
         <label className="mt-3 block text-xs text-slate-400">离线下载整体代理地址
           <input
             value={download.proxyUrl}

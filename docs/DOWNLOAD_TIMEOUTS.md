@@ -1,6 +1,6 @@
 # 离线下载延迟与超时机制
 
-> 适用于 v1.0.7 及后续版本。
+> 适用于 v1.0.8 及后续版本。
 > 本文记录 CloudBox 离线下载当前的超时设置、重试策略、暂停计时和已知限制。
 
 ## 1. 底层可配置项
@@ -212,7 +212,7 @@ downloadTimeoutSeconds（默认 30 天）
 
 ```text
 forceRemove aria2 GID
-删除 .cloudbox-downloads/<taskId>
+删除 <tempDir>/downloads/<shortTaskId>
 清空 residualPaths
 ```
 

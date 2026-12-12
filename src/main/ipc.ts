@@ -909,6 +909,7 @@ export function registerIpc(context: IpcContext): void {
     fileAllocation: z.enum(['none', 'trunc']),
     btLpd: z.boolean(),
     dht6: z.boolean(),
+    extraTrackers: z.string().max(4000).optional(),
     proxyUrl: z.string().max(500).refine((value) => {
       if (value.trim() === '') return true;
       try {
@@ -922,6 +923,7 @@ export function registerIpc(context: IpcContext): void {
     context.services.settings.set('download.fileAllocation', input.fileAllocation, admin.id);
     context.services.settings.set('download.btLpd', input.btLpd, admin.id);
     context.services.settings.set('download.dht6', input.dht6, admin.id);
+    context.services.settings.set('download.extraTrackers', (input.extraTrackers ?? '').trim(), admin.id);
     context.services.settings.set('download.proxyUrl', input.proxyUrl.trim(), admin.id);
     context.services.audit.record({ actorType: 'admin', actorId: admin.id, action: 'settings.download', result: 'success', targetType: 'settings', detail: input });
     return adminSettings();

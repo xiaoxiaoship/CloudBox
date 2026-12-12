@@ -1,7 +1,7 @@
 # CloudBox 配置指南 / Configuration Guide
 
-> 适用版本：1.0.7  
-> Applies to: 1.0.7
+> 适用版本：1.0.8  
+> Applies to: 1.0.8
 
 按页面操作顺序的完整使用流程见 [管理页使用指南](ADMIN_USAGE.md)。
 
@@ -418,9 +418,9 @@ API 泛洪阈值 800 次/分钟
 
 ## 5. 功能控制
 
-### 5.0 v1.0.7 功能控制顺序与新增设置
+### 5.0 v1.0.8 功能控制顺序与新增设置
 
-v1.0.7 起，功能控制顶部依次为：
+v1.0.8 起，功能控制顶部依次为：
 
 1. 新用户默认配额
 2. 预览设置
@@ -440,6 +440,9 @@ v1.0.7 起，功能控制顶部依次为：
 - BT metadata 等待：默认 12 小时
 - BT peers 查询超时：默认 300 秒，单次查询
 - 暂停时间不计入整体超时和 metadata 等待
+- 附加 Tracker（仅管理员）：每行一个，仅当磁力链接没有可用 tracker 时追加；最多 10 个，仅支持 http/https/udp
+- 用户 Web 单条下载 URL 默认最多 65,536 字符；磁力链接默认只保留前 30 个 tracker
+- 这两项可在「底层安全控制」中调整：URL 1,024–524,288 字符，Tracker 1–100 个
 
 任务队列：
 
@@ -723,7 +726,7 @@ The following sections describe fields and behavior in admin-page order.
 
 ## CloudBox Configuration Guide
 
-> Applies to: 1.0.7  
+> Applies to: 1.0.8  
 
 This guide covers both the **Electron GUI** and the **Web Admin**. They share business settings, but entry points, authentication and some desktop capabilities differ.
 
@@ -1120,7 +1123,7 @@ the low-level layer returns 429 first and the policy does not trigger first. The
 
 ### 5. Feature Controls
 
-#### 5.0 v1.0.7 control order and new settings
+#### 5.0 v1.0.8 control order and new settings
 
 Feature Controls now start with:
 
@@ -1142,6 +1145,9 @@ Offline download/BT settings:
 - BT metadata wait: 12 hours by default
 - BT peers query timeout: 300 seconds, single attempt
 - Paused time is excluded from the overall and metadata timers
+- Admin-only extra trackers: one per line, appended only to magnets without a usable tracker; max 10, http/https/udp only
+- User Web download URL default limit: 65,536 characters; only the first 30 magnet trackers are retained by default
+- Both are configurable under Lower-level security: URL 1,024–524,288 characters, trackers 1–100
 
 Task queue:
 

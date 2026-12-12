@@ -12,6 +12,10 @@ export interface CacheCleanupResult {
  * Remove transient upload/cache files and trim audit data to the configured
  * log budget. Shared by the manual button and the automatic scheduler.
  */
+function shortTaskId(taskId: string): string {
+  return taskId.replace(/-/g, '').slice(0, 12);
+}
+
 export async function clearResourceCache(services: CoreServices): Promise<CacheCleanupResult> {
   let removedFiles = 0;
   const cutoff = Date.now() - 60 * 60_000;
@@ -45,9 +49,13 @@ export async function clearResourceCache(services: CoreServices): Promise<CacheC
   for (const task of residualTasks) {
     const user = services.users.findById(task.userId);
     if (!user) { services.tasks.clearResidual(task.id); continue; }
-    const root = path.join(services.files.getStorageRoot(), user.storageKey);
     for (const raw of task.residualPaths ?? []) {
       try {
+        const normalized = raw.replace(/\\/g, '/');
+        const fromDownloadTemp = normalized.startsWith('downloads/');
+        const root = fromDownloadTemp
+          ? services.files.getTempDir()
+          : path.join(services.files.getStorageRoot(), user.storageKey);
         const relative = normalizeRelativePath(raw);
         if (relative === '') continue;
         const absolute = resolveUserPath(root, relative).absolutePath;
@@ -67,6 +75,23 @@ export async function clearResourceCache(services: CoreServices): Promise<CacheC
       .filter((task) => activeStatuses.has(task.status))
       .map((task) => task.id),
   );
+  // New download temp layout: tempDir/downloads/<shortTaskId>.
+  const tempDownloadRoot = path.join(tempDir, 'downloads');
+  const knownShortIds = new Set(
+    services.tasks.listAll(500)
+      .filter((task) => activeStatuses.has(task.status))
+      .map((task) => shortTaskId(task.id)),
+  );
+  for (const entry of await readdir(tempDownloadRoot, { withFileTypes: true }).catch(() => [])) {
+    if (!entry.isDirectory() || knownShortIds.has(entry.name)) continue;
+    const target = path.join(tempDownloadRoot, entry.name);
+    try {
+      if ((await stat(target)).mtimeMs > cutoff) continue;
+      await rm(target, { recursive: true, force: true });
+      removedFiles += 1;
+    } catch { /* race or locked file */ }
+  }
+
   const storageRoot = services.files.getStorageRoot();
   const userDirs = await readdir(storageRoot, { withFileTypes: true }).catch(() => []);
   for (const userDir of userDirs) {
