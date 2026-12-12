@@ -32,6 +32,11 @@ export function TaskQueuePanel() {
   const uploads = useAppStore((state) => state.uploads);
   const cancelUpload = useAppStore((state) => state.cancelUpload);
   const clearFinishedUploads = useAppStore((state) => state.clearFinishedUploads);
+  const audioOpen = useAppStore((state) => state.audioOpen);
+  const audioHasTrack = useAppStore((state) => state.audioQueue.length > 0);
+  const musicVisible = audioOpen && audioHasTrack;
+  const entryBottom = musicVisible ? 'bottom-36' : 'bottom-5';
+  const panelBottom = musicVisible ? 'bottom-36 sm:bottom-36' : 'bottom-3 sm:bottom-5';
   const [tasks, setTasks] = useState<BackgroundTask[]>([]);
   const [expanded, setExpanded] = useState(false);
   const [peersTask, setPeersTask] = useState<BackgroundTask | null>(null);
@@ -62,7 +67,7 @@ export function TaskQueuePanel() {
       <button
         type="button"
         onClick={() => setExpanded(true)}
-        className="fixed bottom-5 right-5 z-40 flex h-12 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-slate-600 shadow-xl shadow-slate-900/10 transition hover:-translate-y-0.5 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:shadow-black/40 dark:hover:text-indigo-300"
+        className={`fixed ${entryBottom} right-5 z-40 flex h-12 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-slate-600 shadow-xl shadow-slate-900/10 transition-all duration-200 hover:-translate-y-0.5 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:shadow-black/40 dark:hover:text-indigo-300`}
         aria-label="打开任务队列"
         title="任务队列"
       >
@@ -84,7 +89,7 @@ export function TaskQueuePanel() {
   };
 
   return (
-    <section aria-label="任务队列" className="fixed inset-x-3 bottom-3 z-40 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/10 dark:border-slate-800 dark:bg-slate-900 dark:shadow-black/40 sm:inset-x-auto sm:right-5 sm:bottom-5 sm:w-96">
+    <section aria-label="任务队列" className={`fixed inset-x-3 ${panelBottom} z-40 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/10 transition-all duration-200 dark:border-slate-800 dark:bg-slate-900 dark:shadow-black/40 sm:inset-x-auto sm:right-5 sm:w-96`}>
       <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
         <button type="button" onClick={() => setExpanded((value) => !value)} className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
           <UploadIcon className="h-4 w-4 text-indigo-500" />
