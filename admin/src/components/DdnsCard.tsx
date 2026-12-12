@@ -3,7 +3,7 @@ import { useAdminApi } from '../api/AdminApiContext.tsx';
 import { call, errorMessage } from '../api/ipc.ts';
 import type { DdnsConfigInput, DdnsProvider, DdnsStatus } from '../../../src/shared/ipcTypes.ts';
 import { CollapsibleSection } from './CollapsibleSection.tsx';
-import { Spinner } from './Icons.tsx';
+import { Spinner, WifiIcon } from './Icons.tsx';
 
 const PROVIDERS: Array<{ value: DdnsProvider; label: string }> = [
   { value: 'alidns', label: '阿里云' },
@@ -114,35 +114,33 @@ export function DdnsCard({
   return (
     <CollapsibleSection>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${running ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
-            <span className="text-lg">◎</span>
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-slate-100">动态域名解析 (DDNS)</h2>
-              <span className={`rounded-full px-2 py-0.5 text-[10px] ${running ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
-                {running ? '运行中' : status?.available ? '已停止' : '引擎缺失'}
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-slate-500">通过 ddns-go 自动更新公网 IPv4/IPv6 的 DNS 记录。</p>
-          </div>
+        <div className="flex items-center gap-2">
+          <WifiIcon className="h-4 w-4 text-indigo-400" />
+          <h2 className="text-sm font-semibold text-slate-100">动态域名解析 (DDNS)</h2>
+          <span className={`rounded-full px-2 py-0.5 text-[10px] ${running ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+            {running ? '运行中' : status?.available ? '已停止' : '引擎缺失'}
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => void toggleSync()} disabled={pending !== null} className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">
-            <span className={`h-2 w-2 rounded-full ${sync ? 'bg-emerald-400' : 'bg-slate-600'}`} />
-            随在线模式自动启停
+        <div className="flex gap-2">
+          <button type="button" onClick={() => void control('start')} disabled={!status?.available || running || pending !== null} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">
+            {pending === 'start' ? <Spinner className="h-3.5 w-3.5" /> : null}
+            启动
           </button>
-          {running ? (
-            <>
-              <button type="button" onClick={() => void control('restart')} disabled={pending !== null} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">{pending === 'restart' ? <Spinner className="h-3.5 w-3.5" /> : '重启'}</button>
-              <button type="button" onClick={() => void control('stop')} disabled={pending !== null} className="rounded-lg border border-rose-800/60 px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-950/20 disabled:opacity-50">{pending === 'stop' ? <Spinner className="h-3.5 w-3.5" /> : '停止'}</button>
-            </>
-          ) : (
-            <button type="button" onClick={() => void control('start')} disabled={pending !== null || status?.available !== true} className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50">{pending === 'start' ? <Spinner className="h-3.5 w-3.5" /> : '启动'}</button>
-          )}
+          <button type="button" onClick={() => void control('stop')} disabled={!running || pending !== null} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">
+            {pending === 'stop' ? <Spinner className="h-3.5 w-3.5" /> : null}
+            停止
+          </button>
+          <button type="button" onClick={() => void control('restart')} disabled={!running || pending !== null} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">
+            {pending === 'restart' ? <Spinner className="h-3.5 w-3.5" /> : null}
+            重启
+          </button>
         </div>
       </div>
+      <p className="mt-1 text-xs text-slate-500">通过 ddns-go 自动更新公网 IPv4/IPv6 的 DNS 记录。</p>
+      <label className="mt-4 flex w-fit items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-xs text-slate-300">
+        <input type="checkbox" checked={sync} disabled={pending !== null} onChange={() => void toggleSync()} className="h-4 w-4 accent-indigo-500" />
+        DDNS 启停与 Web 服务启停同步
+      </label>
 
       <div className="mt-4 rounded-xl border border-amber-900/60 bg-amber-950/20 p-3 text-[11px] leading-5 text-amber-200">
         开启 frp 后一般不建议同时开启 DDNS；如果服务器已有固定公网 IP，也无需开启 DDNS。
