@@ -266,6 +266,11 @@ export function UpdateDialog({ currentVersion, onClose, onFoundUpdate }: UpdateD
           </p>
         )}
 
+        <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3 text-[11px] leading-6 text-slate-500">
+          <p className="font-medium text-slate-300">{t('admin.update.ddnsTitle')}</p>
+          <p className="mt-1">{t('admin.update.ddnsDesc')}</p>
+        </div>
+
         <div className="border-t border-slate-800 pt-3 text-[11px] leading-6 text-slate-500">
           <p>{t('admin.update.devInfo')}</p>
           <p>
