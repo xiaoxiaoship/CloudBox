@@ -1,11 +1,11 @@
 # CloudBox 开发与交接指南
 
-> 适用版本：v1.0.3  
+> 适用版本：v1.0.7  
 > 目标读者：后续接手开发、构建、发布和排障的维护者
 
 ## 1. 项目形态
 
-CloudBox v1.0.3 有两种运行形态，共用同一套 `core/services` 和 SQLite：
+CloudBox v1.0.7 有两种运行形态，共用同一套 `core/services` 和 SQLite：
 
 ```text
 Electron GUI
@@ -170,6 +170,31 @@ resources/uninstall-cleanup.ps1
 - 删除前停止 CloudBox 服务。
 - 默认路径兜底清理。
 
+## 6.1 离线下载、DDNS 与任务队列
+
+### 离线下载
+
+- `DownloaderService` 托管 `resources/bin/aria2c.exe`，JSON-RPC 仅监听 `127.0.0.1`。
+- HTTP/FTP/BT/magnet 统一走 aria2；BT metadata 完成后必须跟随 `followedBy` GID。
+- 任务持久化在 `TaskService`，重启结束任务但不自动续传。
+- 超时设置：整体下载、RPC、BT metadata、peers；暂停时间不计入整体/metadata。
+- 下载临时目录、上传 `.part`、更新包和辅助进程清理见 `docs/CLEANUP_MECHANISMS.md`、`docs/RUNTIME_PROCESS_CLEANUP.md`。
+
+### DDNS
+
+- `DdnsService` 托管 `resources/bin/ddns-go.exe`，WebUI 只监听随机 `127.0.0.1` 端口。
+- 支持阿里云、腾讯云、Cloudflare、华为云；凭证加密保存，运行时生成 `data/config/ddns-go.yaml`（0600）。
+- 异常退出指数退避自动重启，最多连续 5 次；手动停止不重启。
+- Admin 原生接口在 `/api/admin/ddns/*`；`/api/admin/ddns/engine/*` 经 `requireAdmin` 代理。
+- `ddns.syncWithServer` 开启后随用户 Web 在线状态启停。
+- 花生壳未接入：ddns-go v6.18.2 无原生 provider。
+
+### 静态托管与地址
+
+- 分享、访客、静态托管使用独立的基础地址/模式。
+- 静态托管自动模式可填 `network.baseDomain`；前端中间件把 `<用户名>.<domain>` 重写到 `/host/<用户名>/`。
+- 空 `baseDomain` 保持旧路径；HTTPS 需要泛域名证书，私有 CA 场景会尝试自动签发。
+
 ## 7. 安全不变量
 
 修改代码时不要破坏：
@@ -259,12 +284,12 @@ release\CloudBox-Setup-*-__uninstaller.exe
 
 ## CloudBox Development and Handover Guide
 
-> Applies to version: v1.0.3  
+> Applies to version: v1.0.7  
 > Intended audience: maintainers who will take over development, builds, releases, and troubleshooting
 
 ### 1. Project Forms
 
-CloudBox v1.0.3 has two runtime forms, which share the same `core/services` and SQLite:
+CloudBox v1.0.7 has two runtime forms, which share the same `core/services` and SQLite:
 
 ```text
 Electron GUI
@@ -428,6 +453,31 @@ Safety rules:
 - Refuses ancestor directories of the default path.
 - Stops the CloudBox service before deletion.
 - Performs fallback cleanup of the default path.
+
+### 6.1 Offline downloads, DDNS and task queue
+
+#### Offline downloads
+
+- `DownloaderService` manages `resources/bin/aria2c.exe`; JSON-RPC listens only on `127.0.0.1`.
+- HTTP/FTP/BT/magnet use aria2; after BT metadata, follow the `followedBy` GID.
+- Tasks persist in `TaskService`; restart ends tasks without auto-resume.
+- Timeouts cover overall download, RPC, BT metadata and peers; paused time is excluded from overall/metadata timers.
+- Cleanup rules are in `docs/CLEANUP_MECHANISMS.md` and `docs/RUNTIME_PROCESS_CLEANUP.md`.
+
+#### DDNS
+
+- `DdnsService` manages `resources/bin/ddns-go.exe`; its WebUI binds only to a random `127.0.0.1` port.
+- Providers: Aliyun, Tencent Cloud, Cloudflare, Huawei Cloud. Credentials are encrypted; `data/config/ddns-go.yaml` is generated at runtime with 0600 permissions.
+- Unexpected exits restart with exponential backoff, max 5 consecutive attempts; manual stop does not restart.
+- Native admin APIs are under `/api/admin/ddns/*`; `/api/admin/ddns/engine/*` is admin-authenticated.
+- `ddns.syncWithServer` follows the user Web online state.
+- Oray/花生壳 is not integrated: ddns-go v6.18.2 has no native provider.
+
+#### Static hosting and addressing
+
+- Share, guest and static hosting use independent base URLs/modes.
+- Static hosting auto mode accepts `network.baseDomain`; an early middleware rewrites `<username>.<domain>` to `/host/<username>/`.
+- Empty `baseDomain` keeps the old path. HTTPS requires a wildcard certificate; private CA + HTTPS attempts automatic issuance.
 
 ### 7. Security Invariants
 

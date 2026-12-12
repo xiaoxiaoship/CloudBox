@@ -526,7 +526,7 @@ The main process logs print the `[plugin:name]` stdout/stderr and logger.
 
 不能调用：修改 WAF/安全模式、封禁/解封、清除安全计数。
 
-## 12. Platform ctx API (1.0.3)
+## 12. Platform ctx API (1.0.7)
 
 All capabilities are asynchronous and whitelisted by the host:
 
@@ -552,7 +552,7 @@ Custom UI lives in `web-ui/index.html`; the host posts:
 Forbidden: modifying WAF/security mode, banning/unbanning, clearing security counters.
 
 
-## 12. 下载能力与 Scope（1.0.5）
+## 12. 下载能力与 Scope（1.0.5 起）
 
 插件必须在 manifest.json 声明 scope，并由管理员在“插件”页面授权，否则调用直接返回 403。
 

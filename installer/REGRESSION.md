@@ -4,8 +4,8 @@ Run this on a fresh Windows Server 2019/2022 x64 VM with no prior CloudBox data.
 
 ## Install
 
-1. Verify SHA-256 against `SHA256SUMS-v1.0.2.txt` (or the matching release checksum).
-2. Run `CloudBox-Server-1.0.2-x64.exe` as Administrator.
+1. Verify SHA-256 against `SHA256SUMS-v1.0.7.txt` (or the matching release checksum).
+2. Run `CloudBox-Server-1.0.7-x64.exe` as Administrator.
 3. Confirm install path, then wait for service installation/start.
 4. Confirm the `CloudBox` service is `Running`.
 5. Open the service log and find `http://<LAN-IP>:1250/setup?token=...`.

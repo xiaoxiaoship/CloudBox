@@ -24,7 +24,7 @@ certificate before public distribution if this is not acceptable.
 
 7. For the no-service Server portable ZIP, run `installer\build-server-portable.ps1`
    after the server stage exists. It adds `start-server.cmd` and writes
-   `release\CloudBox-Server-Portable-1.0.3-x64.zip`. The portable package stores
+   `release\CloudBox-Server-Portable-1.0.7-x64.zip`. The portable package stores
    data in its own `data` directory via `CLOUDBOX_DATA_DIR`.
 
 ## Service behavior

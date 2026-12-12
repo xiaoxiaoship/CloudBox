@@ -1,6 +1,6 @@
 # CloudBox 插件开发 / Plugin Development
 
-适用版本 / Applies to: **1.0.3**
+适用版本 / Applies to: **1.0.7**
 
 ---
 
