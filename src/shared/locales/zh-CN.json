@@ -253,7 +253,7 @@
       "noNotes": "本次 Release 未提供更新说明。",
       "latest": "当前已是最新版本（v{{version}}）。",
       "ddnsTitle": "动态域名解析（DDNS）",
-      "ddnsDesc": "内置 ddns-go 6.18.2 引擎，支持阿里云、腾讯云、Cloudflare、华为云。请在 网络设置 → 动态域名解析 (DDNS) 中填写凭证与域名；引擎仅监听 127.0.0.1 随机端口，凭证加密保存，异常退出自动重启。已开启 frp 或使用固定公网 IP 时通常不需要 DDNS。",
+      "ddnsDesc": "由 ddns-go 6.18.2 提供，支持阿里云、腾讯云、Cloudflare、华为云。",
       "devInfo": "开发信息",
       "repo": "GitHub 仓库：",
       "contact": "联系开发者 QQ：3297513155（无事勿扰）",

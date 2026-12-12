@@ -253,7 +253,7 @@
       "noNotes": "This release has no notes.",
       "latest": "You are running the latest version (v{{version}}).",
       "ddnsTitle": "Dynamic DNS (DDNS)",
-      "ddnsDesc": "Built-in ddns-go 6.18.2 with Aliyun, Tencent Cloud, Cloudflare and Huawei Cloud. Configure credentials and the domain under Network → Dynamic DNS (DDNS); the engine listens only on a random 127.0.0.1 port, stores credentials encrypted and restarts after unexpected exits. DDNS is usually unnecessary with frp or a fixed public IP.",
+      "ddnsDesc": "Powered by ddns-go 6.18.2; supports Aliyun, Tencent Cloud, Cloudflare and Huawei Cloud.",
       "devInfo": "Development info",
       "repo": "GitHub repository: ",
       "contact": "Developer QQ: 3297513155 (only when necessary)",
