@@ -173,7 +173,7 @@ export default function GuestPage({ token }: { token: string }) {
               <CloudIcon className="h-5 w-5" />
             </div>
             <span className="truncate text-base font-semibold tracking-tight">CloudBox</span>
-            <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+            <span className="ml-1 hidden rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 sm:inline">
               访客访问 · 只读
             </span>
           </div>
