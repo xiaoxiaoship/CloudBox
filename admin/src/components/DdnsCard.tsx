@@ -195,17 +195,17 @@ export function DdnsCard({
             className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200"
           />
         </label>
-        <div className="flex items-end gap-4 pb-2 text-xs text-slate-300">
+        <div className="flex flex-wrap items-center gap-4 pb-2 text-xs text-slate-300">
           <label className="flex items-center gap-2"><input type="checkbox" checked={config.ipv4} onChange={(event) => setConfig((current) => ({ ...current, ipv4: event.target.checked }))} />IPv4</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={config.ipv6} onChange={(event) => setConfig((current) => ({ ...current, ipv6: event.target.checked }))} />IPv6</label>
+          <button type="button" onClick={() => void save()} disabled={pending !== null} className="ml-auto inline-flex h-9 min-w-40 flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50">
+            {pending === 'save' ? <Spinner className="h-4 w-4" /> : null}
+            保存配置{running ? '并热重载' : ''}
+          </button>
         </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => void save()} disabled={pending !== null} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50">
-          {pending === 'save' ? <Spinner className="h-4 w-4" /> : null}
-          保存
-        </button>
         {running && status?.port ? (
           <a href="/api/admin/ddns/engine/" target="_blank" rel="noreferrer" className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">打开 ddns-go 引擎页面</a>
         ) : null}
