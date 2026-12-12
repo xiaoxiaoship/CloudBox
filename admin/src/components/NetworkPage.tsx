@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CollapsibleSection } from './CollapsibleSection.tsx';
+import { DdnsCard } from './DdnsCard.tsx';
 import QRCode from 'qrcode';
 import type {
   CaInfo,
@@ -878,6 +879,8 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
           <p className="mt-3 text-xs text-slate-500">开启在线模式后生成访问地址与二维码。</p>
         )}
       </CollapsibleSection>
+
+      <DdnsCard notify={notify} />
 
       <CollapsibleSection>
         <div className="flex flex-wrap items-start justify-between gap-3">

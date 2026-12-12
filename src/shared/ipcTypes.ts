@@ -346,6 +346,42 @@ export interface FrpStatus {
   error: string | null;
 }
 
+export type DdnsProvider = 'alidns' | 'tencentcloud' | 'cloudflare' | 'huaweicloud';
+
+export interface DdnsConfigInput {
+  provider: DdnsProvider;
+  secretId?: string;
+  secretKey?: string;
+  domain: string;
+  ipv4: boolean;
+  ipv6: boolean;
+  ttl: string;
+}
+
+export interface DdnsConfigView {
+  provider: DdnsProvider;
+  domain: string;
+  ipv4: boolean;
+  ipv6: boolean;
+  ttl: string;
+  hasSecretId: boolean;
+  hasSecretKey: boolean;
+  secretIdMasked: string;
+  secretKeyMasked: string;
+}
+
+export interface DdnsStatus {
+  available: boolean;
+  binaryPath: string | null;
+  running: boolean;
+  pid: number | null;
+  port: number | null;
+  configPath: string;
+  logs: string[];
+  error: string | null;
+  config: DdnsConfigView;
+}
+
 export interface FileEntryDto {
   name: string;
   path: string;
@@ -507,6 +543,15 @@ export interface CloudboxApi {
     getSync: () => Promise<Result<{ enabled: boolean }>>;
     setSync: (input: { enabled: boolean }) => Promise<Result<{ enabled: boolean }>>;
   };
+  ddns: {
+    status: () => Promise<Result<DdnsStatus>>;
+    saveConfig: (input: DdnsConfigInput) => Promise<Result<DdnsStatus>>;
+    start: () => Promise<Result<DdnsStatus>>;
+    stop: () => Promise<Result<DdnsStatus>>;
+    restart: () => Promise<Result<DdnsStatus>>;
+    getSync: () => Promise<Result<{ enabled: boolean }>>;
+    setSync: (input: { enabled: boolean }) => Promise<Result<{ enabled: boolean }>>;
+  };
   files: {
     list: (input: { userId: number; path: string }) => Promise<Result<FileListingDto>>;
     download: (input: {
@@ -633,6 +678,13 @@ export const IPC = {
   frpRestart: 'frp:restart',
   frpGetSync: 'frp:get-sync',
   frpSetSync: 'frp:set-sync',
+  ddnsStatus: 'ddns:status',
+  ddnsSaveConfig: 'ddns:save-config',
+  ddnsStart: 'ddns:start',
+  ddnsStop: 'ddns:stop',
+  ddnsRestart: 'ddns:restart',
+  ddnsGetSync: 'ddns:get-sync',
+  ddnsSetSync: 'ddns:set-sync',
 
   filesList: 'files:list',
   filesDownload: 'files:download',

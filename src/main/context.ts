@@ -60,6 +60,7 @@ export function createMainContext(): MainContext {
     db,
     storageRoot,
     tempDir,
+    dataDir,
     pluginRoot: pluginsDir,
     pluginChildScript: app.isPackaged
       ? path.join(process.resourcesPath, 'bin', 'plugin-child.cjs')
@@ -158,6 +159,7 @@ export function createMainContext(): MainContext {
   const automation = new ServiceAutomation({
     server,
     frp,
+    ddns: services.ddns,
     settings: services.settings,
     cleanupCache: () => clearResourceCache(services),
   });
@@ -192,5 +194,6 @@ export function createMainContext(): MainContext {
 
 export function disposeMainContext(context: MainContext): void {
   context.automation.dispose();
+  void context.services.ddns.stop().catch(() => {});
   closeDatabase(context.services.db);
 }

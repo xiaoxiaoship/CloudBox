@@ -67,6 +67,7 @@ export function createHeadlessContext(): HeadlessContext {
     db,
     storageRoot,
     tempDir,
+    dataDir,
     pluginRoot: pluginsDir,
     pluginChildScript,
     pluginExecPath: process.execPath,
@@ -155,6 +156,7 @@ export function createHeadlessContext(): HeadlessContext {
   const automation = new ServiceAutomation({
     server: userServer,
     frp,
+    ddns: services.ddns,
     settings: services.settings,
     cleanupCache: () => clearResourceCache(services),
   });
@@ -181,5 +183,6 @@ export function createHeadlessContext(): HeadlessContext {
 
 export function disposeHeadlessContext(context: HeadlessContext): void {
   context.automation.dispose();
+  void context.services.ddns.stop().catch(() => {});
   closeDatabase(context.services.db);
 }

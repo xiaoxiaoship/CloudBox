@@ -93,6 +93,12 @@ describe('admin web management routes', () => {
     assert.equal(settings.status, 200);
     assert.equal((await settings.json() as { security: { mode: string } }).security.mode, 'advanced');
 
+    const ddnsUnauthorized = await fetch(`${base}/api/admin/ddns/status`);
+    assert.equal(ddnsUnauthorized.status, 401);
+    const ddnsStatus = await fetch(`${base}/api/admin/ddns/status`, { headers: { cookie } });
+    assert.equal(ddnsStatus.status, 200);
+    assert.equal((await ddnsStatus.json() as { running: boolean }).running, false);
+
     const create = await fetch(`${base}/api/admin/users`, {
       method: 'POST',
       headers: { cookie, 'content-type': 'application/json', 'x-csrf-token': csrf },

@@ -50,6 +50,15 @@ const api: CloudboxApi = {
     certificate: () => invoke(IPC.serverCertificate),
     importCertificate: (input) => invoke(IPC.serverImportCertificate, input),
   },
+  ddns: {
+    status: () => invoke(IPC.ddnsStatus),
+    saveConfig: (input) => invoke(IPC.ddnsSaveConfig, input),
+    start: () => invoke(IPC.ddnsStart),
+    stop: () => invoke(IPC.ddnsStop),
+    restart: () => invoke(IPC.ddnsRestart),
+    getSync: () => invoke(IPC.ddnsGetSync),
+    setSync: (input) => invoke(IPC.ddnsSetSync, input),
+  },
   ca: {
     info: () => invoke(IPC.caInfo),
     create: () => invoke(IPC.caCreate),

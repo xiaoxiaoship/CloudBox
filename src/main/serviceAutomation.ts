@@ -1,5 +1,6 @@
 import { logger } from '../shared/logger.ts';
 import type { FrpService } from './frpService.ts';
+import type { DdnsService } from '../core/services/ddnsService.ts';
 import type { ServerController } from './serverController.ts';
 
 export interface ServerSchedule {
@@ -16,6 +17,7 @@ export interface ServerSchedule {
 export class ServiceAutomation {
   private readonly server: ServerController;
   private readonly frp: FrpService;
+  private readonly ddns?: DdnsService;
   private readonly settings: { get(key: string): unknown };
   private readonly cleanupCache?: () => Promise<unknown>;
   private timer: NodeJS.Timeout | null = null;
@@ -27,11 +29,13 @@ export class ServiceAutomation {
   constructor(options: {
     server: ServerController;
     frp: FrpService;
+    ddns?: DdnsService;
     settings: { get(key: string): unknown };
     cleanupCache?: () => Promise<unknown>;
   }) {
     this.server = options.server;
     this.frp = options.frp;
+    this.ddns = options.ddns;
     this.settings = options.settings;
     this.cleanupCache = options.cleanupCache;
     this.lastServerRunning = this.server.getStatus().running;
@@ -109,6 +113,21 @@ export class ServiceAutomation {
           }
         } catch (error) {
           logger.warn('[schedule] frp 同步启停失败', {
+            message: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+      if (this.ddns && this.settings.get('ddns.syncWithServer') === true) {
+        try {
+          if (running && this.settings.get('ddns.enabled') === true) {
+            await this.ddns.start();
+            logger.info('[schedule] DDNS 已随 Web 服务启动');
+          } else if (!running) {
+            await this.ddns.stop();
+            logger.info('[schedule] DDNS 已随 Web 服务停止');
+          }
+        } catch (error) {
+          logger.warn('[schedule] DDNS 同步启停失败', {
             message: error instanceof Error ? error.message : String(error),
           });
         }

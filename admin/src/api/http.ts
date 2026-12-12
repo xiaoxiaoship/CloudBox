@@ -256,6 +256,15 @@ export function createHttpAdminApi(): AdminApi {
         return { imported: true, certificate };
       }),
     },
+    ddns: {
+      status: () => resultOf(() => request('/api/admin/ddns/status')),
+      saveConfig: (input) => resultOf(() => request('/api/admin/ddns/config', { method: 'POST', body: JSON.stringify(input) })),
+      start: () => resultOf(() => request('/api/admin/ddns/start', { method: 'POST' })),
+      stop: () => resultOf(() => request('/api/admin/ddns/stop', { method: 'POST' })),
+      restart: () => resultOf(() => request('/api/admin/ddns/restart', { method: 'POST' })),
+      getSync: () => resultOf(() => request('/api/admin/ddns/sync')),
+      setSync: (input) => resultOf(() => request('/api/admin/ddns/sync', { method: 'POST', body: JSON.stringify(input) })),
+    },
     ca: {
       info: () => resultOf(() => request('/api/admin/ca/info')),
       create: () => resultOf(() => request('/api/admin/ca/create', { method: 'POST' })),

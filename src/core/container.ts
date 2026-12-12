@@ -19,6 +19,8 @@ import { AiService, type AiChatClient } from './services/aiService.ts';
 import { ExtractionService } from './services/extractionService.ts';
 import { CompressionService } from './services/compressionService.ts';
 import { DownloaderService } from './services/downloaderService.ts';
+import { DdnsConfigService } from './services/ddnsConfigService.ts';
+import { DdnsService } from './services/ddnsService.ts';
 import { AnnouncementService } from './services/announcementService.ts';
 import { EventBus } from './services/eventBus.ts';
 import { FileService } from './services/fileService.ts';
@@ -61,6 +63,8 @@ export interface CoreServices {
   extraction: ExtractionService;
   compression: CompressionService;
   downloader: DownloaderService;
+  ddnsConfig: DdnsConfigService;
+  ddns: DdnsService;
   announcements: AnnouncementService;
   events: EventBus;
   plugins: PluginService;
@@ -74,11 +78,13 @@ export interface CreateCoreServicesOptions {
   db: Db;
   storageRoot: string;
   tempDir: string;
+  dataDir?: string;
   now?: () => number;
   virusTotalClient?: VirusTotalClient;
   localScanner?: LocalScanner;
   sevenZipBinary?: string;
   aria2Binary?: string;
+  ddnsBinaryPath?: string | null;
   pluginRoot?: string;
   pluginChildScript?: string;
   pluginExecPath?: string;
@@ -94,6 +100,7 @@ export interface CreateCoreServicesOptions {
  */
 export function createCoreServices(options: CreateCoreServicesOptions): CoreServices {
   const { db, storageRoot, tempDir, now } = options;
+  const dataDir = options.dataDir ?? path.dirname(storageRoot);
 
   const users = new UserRepository(db);
   const quotas = new QuotaRepository(db);
@@ -215,6 +222,8 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     now,
   });
   const update = new UpdateService({ settings, now });
+  const ddnsConfig = new DdnsConfigService({ settings, secrets });
+  const ddns = new DdnsService({ dataDir, configService: ddnsConfig, binaryPath: options.ddnsBinaryPath });
   const mail = new MailService({
     settings,
     secrets,
@@ -335,6 +344,8 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     extraction,
     compression,
     downloader,
+    ddnsConfig,
+    ddns,
     announcements,
     events,
     plugins,

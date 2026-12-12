@@ -32,6 +32,9 @@ import type { MainContext } from './context.ts';
 import { CA_ERROR, CaError } from './caManager.ts';
 import { changeDirectory } from './directoryMigration.ts';
 import { FRP_ERROR, FrpError } from './frpService.ts';
+import { DdnsError } from '../core/services/ddnsService.ts';
+import { AdminDdnsService } from '../core/services/admin/adminDdnsService.ts';
+import type { DdnsConfigInput, DdnsStatus } from '../shared/ipcTypes.ts';
 import { SERVER_ERROR, ServerError, isPortAvailable } from './serverController.ts';
 import { TLS_ERROR, TlsError } from './tlsManager.ts';
 import { getRecentLogs } from '../shared/logger.ts';
@@ -219,6 +222,9 @@ function failure(error: unknown): Result<never> {
     return { ok: false, code: error.code, message: error.message };
   }
   if (error instanceof FrpError) {
+    return { ok: false, code: error.code, message: error.message };
+  }
+  if (error instanceof DdnsError) {
     return { ok: false, code: error.code, message: error.message };
   }
   if (error instanceof CaError) {
@@ -1166,6 +1172,31 @@ export function registerIpc(context: IpcContext): void {
   });
 
   register(IPC.frpGetSync, z.undefined(), () => ({ enabled: context.services.settings.get('frp.syncWithServer') }));
+
+  const ddnsService = (): AdminDdnsService => new AdminDdnsService({
+    ddns: context.services.ddns,
+    config: context.services.ddnsConfig,
+    settings: context.services.settings,
+  });
+  const ddnsConfigSchema = z.object({
+    provider: z.enum(['alidns', 'tencentcloud', 'cloudflare', 'huaweicloud']),
+    secretId: z.string().max(2000).optional(),
+    secretKey: z.string().max(2000).optional(),
+    domain: z.string().max(253),
+    ipv4: z.boolean(),
+    ipv6: z.boolean(),
+    ttl: z.string().max(10),
+  });
+
+  register(IPC.ddnsStatus, z.undefined(), () => ddnsService().status());
+  register(IPC.ddnsSaveConfig, ddnsConfigSchema, async (input): Promise<DdnsStatus> => {
+    return ddnsService().saveConfig(input as DdnsConfigInput);
+  });
+  register(IPC.ddnsStart, z.undefined(), async () => ddnsService().start());
+  register(IPC.ddnsStop, z.undefined(), async () => ddnsService().stop());
+  register(IPC.ddnsRestart, z.undefined(), async () => ddnsService().restart());
+  register(IPC.ddnsGetSync, z.undefined(), () => ddnsService().getSync());
+  register(IPC.ddnsSetSync, z.object({ enabled: z.boolean() }), (input) => ddnsService().setSync(input.enabled));
 
   register(IPC.frpSetSync, z.object({ enabled: z.boolean() }), (input) => {
     const admin = actor();

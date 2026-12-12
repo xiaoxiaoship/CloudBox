@@ -1,7 +1,7 @@
 # CloudBox 架构与实现原理 / Architecture & Implementation
 
-> 适用版本：1.0.6  
-> Applies to: 1.0.6
+> 适用版本：1.0.7  
+> Applies to: 1.0.7
 
 ## 目录 / Contents
 
@@ -27,7 +27,7 @@
 
 ## 1. 运行形态
 
-CloudBox 1.0.6 有两种运行形态，共享 core/services 和 SQLite，但入口与部署不同。
+CloudBox 1.0.7 有两种运行形态，共享 core/services 和 SQLite，但入口与部署不同。
 
 ```text
 Electron GUI
@@ -426,6 +426,15 @@ CA：
 - 客户端 PKCS#12 密码 `changeit`
 - 卸载只移除系统信任，不删文件
 
+## 11.1 动态域名解析（DDNS）
+
+- `DdnsService` 托管 `resources/bin/ddns-go.exe`，WebUI 只监听 `127.0.0.1` 随机端口。
+- 配置写入 `data/config/ddns-go.yaml`，强制 `notallowwanaccess: true`；凭证在 CloudBox 设置中加密保存。
+- 支持阿里云、腾讯云、Cloudflare、华为云，IPv4/IPv6 与 TTL。
+- 异常退出指数退避自动重启，最多连续 5 次；手动停止不重启。
+- Admin 原生接口位于 `/api/admin/ddns/*`；`/api/admin/ddns/engine/*` 经 `requireAdmin` 反向代理到 ddns-go WebUI。
+- `ddns.syncWithServer` 开启后随用户 Web 在线状态启停；默认关闭。
+
 ## 12. 插件运行时
 
 ```text
@@ -536,7 +545,7 @@ release\CloudBox-Server-<version>-x64.exe
 
 ## CloudBox Architecture & Implementation
 
-> Applies to version: 1.0.6
+> Applies to version: 1.0.7
 
 ### Contents
 
@@ -562,7 +571,7 @@ release\CloudBox-Server-<version>-x64.exe
 
 ### 1. Runtime forms
 
-CloudBox 1.0.6 has two runtime forms; they share core/services and SQLite, but their entry points and deployment differ.
+CloudBox 1.0.7 has two runtime forms; they share core/services and SQLite, but their entry points and deployment differ.
 
 ```text
 Electron GUI
@@ -960,6 +969,15 @@ CA:
 - rootCA + server certificate
 - client PKCS#12 password `changeit`
 - uninstall only removes system trust, does not delete files
+
+### 11.1 Dynamic DNS (DDNS)
+
+- `DdnsService` manages `resources/bin/ddns-go.exe`; its WebUI binds only to a random `127.0.0.1` port.
+- It writes `data/config/ddns-go.yaml` with `notallowwanaccess: true`; credentials are encrypted in CloudBox settings.
+- Providers: Aliyun, Tencent Cloud, Cloudflare and Huawei Cloud, with IPv4/IPv6 and TTL.
+- Unexpected exits restart with exponential backoff, up to 5 consecutive attempts; manual stop does not restart.
+- Native admin APIs live under `/api/admin/ddns/*`; `/api/admin/ddns/engine/*` is an admin-authenticated reverse proxy to the ddns-go WebUI.
+- `ddns.syncWithServer` follows the user Web online state; it is disabled by default.
 
 ### 12. Plugin runtime
 

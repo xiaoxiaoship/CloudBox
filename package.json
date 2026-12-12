@@ -1,6 +1,6 @@
 {
   "name": "cloudbox",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "private": true,
   "description": "CloudBox - local multi-user network drive (Electron + Express + SQLite)",
   "author": "CloudBox",
@@ -60,6 +60,7 @@
     "express-rate-limit": "^8.7.3",
     "file-type": "^22.3.0",
     "helmet": "^8.3.0",
+    "http-proxy-middleware": "^3.0.5",
     "i18next": "^26.7.2",
     "iconv-lite": "^0.7.3",
     "node-7z": "^3.0.0",

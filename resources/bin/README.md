@@ -35,3 +35,11 @@
 - OpenSSL 许可证：见 LICENSE-aria2-openssl.txt
 
 启动参数由 downloaderService 管理，不在插件或前端直接拼接。
+## ddns-go
+
+- 版本：6.18.2（Windows x64）
+- 来源：https://github.com/jeessy2/ddns-go/releases/tag/v6.18.2
+- SHA-256（zip）：`AA7B1400CA0016EF9D14417D5A63BC651CFB163401101FF6A778CC447388089A`
+- 用途：动态域名解析（DDNS）引擎
+- 许可证：MIT（见同目录 LICENSE-ddns-go.txt）
+- WebUI 仅监听 `127.0.0.1` 随机端口，不暴露公网。

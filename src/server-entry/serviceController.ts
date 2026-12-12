@@ -131,6 +131,18 @@ export class ServiceController implements AdminServerRuntime {
         });
       }
     }
+    const ddnsEnabled = this.context.services.settings.get('ddns.enabled');
+    const ddnsSync = this.context.services.settings.get('ddns.syncWithServer');
+    if (ddnsEnabled && (!ddnsSync || this.context.services.settings.get('server.online'))) {
+      try {
+        await this.context.services.ddns.start();
+        logger.info('ddns-go 已启动');
+      } catch (error) {
+        logger.warn('ddns-go 启动失败，管理 Web 仍保持可用', {
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
   }
 
   async startAdmin(): Promise<void> {
@@ -240,6 +252,7 @@ export class ServiceController implements AdminServerRuntime {
   }
 
   async close(): Promise<void> {
+    await this.context.services.ddns.stop().catch(() => {});
     await this.context.frp.stop().catch(() => {});
     if (this.sessionCleanupTimer !== null) {
       clearInterval(this.sessionCleanupTimer);

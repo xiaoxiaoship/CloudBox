@@ -16,6 +16,8 @@ import { createAdminSystemRouter } from './routes/system.routes.ts';
 import { createAdminFilesRouter } from './routes/files.routes.ts';
 import { createAdminPluginsRouter } from './routes/plugins.routes.ts';
 import { createAdminFrpRouter } from './routes/frp.routes.ts';
+import { createAdminDdnsRouter } from './routes/ddns.routes.ts';
+import { AdminDdnsService } from '../core/services/admin/adminDdnsService.ts';
 import { createAdminCaRouter } from './routes/ca.routes.ts';
 import { createAdminAppRouter } from './routes/app.routes.ts';
 import { createAdminAnnouncementsRouter } from './routes/announcements.routes.ts';
@@ -105,6 +107,14 @@ export function createAdminApp(options: AdminAppOptions): Express {
       app.use('/api/admin/announcements', requireAdmin, createAdminAnnouncementsRouter(options.services, csrf));
       if (options.adminFrp !== undefined) {
         app.use('/api/admin/frp', requireAdmin, createAdminFrpRouter(options.adminFrp, csrf));
+      }
+      {
+        const adminDdns = new AdminDdnsService({
+          ddns: options.services.ddns,
+          config: options.services.ddnsConfig,
+          settings: options.services.settings,
+        });
+        app.use('/api/admin/ddns', requireAdmin, createAdminDdnsRouter(adminDdns, csrf));
       }
       if (options.adminCa !== undefined) {
         app.use('/api/admin/ca', requireAdmin, createAdminCaRouter(options.adminCa, csrf));

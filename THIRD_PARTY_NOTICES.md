@@ -57,3 +57,8 @@ aria2 作为独立子进程运行，CloudBox 不修改其源码。
 ---
 
 The components above remain copyright of their respective authors. CloudBox does not modify their source code. `pptx-preview` is used only as an unmodified npm runtime dependency; its npm package is free to use, including commercially, while its source has additional restrictions described by its author.
+## DDNS
+
+| 组件 | 版本 | 许可证 | 用途 |
+|---|---:|---|---|
+| ddns-go | 6.18.2 | MIT | 动态域名解析引擎，WebUI 仅监听 127.0.0.1 |

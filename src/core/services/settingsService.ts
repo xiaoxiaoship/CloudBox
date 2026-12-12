@@ -51,6 +51,15 @@ interface SettingDefinitions {
   'cacheCleanup.intervalHours': { schema: z.ZodType<number>; fallback: number };
   'upload.maxFileBytes': { schema: z.ZodType<number>; fallback: number };
   'frp.enabled': { schema: z.ZodType<boolean>; fallback: boolean };
+  'ddns.enabled': { schema: z.ZodType<boolean>; fallback: boolean };
+  'ddns.syncWithServer': { schema: z.ZodType<boolean>; fallback: boolean };
+  'ddns.provider': { schema: z.ZodType<string>; fallback: string };
+  'ddns.secretId': { schema: z.ZodType<string>; fallback: string };
+  'ddns.secretKey': { schema: z.ZodType<string>; fallback: string };
+  'ddns.domain': { schema: z.ZodType<string>; fallback: string };
+  'ddns.ipv4': { schema: z.ZodType<boolean>; fallback: boolean };
+  'ddns.ipv6': { schema: z.ZodType<boolean>; fallback: boolean };
+  'ddns.ttl': { schema: z.ZodType<string>; fallback: string };
   'frp.serverAddr': { schema: z.ZodType<string>; fallback: string };
   'frp.serverPort': { schema: z.ZodType<number>; fallback: number };
   'frp.remotePort': { schema: z.ZodType<number>; fallback: number };
@@ -163,6 +172,15 @@ const DEFINITIONS: SettingDefinitions = {
   'cacheCleanup.intervalHours': { schema: z.number().int().min(1).max(720), fallback: 24 },
   'upload.maxFileBytes': { schema: z.number().int().min(1), fallback: 2 * 1024 ** 3 },
   'frp.enabled': { schema: z.boolean(), fallback: false },
+  'ddns.enabled': { schema: z.boolean(), fallback: false },
+  'ddns.syncWithServer': { schema: z.boolean(), fallback: false },
+  'ddns.provider': { schema: z.string().max(32), fallback: 'alidns' },
+  'ddns.secretId': { schema: z.string().max(2000), fallback: '' },
+  'ddns.secretKey': { schema: z.string().max(2000), fallback: '' },
+  'ddns.domain': { schema: z.string().max(253), fallback: '' },
+  'ddns.ipv4': { schema: z.boolean(), fallback: true },
+  'ddns.ipv6': { schema: z.boolean(), fallback: false },
+  'ddns.ttl': { schema: z.string().max(10), fallback: '600' },
   'frp.serverAddr': { schema: z.string().max(255), fallback: '' },
   'frp.serverPort': { schema: z.number().int().min(1).max(65_535), fallback: 7000 },
   'frp.remotePort': { schema: z.number().int().min(0).max(65_535), fallback: 0 },

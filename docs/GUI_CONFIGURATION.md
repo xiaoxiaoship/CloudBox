@@ -1,7 +1,7 @@
 # CloudBox 配置指南 / Configuration Guide
 
-> 适用版本：1.0.6  
-> Applies to: 1.0.6
+> 适用版本：1.0.7  
+> Applies to: 1.0.7
 
 本指南同时说明 **Electron GUI** 与 **Web 管理版**。两者共用业务设置，但入口、认证和部分桌面能力不同。
 
@@ -400,9 +400,9 @@ API 泛洪阈值 800 次/分钟
 
 ## 5. 功能控制
 
-### 5.0 v1.0.6 功能控制顺序与新增设置
+### 5.0 v1.0.7 功能控制顺序与新增设置
 
-v1.0.6 起，功能控制顶部依次为：
+v1.0.7 起，功能控制顶部依次为：
 
 1. 新用户默认配额
 2. 预览设置
@@ -558,7 +558,20 @@ Web 管理版没有托盘/自启动设置，由 Windows 服务负责。
 - CA 客户端证书由浏览器下载，PKCS#12 密码为 `changeit`。
 - mTLS 开启后浏览器必须导入客户端证书。
 
-### 7.4 frp
+### 7.4 动态域名解析（DDNS）
+
+- 底层引擎 ddns-go v6.18.2，放在 `resources/bin/ddns-go.exe`
+- 服务商：阿里云、腾讯云、Cloudflare、华为云
+- 字段：AccessKey/SecretId、AccessKey Secret/SecretKey、API Token、解析域名、IPv4、IPv6、TTL
+- 凭证加密存数据库，启动时生成 `data/config/ddns-go.yaml`
+- ddns-go WebUI 仅监听 `127.0.0.1` 随机端口，配置 `notallowwanaccess: true`
+- 原生操作：保存、启动、停止、重启、日志
+- `随在线模式自动启停` 默认关闭；开启后用户 Web 在线时启动，离线时停止
+- 异常退出自动重启，指数退避，最多连续 5 次
+- 管理员可通过 `/api/admin/ddns/engine/` 访问受保护的 ddns-go 原页面
+- 固定公网 IP 或已开启 frp 时一般不建议再开 DDNS
+
+### 7.5 frp
 
 字段：
 
@@ -585,7 +598,7 @@ intervalSeconds = 10
 
 可通过底层安全控制修改超时/间隔，但 maxFailed 固定为 3。
 
-### 7.5 私有 CA 与 mTLS
+### 7.6 私有 CA 与 mTLS
 
 - 创建私有 CA
 - 安装到系统信任库
@@ -677,7 +690,7 @@ frp token 留空表示不启用 token 认证，仅建议在可信 frps 使用。
 
 ## CloudBox Configuration Guide
 
-> Applies to: 1.0.6  
+> Applies to: 1.0.7  
 
 This guide covers both the **Electron GUI** and the **Web Admin**. They share business settings, but entry points, authentication and some desktop capabilities differ.
 
@@ -1074,7 +1087,7 @@ the low-level layer returns 429 first and the policy does not trigger first. The
 
 ### 5. Feature Controls
 
-#### 5.0 v1.0.6 control order and new settings
+#### 5.0 v1.0.7 control order and new settings
 
 Feature Controls now start with:
 
@@ -1232,7 +1245,20 @@ Data can be migrated when changing the directory; once migration completes and d
 - CA client certificates are downloaded by the browser; the PKCS#12 password is `changeit`.
 - With mTLS enabled, the browser must import the client certificate.
 
-#### 7.4 frp
+#### 7.4 Dynamic DNS (DDNS)
+
+- ddns-go v6.18.2 at `resources/bin/ddns-go.exe`
+- Providers: Aliyun, Tencent Cloud, Cloudflare, Huawei Cloud
+- Fields: AccessKey/SecretId, AccessKey Secret/SecretKey, API Token, domain, IPv4, IPv6, TTL
+- Credentials encrypted in the database; `data/config/ddns-go.yaml` generated at start
+- ddns-go WebUI listens only on a random `127.0.0.1` port with `notallowwanaccess: true`
+- Native actions: save, start, stop, restart, logs
+- Online-mode auto start/stop is off by default; when enabled it follows the user Web state
+- Unexpected exits restart with exponential backoff, up to 5 consecutive attempts
+- Admins can open the protected ddns-go page at `/api/admin/ddns/engine/`
+- DDNS is usually unnecessary with a fixed public IP or frp
+
+#### 7.5 frp
 
 Fields:
 
@@ -1259,7 +1285,7 @@ intervalSeconds = 10
 
 The timeout/interval can be changed through the low-level security controls, but maxFailed is fixed at 3.
 
-#### 7.5 Private CA and mTLS
+#### 7.6 Private CA and mTLS
 
 - Create a private CA
 - Install into the system trust store
