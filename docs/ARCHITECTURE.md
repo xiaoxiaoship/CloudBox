@@ -1,7 +1,7 @@
 # CloudBox 架构与实现原理 / Architecture & Implementation
 
-> 适用版本：1.0.3  
-> Applies to: 1.0.3
+> 适用版本：1.0.6  
+> Applies to: 1.0.6
 
 ## 目录 / Contents
 
@@ -27,7 +27,7 @@
 
 ## 1. 运行形态
 
-CloudBox 1.0.3 有两种运行形态，共享 core/services 和 SQLite，但入口与部署不同。
+CloudBox 1.0.6 有两种运行形态，共享 core/services 和 SQLite，但入口与部署不同。
 
 ```text
 Electron GUI
@@ -303,6 +303,15 @@ SPA
 
 Electron IPC 和 HTTP 路由只做适配，不直接实现业务规则。
 
+## 7.1 离线下载、任务队列与流量
+
+- `DownloaderService` 负责 aria2c 生命周期、JSON-RPC、并发闸门、BT metadata 后 `followedBy` GID、SSRF 校验和代理。
+- `TaskService` 持久化下载/上传/压缩/解压/查杀任务；服务重启会结束未完成任务，不自动续传。
+- 下载超时、RPC 超时、BT metadata 等待、peers 查询超时均可在底层设置中调整；暂停时长不计入超时。
+- 任务队列通过 `cloudbox:tasks-changed` 事件与轮询同步，上传任务还使用本地队列状态。
+- 流量计数使用服务器视角：`uploadedBytes` 是服务器发出的字节，`downloadedBytes` 是服务器接收的字节，包含 Web 传输与 aria2 下载。
+- 手动更新包由 `UpdateManager` 服务端计算 SHA-256，并与 GitHub Release asset digest 核对；安装前保持待确认状态。
+
 ## 8. 数据模型与迁移
 
 迁移位于 `src/core/db/migrations/`，当前 014。
@@ -525,7 +534,7 @@ release\CloudBox-Server-<version>-x64.exe
 
 ## CloudBox Architecture & Implementation
 
-> Applies to version: 1.0.3
+> Applies to version: 1.0.6
 
 ### Contents
 
@@ -551,7 +560,7 @@ release\CloudBox-Server-<version>-x64.exe
 
 ### 1. Runtime forms
 
-CloudBox 1.0.3 has two runtime forms; they share core/services and SQLite, but their entry points and deployment differ.
+CloudBox 1.0.6 has two runtime forms; they share core/services and SQLite, but their entry points and deployment differ.
 
 ```text
 Electron GUI
@@ -826,6 +835,15 @@ User Web and admin Web have completely separate session/cookie/CSRF/CSP.
 - AdminLogService
 
 Electron IPC and HTTP routes only adapt; they do not implement business rules directly.
+
+#### 7.1 Offline downloads, task queue and traffic
+
+- `DownloaderService` owns the aria2c lifecycle, JSON-RPC, concurrency gate, BT `followedBy` GID tracking, SSRF validation and proxy.
+- `TaskService` persists download/upload/compress/extract/scan tasks; restart ends unfinished tasks without auto-resume.
+- Download, RPC, BT metadata and peers timeouts are configurable in low-level settings; paused time is excluded.
+- The task queue uses the `cloudbox:tasks-changed` event plus polling; uploads also keep local queue state.
+- Traffic counters use server direction: `uploadedBytes` is server egress, `downloadedBytes` is server ingress, including Web traffic and aria2 downloads.
+- Manual update import hashes the package server-side and verifies it against the GitHub Release asset digest; installation stays pending until admin confirmation.
 
 ### 8. Data model and migrations
 

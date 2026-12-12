@@ -1,7 +1,7 @@
 # CloudBox 配置指南 / Configuration Guide
 
-> 适用版本：1.0.3  
-> Applies to: 1.0.3
+> 适用版本：1.0.6  
+> Applies to: 1.0.6
 
 本指南同时说明 **Electron GUI** 与 **Web 管理版**。两者共用业务设置，但入口、认证和部分桌面能力不同。
 
@@ -400,21 +400,52 @@ API 泛洪阈值 800 次/分钟
 
 ## 5. 功能控制
 
+### 5.0 v1.0.6 功能控制顺序与新增设置
+
+v1.0.6 起，功能控制顶部依次为：
+
+1. 新用户默认配额
+2. 预览设置
+3. 功能使用状态
+
+其余卡片按使用频率排列：离线下载/BT、用户网页自助注册、在线解压、文件压缩、直链分享、访客模式、安全查杀、AI 服务、内嵌静态托管、邮件通知。
+
+离线下载/BT 主要设置：
+
+- HTTP / HTTPS / FTP / BT / magnet
+- 单任务最大连接数，上限 16
+- 全局下载/上传限速
+- 最大同时下载任务数
+- aria2 磁盘缓存、BT Peer 数
+- 整体下载超时：默认 30 天，范围 1 小时–90 天
+- aria2 RPC 超时：默认 60 秒
+- BT metadata 等待：默认 12 小时
+- BT peers 查询超时：默认 300 秒，单次查询
+- 暂停时间不计入整体超时和 metadata 等待
+
+任务队列：
+
+- 下载/上传显示进度、速度、预计剩余时间
+- 下载/上传/压缩/解压/查杀任务持久化
+- 服务重启结束任务，不自动续传
+- 清除列表只清终态，暂停/运行/排队任务保留
+
 ### 5.1 用户网页自助注册
 
 - 总开关。
 - 开启后用户 Web 登录页显示注册入口。
-- 新用户默认普通用户、5GB 配额。
+- 新用户默认普通用户，配额由「新用户默认配额」决定。
 - 高级模式注册频率由「注册量限制」控制。
 - 简洁模式使用每 IP 每小时注册上限。
 
 ### 5.2 用户功能权限
 
-- 图片在线预览
-- 视频在线播放
-- PDF 在线预览
-- Office 在线预览
+- 图片/视频/PDF/Office/音频与压缩包预览
 - 在线解压
+- 文件压缩
+- 离线下载 / BT
+- 直链分享
+- 访客模式
 - 安全查杀
 
 关闭后前端隐藏入口，后端接口返回 403。
@@ -638,7 +669,7 @@ frp token 留空表示不启用 token 认证，仅建议在可信 frps 使用。
 
 ## CloudBox Configuration Guide
 
-> Applies to: 1.0.3  
+> Applies to: 1.0.6  
 
 This guide covers both the **Electron GUI** and the **Web Admin**. They share business settings, but entry points, authentication and some desktop capabilities differ.
 
@@ -1035,21 +1066,52 @@ the low-level layer returns 429 first and the policy does not trigger first. The
 
 ### 5. Feature Controls
 
+#### 5.0 v1.0.6 control order and new settings
+
+Feature Controls now start with:
+
+1. New-user default quota
+2. Preview settings
+3. Feature usage status
+
+The remaining cards are ordered by frequency: offline downloads/BT, self-registration, online extraction, compression, direct-share links, guest mode, security scanning, AI service, embedded static hosting, email notifications.
+
+Offline download/BT settings:
+
+- HTTP / HTTPS / FTP / BT / magnet
+- Maximum connections per task, capped at 16
+- Global download/upload limits
+- Maximum concurrent downloads
+- aria2 disk cache and BT peer limit
+- Overall download timeout: 30 days by default, 1 hour–90 days
+- aria2 RPC timeout: 60 seconds by default
+- BT metadata wait: 12 hours by default
+- BT peers query timeout: 300 seconds, single attempt
+- Paused time is excluded from the overall and metadata timers
+
+Task queue:
+
+- Download/upload rows show progress, speed and ETA
+- Download/upload/compress/extract/scan tasks persist
+- Service restart ends tasks without auto-resume
+- Clear-list removes terminal tasks only; paused/running/queued tasks stay
+
 #### 5.1 User Web Self-Registration
 
 - Master switch.
 - When enabled, the user Web login page shows a registration entry.
-- New users default to a normal user with a 5GB quota.
+- New users default to a normal user; quota is controlled by "New-user default quota".
 - In advanced mode, registration frequency is controlled by "Registration volume limit".
 - Simple mode uses the registrations per IP per hour limit.
 
 #### 5.2 User Feature Permissions
 
-- Image online preview
-- Video online playback
-- PDF online preview
-- Office online preview
+- Image/video/PDF/Office/audio and archive preview
 - Online extraction
+- File compression
+- Offline downloads / BT
+- Direct-share links
+- Guest mode
 - Security scanning
 
 When disabled, the front end hides the entry and the backend interface returns 403.
