@@ -84,6 +84,7 @@ export interface CreateCoreServicesOptions {
   localScanner?: LocalScanner;
   sevenZipBinary?: string;
   aria2Binary?: string;
+  aria2NextBinary?: string;
   ddnsBinaryPath?: string | null;
   pluginRoot?: string;
   pluginChildScript?: string;
@@ -184,6 +185,7 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
   });
   const downloader = new DownloaderService({
     files,
+    users,
     settings,
     tasks,
     quotas,
@@ -191,7 +193,9 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     events,
     storageRoot,
     tempDir,
+    dataDir,
     aria2Binary: options.aria2Binary,
+    aria2NextBinary: options.aria2NextBinary,
   });
   const announcements = new AnnouncementService({ repo: new AnnouncementRepository(db), users, now });
   const secrets = new SecretBox(

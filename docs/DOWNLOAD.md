@@ -36,7 +36,6 @@ downloadMaxOverallUploadLimit    默认 1MB/s
 downloadConcurrent               默认 3
 downloadMaxConnectionsPerServer  默认 16
 downloadBtMaxPeers               默认 55
-downloadDiskCacheBytes           默认 64MB
 ```
 
 其他固定/可调项：
@@ -44,7 +43,6 @@ downloadDiskCacheBytes           默认 64MB
 ```text
 file-allocation  none 或 trunc（默认 none，不使用 prealloc）
 bt-enable-lpd    false（默认）
-enable-dht6      false（默认）
 ```
 
 ## SSRF 双层

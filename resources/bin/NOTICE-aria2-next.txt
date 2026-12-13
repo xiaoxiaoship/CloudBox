@@ -1,0 +1,14 @@
+﻿aria2-next 3.1.4 (Windows x64)
+==============================
+
+Source: https://github.com/AnInsomniacy/aria2-next/tree/v3.1.4
+Release: https://github.com/AnInsomniacy/aria2-next/releases/tag/v3.1.4
+License: GNU General Public License v2.0 (see LICENSE-aria2.txt)
+
+CloudBox uses the unmodified official Windows x86_64 build as the HTTP/BT
+engine. FTP continues to use the bundled aria2c.exe engine.
+
+Binary SHA-256:
+96807543D0E7661CAA92B053E4713B74FD97FE02958B1061A49D568BD3209EA2
+
+Corresponding source is available at the Source URL above.

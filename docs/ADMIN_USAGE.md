@@ -1,6 +1,6 @@
 # CloudBox 管理页使用指南
 
-> 适用版本：1.0.8  
+> 适用版本：1.0.9  
 > 按管理端侧边栏从上到下的实际顺序编写。  
 > 字段级细节见 [配置指南](GUI_CONFIGURATION.md)。
 
@@ -280,6 +280,8 @@ CloudBox 管理端
 - **底层安全控制**：
   - 下载/RPC/BT/DDNS 相关超时等。
   - 单条下载 URL 最大长度、磁力 Tracker 上限。
+  - 防吸血开关、单任务上传限速、做种分享率、Peer 行为阈值。
+  - `ipfilter.dat` 导入和最近自动阻断记录。
   - 文件、压缩、解压、插件资源上限。
   - 代理、TLS、请求头/请求超时。
 - **本地资源与日志**：
@@ -296,7 +298,7 @@ CloudBox 管理端
 3. **功能使用状态**：查看解压/压缩/查杀当前用户、运行、排队、暂停数量。
 4. **离线下载 / BT**：
    - 总开关。
-   - 连接数、限速、并发、磁盘缓存、Peer 数。
+   - 连接数、限速、并发、Peer 数。
    - 整体下载超时、RPC 超时、BT metadata 等待、peers 超时。
    - 附加 Tracker：仅管理员可见，每行一个，仅当磁力链接没有可用 tracker 时追加；最多 10 个，仅 http/https/udp。
    - 保存后运行中热重载。
@@ -365,7 +367,7 @@ CloudBox 管理端
 
 # CloudBox Admin Usage Guide
 
-> Applies to 1.0.8  
+> Applies to 1.0.9  
 > Follows the sidebar order. Field-level details: [Configuration Guide](GUI_CONFIGURATION.md).
 
 ## Guide tree

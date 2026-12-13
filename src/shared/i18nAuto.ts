@@ -774,7 +774,6 @@ export const autoEnglish: Record<string, string> = {
   "下载引擎设置已保存": "Download engine settings saved",
   "文件预分配": "File allocation",
   "BT 局域网发现（LPD）": "BT local peer discovery (LPD)",
-  "IPv6 DHT": "IPv6 DHT",
   "保存下载引擎设置": "Save download engine settings",
   "允许用户提交 HTTP / HTTPS / FTP 下载任务。": "Allow users to submit HTTP / HTTPS / FTP download tasks.",
   "允许磁力链和 BT 任务；默认关闭，避免占用上行带宽。": "Allow magnet and BT tasks; off by default to limit upload bandwidth.",

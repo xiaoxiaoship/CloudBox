@@ -1,11 +1,11 @@
 # CloudBox 开发与交接指南
 
-> 适用版本：v1.0.8  
+> 适用版本：v1.0.9  
 > 目标读者：后续接手开发、构建、发布和排障的维护者
 
 ## 1. 项目形态
 
-CloudBox v1.0.8 有两种运行形态，共用同一套 `core/services` 和 SQLite：
+CloudBox v1.0.9 有两种运行形态，共用同一套 `core/services` 和 SQLite：
 
 ```text
 Electron GUI
@@ -285,12 +285,12 @@ release\CloudBox-Setup-*-__uninstaller.exe
 
 ## CloudBox Development and Handover Guide
 
-> Applies to version: v1.0.8  
+> Applies to version: v1.0.9  
 > Intended audience: maintainers who will take over development, builds, releases, and troubleshooting
 
 ### 1. Project Forms
 
-CloudBox v1.0.8 has two runtime forms, which share the same `core/services` and SQLite:
+CloudBox v1.0.9 has two runtime forms, which share the same `core/services` and SQLite:
 
 ```text
 Electron GUI

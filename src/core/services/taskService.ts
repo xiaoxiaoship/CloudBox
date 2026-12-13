@@ -71,7 +71,6 @@ export class TaskService {
           || task.status === 'scanning'
           || task.status === 'queued'
           || task.status === 'pending'
-          || task.status === 'paused'
         ) {
           task.status = 'failed';
           task.error = '服务重启中断';

@@ -1,7 +1,7 @@
 # CloudBox 插件开发与 API / Plugin Development & API
 
-> 适用版本：1.0.8  
-> Applies to: 1.0.8
+> 适用版本：1.0.9  
+> Applies to: 1.0.9
 
 ## 本文目录 / Contents
 
@@ -526,7 +526,7 @@ The main process logs print the `[plugin:name]` stdout/stderr and logger.
 
 不能调用：修改 WAF/安全模式、封禁/解封、清除安全计数。
 
-## 12. Platform ctx API (1.0.8)
+## 12. Platform ctx API (1.0.9)
 
 All capabilities are asynchronous and whitelisted by the host:
 
@@ -584,16 +584,16 @@ ctx.on('download.started', (payload) => { /* taskId, userId, url, name, kind */ 
 ctx.on('download.completed', (payload) => { /* taskId, userId, files, bytes */ });
 ```
 
-## 13. 1.0.8 兼容性说明
+## 13. 1.0.9 兼容性说明
 
-- 1.0.8 未新增或删除插件 API，也未改变 manifest/scope 语义。
+- 1.0.9 未新增或删除插件 API，也未改变 manifest/scope 语义。
 - 1.0.5 引入的 `download.read` / `download.write` scope 继续有效。
 - 管理端设置、主题和任务队列调整不影响插件运行时。
 - 插件仍通过 `ctx.download.*` 使用与 Web 相同的 SSRF、配额和队列逻辑。
 
-### 13. Compatibility in 1.0.8
+### 13. Compatibility in 1.0.9
 
-- 1.0.8 adds and removes no plugin APIs and does not change manifest/scope semantics.
+- 1.0.9 adds and removes no plugin APIs and does not change manifest/scope semantics.
 - The `download.read` / `download.write` scopes introduced in 1.0.5 remain valid.
 - Admin settings, theme and task-queue changes do not affect the plugin runtime.
 - Plugins continue to use the same SSRF, quota and queue logic as the Web UI through `ctx.download.*`.

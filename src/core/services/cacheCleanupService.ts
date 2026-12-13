@@ -17,6 +17,7 @@ function shortTaskId(taskId: string): string {
 }
 
 export async function clearResourceCache(services: CoreServices): Promise<CacheCleanupResult> {
+  await services.downloader.cleanupPeerBlocklistCache().catch(() => {});
   let removedFiles = 0;
   const cutoff = Date.now() - 60 * 60_000;
   const tempDir = services.files.getTempDir();

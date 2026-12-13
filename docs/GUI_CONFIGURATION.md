@@ -1,7 +1,7 @@
 # CloudBox 配置指南 / Configuration Guide
 
-> 适用版本：1.0.8  
-> Applies to: 1.0.8
+> 适用版本：1.0.9  
+> Applies to: 1.0.9
 
 按页面操作顺序的完整使用流程见 [管理页使用指南](ADMIN_USAGE.md)。
 
@@ -337,6 +337,28 @@ token 文件：
 - 数值过小会让底层先于策略拦截正常请求。
 - 网络/插件超时类参数在下次服务或插件启动时完全生效。
 
+#### 防吸血
+
+路径：功能控制 → 离线下载 / BT → **启用防吸血**（默认开启）。
+
+- HTTP / HTTPS / BT / 磁力使用 aria2-next；FTP 继续使用旧 aria2c。
+- 开启后使用 `bt-encryption=required`、单任务上传限速和 `seed-ratio`。
+- 支持导入 eMule DAT / P2P / CIDR 格式的 `ipfilter.dat`。
+- 内置迅雷、QQ 旋风等 Peer ID 前缀检测。
+- 定时检查真实 Peer 进度：进度 ≤ 1%、非 seeder、下载 0 且上传持续超过阈值时，通过 aria2-next 原生 Peer blocklist 断开。
+- 命中记录写入审计日志，并在下载设置中显示“最近自动阻断”。
+
+可调字段：
+
+```text
+单任务上传限速        downloadMaxUploadLimit（默认 128 KB/s）
+做种分享率上限        downloadSeedRatio（默认 1.0）
+防吸血上传阈值        downloadPeerBanUploadLimit（默认 64 KB/s）
+防吸血持续时间        downloadPeerBanSeconds（默认 60 秒）
+```
+
+`--max-upload-limit` 是每个任务/种子的限制，不是每个 Peer 的限速；单 Peer 的恶意上传由行为检测阻断。
+
 #### 基础防护
 
 | 字段 | 默认值 | 单位 |
@@ -418,9 +440,9 @@ API 泛洪阈值 800 次/分钟
 
 ## 5. 功能控制
 
-### 5.0 v1.0.8 功能控制顺序与新增设置
+### 5.0 v1.0.9 功能控制顺序与新增设置
 
-v1.0.8 起，功能控制顶部依次为：
+v1.0.9 起，功能控制顶部依次为：
 
 1. 新用户默认配额
 2. 预览设置
@@ -434,7 +456,7 @@ v1.0.8 起，功能控制顶部依次为：
 - 单任务最大连接数，上限 16
 - 全局下载/上传限速
 - 最大同时下载任务数
-- aria2 磁盘缓存、BT Peer 数
+- BT Peer 数
 - 整体下载超时：默认 30 天，范围 1 小时–90 天
 - aria2 RPC 超时：默认 60 秒
 - BT metadata 等待：默认 12 小时
@@ -726,7 +748,7 @@ The following sections describe fields and behavior in admin-page order.
 
 ## CloudBox Configuration Guide
 
-> Applies to: 1.0.8  
+> Applies to: 1.0.9  
 
 This guide covers both the **Electron GUI** and the **Web Admin**. They share business settings, but entry points, authentication and some desktop capabilities differ.
 
@@ -1123,7 +1145,7 @@ the low-level layer returns 429 first and the policy does not trigger first. The
 
 ### 5. Feature Controls
 
-#### 5.0 v1.0.8 control order and new settings
+#### 5.0 v1.0.9 control order and new settings
 
 Feature Controls now start with:
 

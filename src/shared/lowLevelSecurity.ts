@@ -44,12 +44,15 @@ export interface LowLevelSecurity {
 
   downloadUrlMaxLength: number;
   downloadTrackerLimit: number;
+  downloadMaxUploadLimit: number;
+  downloadSeedRatio: number;
+  downloadPeerBanUploadLimit: number;
+  downloadPeerBanSeconds: number;
   downloadMaxOverallDownloadLimit: number;
   downloadMaxOverallUploadLimit: number;
   downloadConcurrent: number;
   downloadMaxConnectionsPerServer: number;
   downloadBtMaxPeers: number;
-  downloadDiskCacheBytes: number;
   downloadTimeoutSeconds: number;
   downloadRpcTimeoutSeconds: number;
   downloadBtMetadataTimeoutSeconds: number;
@@ -122,12 +125,15 @@ export const DEFAULT_LOW_LEVEL_SECURITY: LowLevelSecurity = {
 
   downloadUrlMaxLength: 65_536,
   downloadTrackerLimit: 30,
+  downloadMaxUploadLimit: 128 * 1024,
+  downloadSeedRatio: 1.0,
+  downloadPeerBanUploadLimit: 64 * 1024,
+  downloadPeerBanSeconds: 60,
   downloadMaxOverallDownloadLimit: 10 * 1024 ** 2,
   downloadMaxOverallUploadLimit: 1 * 1024 ** 2,
   downloadConcurrent: 3,
   downloadMaxConnectionsPerServer: 16,
   downloadBtMaxPeers: 55,
-  downloadDiskCacheBytes: 64 * 1024 ** 2,
   downloadTimeoutSeconds: 30 * 24 * 60 * 60,
   downloadRpcTimeoutSeconds: 60,
   downloadBtMetadataTimeoutSeconds: 12 * 60 * 60,
@@ -184,8 +190,8 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
     'extractTimeoutSeconds', 'pluginPackageBytes', 'pluginPackageEntries',
     'pluginUncompressedBytes', 'pluginEntryBytes', 'pluginCompressionRatio',
     'compressMaxFiles', 'compressMaxBytes', 'compressTimeoutSeconds', 'compressConcurrent',
-    'downloadUrlMaxLength', 'downloadTrackerLimit', 'downloadMaxOverallDownloadLimit', 'downloadMaxOverallUploadLimit', 'downloadConcurrent',
-    'downloadMaxConnectionsPerServer', 'downloadBtMaxPeers', 'downloadDiskCacheBytes', 'downloadTimeoutSeconds', 'downloadRpcTimeoutSeconds', 'downloadBtMetadataTimeoutSeconds', 'downloadPeersTimeoutSeconds',
+    'downloadUrlMaxLength', 'downloadTrackerLimit', 'downloadMaxUploadLimit', 'downloadSeedRatio', 'downloadPeerBanUploadLimit', 'downloadPeerBanSeconds', 'downloadMaxOverallDownloadLimit', 'downloadMaxOverallUploadLimit', 'downloadConcurrent',
+    'downloadMaxConnectionsPerServer', 'downloadBtMaxPeers', 'downloadTimeoutSeconds', 'downloadRpcTimeoutSeconds', 'downloadBtMetadataTimeoutSeconds', 'downloadPeersTimeoutSeconds',
     'archivePreviewMaxEntries', 'archivePreviewMaxBytes', 'archivePreviewTimeoutSeconds',
     'guestMaxConcurrent', 'guestLinkTtlHours',
     'sessionTtlHours', 'adminSessionTtlHours', 'adminInitTokenTtlHours', 'onlineWindowSeconds',
@@ -194,9 +200,16 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
   ];
   for (const key of numberKeys) {
     const value = input[key];
-    if (typeof value === 'number' && Number.isFinite(value) && (value > 0 || (key === 'guestLinkTtlHours' && value === 0))) {
+    const allowZero = key === 'guestLinkTtlHours'
+      || key === 'downloadMaxUploadLimit'
+      || key === 'downloadPeerBanUploadLimit'
+      || key === 'downloadSeedRatio';
+    if (typeof value === 'number' && Number.isFinite(value) && (value > 0 || (allowZero && value === 0))) {
       (out as Record<string, unknown>)[key] = Math.trunc(value);
     }
+  }
+  if (typeof input.downloadSeedRatio === 'number' && Number.isFinite(input.downloadSeedRatio)) {
+    out.downloadSeedRatio = input.downloadSeedRatio;
   }
   const bounded: Array<[keyof LowLevelSecurity, number, number]> = [
     ['maxAvatarBytes', 1_024, 5 * 1024 * 1024],
@@ -217,12 +230,15 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
     ['compressConcurrent', 1, 100],
     ['downloadUrlMaxLength', 1_024, 512 * 1024],
     ['downloadTrackerLimit', 1, 100],
+    ['downloadMaxUploadLimit', 0, 100 * 1024 ** 2],
+    ['downloadSeedRatio', 0, 10],
+    ['downloadPeerBanUploadLimit', 0, 100 * 1024 ** 2],
+    ['downloadPeerBanSeconds', 10, 600],
     ['downloadMaxOverallDownloadLimit', 64 * 1024, 10 * 1024 ** 3],
     ['downloadMaxOverallUploadLimit', 64 * 1024, 10 * 1024 ** 3],
     ['downloadConcurrent', 1, 100],
     ['downloadMaxConnectionsPerServer', 1, 16],
     ['downloadBtMaxPeers', 1, 500],
-    ['downloadDiskCacheBytes', 16 * 1024 ** 2, 4 * 1024 ** 3],
     ['downloadTimeoutSeconds', 3_600, 7_776_000],
     ['downloadRpcTimeoutSeconds', 10, 600],
     ['downloadBtMetadataTimeoutSeconds', 600, 604_800],

@@ -18,13 +18,22 @@ import type { AuditService } from './auditService.ts';
 import { downloadGate } from '../../server/concurrency.ts';
 import { recordDownloadBytes, recordUploadBytes } from '../../server/traffic.ts';
 import type { EventBus } from './eventBus.ts';
+import { AntiLeechService } from './antiLeechService.ts';
+
+const READ_ONLY_RPC = new Set([
+  'aria2.tellStatus', 'aria2.tellActive', 'aria2.tellWaiting', 'aria2.tellStopped',
+  'aria2.getPeers', 'aria2.getGlobalStat', 'aria2.getGlobalOption', 'aria2.getVersion',
+]);
 
 let staleAriaCleanup: Promise<void> | null = null;
 
 function cleanupStaleAriaProcesses(): Promise<void> {
   if (staleAriaCleanup) return staleAriaCleanup;
   staleAriaCleanup = new Promise<void>((resolve) => {
-    execFile('taskkill.exe', ['/F', '/IM', 'aria2c.exe'], { windowsHide: true }, () => resolve());
+    let pending = 2;
+    const done = (): void => { pending -= 1; if (pending === 0) resolve(); };
+    execFile('taskkill.exe', ['/F', '/IM', 'aria2c.exe'], { windowsHide: true }, done);
+    execFile('taskkill.exe', ['/F', '/IM', 'aria2-next.exe'], { windowsHide: true }, done);
   });
   return staleAriaCleanup;
 }
@@ -63,6 +72,12 @@ export interface DownloadPeer {
   uploadSpeed: number;
   client: string;
   seeder: boolean;
+  progress?: number;
+  peerId?: string;
+  country?: string;
+  countryCode?: string;
+  blocked?: boolean;
+  blockReason?: string | null;
 }
 
 interface DownloadPayload {
@@ -73,8 +88,12 @@ interface DownloadPayload {
   displayName: string;
 }
 
+type EngineKind = 'legacy' | 'next';
+
 interface Controller {
   taskId: string;
+  engineKind: EngineKind;
+  migrated: boolean;
   user: SessionUser;
   payload: DownloadPayload;
   tempRoot: string;
@@ -91,6 +110,7 @@ interface Controller {
 }
 
 interface Engine {
+  kind: EngineKind;
   child: ChildProcess;
   port: number;
   secret: string;
@@ -144,6 +164,15 @@ function isPrivateIp(value: string): boolean {
   return false;
 }
 
+function resolveAria2NextBinary(): string {
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  const candidates = [
+    path.join(resourcesPath ?? process.cwd(), 'bin', 'aria2-next.exe'),
+    path.join(process.cwd(), 'resources', 'bin', 'aria2-next.exe'),
+  ];
+  return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0]!;
+}
+
 function resolveAria2Binary(): string {
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
   const candidates = [
@@ -176,6 +205,7 @@ function sleep(ms: number): Promise<void> {
 
 export class DownloaderService {
   private readonly files: CoreServices['files'];
+  private readonly users: CoreServices['users'] | null;
   private readonly settings: SettingsService;
   private readonly tasks: TaskService;
   private readonly quotas: CoreServices['quotas'];
@@ -183,14 +213,21 @@ export class DownloaderService {
   private readonly events: EventBus | null;
   private readonly storageRoot: string;
   private readonly tempDir: string;
+  private readonly antiLeech: AntiLeechService;
   private readonly aria2Binary: string;
-  private engine: Engine | null = null;
-  private engineStarting: Promise<Engine> | null = null;
+  private readonly aria2NextBinary: string;
+  private readonly engines = new Map<EngineKind, Engine>();
+  private readonly engineStarting = new Map<EngineKind, Promise<Engine>>();
+  private readonly rpcInFlight = new Map<string, Promise<unknown>>();
   private readonly controllers = new Map<string, Controller>();
   private reconcileTimer: NodeJS.Timeout | null = null;
+  private antiLeechTimer: NodeJS.Timeout | null = null;
+  private antiLeechScanInFlight: Promise<void> | null = null;
+  private readonly recentBans: Array<{ ip: string; reason: string; client: string; taskId: string; at: number }> = [];
 
   constructor(options: {
     files: CoreServices['files'];
+    users?: CoreServices['users'];
     settings: SettingsService;
     tasks: TaskService;
     quotas: CoreServices['quotas'];
@@ -198,9 +235,12 @@ export class DownloaderService {
     events?: EventBus;
     storageRoot: string;
     tempDir: string;
+    dataDir?: string;
     aria2Binary?: string;
+    aria2NextBinary?: string;
   }) {
     this.files = options.files;
+    this.users = options.users ?? null;
     this.settings = options.settings;
     this.tasks = options.tasks;
     this.quotas = options.quotas;
@@ -208,13 +248,17 @@ export class DownloaderService {
     this.events = options.events ?? null;
     this.storageRoot = options.storageRoot;
     this.tempDir = options.tempDir;
+    this.antiLeech = new AntiLeechService({ dataDir: options.dataDir ?? path.dirname(options.storageRoot) });
+    void this.antiLeech.loadImported();
     this.aria2Binary = options.aria2Binary ?? resolveAria2Binary();
+    this.aria2NextBinary = options.aria2NextBinary ?? resolveAria2NextBinary();
     process.once('exit', () => {
-      this.engine?.child.kill();
-      this.engine?.proxy.close();
+      for (const engine of this.engines.values()) { engine.child.kill(); engine.proxy.close(); }
     });
-    void this.killStaleEngines().catch(() => {});
     setTimeout(() => { void this.sweepOrphans().catch(() => {}); }, 1_000).unref?.();
+    setTimeout(() => {
+      void this.recoverLegacyPausedTasks().catch(() => {});
+    }, 1_500).unref?.();
   }
 
   async start(
@@ -246,6 +290,8 @@ export class DownloaderService {
 
     const controller: Controller = {
       taskId: task.id,
+      engineKind: source.kind === 'ftp' ? 'legacy' : 'next',
+      migrated: false,
       user,
       payload: {
         url: source.url,
@@ -269,16 +315,21 @@ export class DownloaderService {
       running: false,
     };
     this.controllers.set(task.id, controller);
+    this.registerController(controller, task, true);
+    return { taskId: task.id };
+  }
+
+  private registerController(controller: Controller, task: TaskRecord, autoStart: boolean): void {
     this.tasks.registerCancel(task.id, () => {
       controller.cancelled = true;
       controller.ticket.cancel();
-      if (controller.gid) void this.rpc('aria2.forceRemove', [controller.gid]).catch(() => {});
-      void this.cleanup(controller, true);
+      if (controller.gid) void this.rpcForController(controller, 'aria2.forceRemove', [controller.gid]).catch(() => {});
+      void this.cleanup(controller, !controller.migrated);
     });
     this.tasks.registerPause(task.id, () => {
       controller.paused = true;
       if (controller.pausedAt === 0) controller.pausedAt = Date.now();
-      if (controller.gid) void this.rpc('aria2.pause', [controller.gid]).catch(() => {});
+      if (controller.gid) void this.rpcForController(controller, 'aria2.pause', [controller.gid]).catch(() => {});
     });
     this.tasks.registerResume(task.id, () => {
       if (controller.pausedAt > 0) {
@@ -288,21 +339,103 @@ export class DownloaderService {
         controller.pausedAt = 0;
       }
       controller.paused = false;
-      if (controller.gid) void this.rpc('aria2.unpause', [controller.gid]).catch(() => {});
+      if (controller.gid) void this.rpcForController(controller, 'aria2.unpause', [controller.gid]).catch(() => {});
       if (!controller.running && !controller.cancelled) void this.runController(controller);
     });
 
-    void controller.ticket.promise
-      .then(() => this.runController(controller))
-      .catch((error: unknown) => {
-        if (controller.cancelled) return;
-        const message = error instanceof Error ? error.message : String(error);
-        this.tasks.update(task.id, { status: 'failed', error: message, queuePosition: null });
-        void this.cleanup(controller, true);
-      });
-    return { taskId: task.id };
+    if (autoStart) {
+      void controller.ticket.promise
+        .then(() => this.runController(controller))
+        .catch((error: unknown) => {
+          if (controller.cancelled) return;
+          const message = error instanceof Error ? error.message : String(error);
+          this.tasks.update(task.id, { status: 'failed', error: message, queuePosition: null });
+          void this.cleanup(controller, !controller.migrated);
+        });
+    }
   }
 
+  /**
+   * Paused tasks created by the legacy aria2 engine have no controller after a
+   * service restart. Re-attach them to aria2-next without touching their temp
+   * directory; the first resume rechecks the existing pieces before continuing.
+   */
+  private async recoverLegacyPausedTasks(): Promise<void> {
+    if (this.users === null) return;
+    for (const task of this.tasks.listAll(500)) {
+      if (task.type !== 'download' || task.status !== 'paused') continue;
+      if (this.controllers.has(task.id)) continue;
+      const payload = task.payload as Partial<DownloadPayload> | null | undefined;
+      if (!payload?.url || (payload.kind !== 'bt' && payload.kind !== 'http')) continue;
+      const residual = task.residualPaths?.[0];
+      if (!residual) continue;
+      const tempRoot = path.resolve(this.tempDir, residual);
+      const relative = path.relative(this.tempDir, tempRoot);
+      if (relative.startsWith('..') || path.isAbsolute(relative) || !existsSync(tempRoot)) continue;
+      const user = this.users.findById(task.userId);
+      if (!user || user.status !== 'active') continue;
+      const { passwordHash: _passwordHash, ...sessionUser } = user;
+      const name = payload.name ?? payload.displayName ?? 'download';
+      const controller: Controller = {
+        taskId: task.id,
+        engineKind: 'next',
+        migrated: true,
+        user: sessionUser,
+        payload: {
+          url: payload.url,
+          targetDir: payload.targetDir ?? '',
+          name,
+          kind: payload.kind,
+          displayName: payload.displayName ?? name,
+        },
+        tempRoot,
+        ticket: downloadGate.enqueue(this.settings.getLowLevel().downloadConcurrent, undefined, (position) => {
+          this.tasks.update(task.id, { queuePosition: position });
+        }),
+        gid: null,
+        lastCompletedBytes: 0,
+        lastUploadedBytes: 0,
+        startedAt: 0,
+        pausedAt: Date.now(),
+        btMetadataSince: 0,
+        cancelled: false,
+        paused: true,
+        running: false,
+      };
+      this.controllers.set(task.id, controller);
+      this.registerController(controller, task, false);
+      this.tasks.update(task.id, { speed: 0, queuePosition: null });
+      this.audit.record({
+        actorType: 'system',
+        actorId: 0,
+        action: 'download.migrate_recheck',
+        result: 'success',
+        targetType: 'task',
+        targetId: task.id,
+        targetPath: null,
+        ip: null,
+        userAgent: null,
+        requestId: null,
+        detail: { engine: 'aria2-next', tempRoot, progress: task.progress },
+      });
+    }
+  }
+
+  private async rpcForController(
+    controller: Controller,
+    method: string,
+    params: unknown[],
+    timeoutMs?: number,
+  ): Promise<unknown> {
+    const engine = this.engines.get(controller.engineKind);
+    if (!engine) throw new Error('下载引擎未启动');
+    return this.rpc(engine, method, params, timeoutMs);
+  }
+
+  private engineForTask(taskId: string): Engine | null {
+    const controller = this.controllers.get(taskId);
+    return controller ? this.engines.get(controller.engineKind) ?? null : null;
+  }
   async resume(user: SessionUser, taskId: string): Promise<{ taskId: string }> {
     const task = this.tasks.getForUser(taskId, user.id);
     if (!task || task.type !== 'download') {
@@ -320,12 +453,13 @@ export class DownloaderService {
    */
   async prepareRestart(url: string): Promise<boolean> {
     const infoHash = bittorrentInfoHash(url);
-    if (infoHash === null || this.engine === null) return true;
+    const engine = this.engines.get('next');
+    if (infoHash === null || !engine) return true;
     try {
       const [active, waiting, stopped] = await Promise.all([
-        this.rpc('aria2.tellActive', []) as Promise<Array<{ gid?: string; infoHash?: string }>>,
-        this.rpc('aria2.tellWaiting', [0, 200]) as Promise<Array<{ gid?: string; infoHash?: string }>>,
-        this.rpc('aria2.tellStopped', [0, 200]) as Promise<Array<{ gid?: string; infoHash?: string }>>,
+        this.rpc(engine, 'aria2.tellActive', []) as Promise<Array<{ gid?: string; infoHash?: string }>>,
+        this.rpc(engine, 'aria2.tellWaiting', [0, 200]) as Promise<Array<{ gid?: string; infoHash?: string }>>,
+        this.rpc(engine, 'aria2.tellStopped', [0, 200]) as Promise<Array<{ gid?: string; infoHash?: string }>>,
       ]);
       const busy = [...active, ...waiting].some(
         (row) => row.gid !== undefined && String(row.infoHash ?? '').toLowerCase() === infoHash,
@@ -334,7 +468,7 @@ export class DownloaderService {
       await Promise.all(
         stopped
           .filter((row) => row.gid !== undefined && String(row.infoHash ?? '').toLowerCase() === infoHash)
-          .map((row) => this.rpc('aria2.removeDownloadResult', [row.gid!]).catch(() => {})),
+          .map((row) => this.rpc(engine, 'aria2.removeDownloadResult', [row.gid!]).catch(() => {})),
       );
       return true;
     } catch {
@@ -343,6 +477,38 @@ export class DownloaderService {
     }
   }
 
+  async importPeerBlocklist(text: string): Promise<{ rules: number; bytes: number }> {
+    if (Buffer.byteLength(text, 'utf8') > 5 * 1024 * 1024) {
+      throw new FileServiceError(FILE_ERROR.INVALID_OPERATION, 'Peer 黑名单文件不能超过 5MB', 400);
+    }
+    const result = await this.antiLeech.importIpFilter(text);
+    const engine = this.engines.get('next');
+    if (engine) await this.applyPeerBlocklist(engine);
+    return result;
+  }
+
+  peerBanInfo(): Array<{ ip: string; reason: string; client: string; taskId: string; at: number }> {
+    return this.recentBans.slice(0, 100);
+  }
+
+  async cleanupPeerBlocklistCache(): Promise<void> {
+    await this.antiLeech.cleanupOldVersions();
+  }
+
+  peerBlocklistInfo(): { rules: number; bytes: number; imported: boolean } {
+    const rules = this.antiLeech.getBlocklistRules().length;
+    return {
+      rules,
+      bytes: this.antiLeech.importedSize(),
+      imported: this.antiLeech.hasImported(),
+    };
+  }
+
+  peerBlocklistRules(limit = 500): { total: number; rules: string[] } {
+    const all = this.antiLeech.getBlocklistRules();
+    const bounded = Math.max(1, Math.min(2_000, Math.trunc(limit)));
+    return { total: all.length, rules: all.slice(0, bounded) };
+  }
   async peers(userId: number, taskId: string): Promise<DownloadPeer[]> {
     const task = this.tasks.getForUser(taskId, userId);
     if (!task || task.type !== 'download') {
@@ -354,30 +520,73 @@ export class DownloaderService {
     }
     const controller = this.controllers.get(taskId);
     if (!controller?.gid || task.status !== 'running') return [];
+    const engine = this.engines.get(controller.engineKind);
+    if (!engine) return [];
     let rows: Array<Record<string, unknown>>;
     try {
       rows = await this.rpc(
+        engine,
         'aria2.getPeers',
         [controller.gid],
         this.settings.getLowLevel().downloadPeersTimeoutSeconds * 1_000,
       ) as Array<Record<string, unknown>>;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      // aria2 reports this while a magnet is still fetching metadata and has
-      // no peer table yet. That is an empty view, not a 500/system error.
       if (/No peer data is available|aborted due to timeout|timeout/i.test(message)) return [];
       throw error;
     }
-    return rows.map((row) => ({
-      ip: String(row.ip ?? ''),
-      port: Number(row.port ?? 0),
-      downloadSpeed: formatBytesPerSecond(Number(row.downloadSpeed ?? 0)),
-      uploadSpeed: formatBytesPerSecond(Number(row.uploadSpeed ?? 0)),
-      client: String(row.peerId ?? ''),
-      seeder: row.seeder === 'true' || row.seeder === true,
+    const low = this.settings.getLowLevel();
+    const inspected = this.antiLeech.inspect(taskId, rows, { low, enabled: this.settings.get('download.antiLeech') });
+    if (inspected.bans.length > 0) {
+      await this.banPeers(taskId, controller, engine, inspected.bans);
+    }
+    return inspected.peers.map((peer) => ({
+      ip: peer.ip,
+      port: peer.port,
+      downloadSpeed: formatBytesPerSecond(peer.downloadSpeed),
+      uploadSpeed: formatBytesPerSecond(peer.uploadSpeed),
+      client: peer.client,
+      progress: peer.progress,
+      peerId: peer.peerId,
+      country: peer.country,
+      countryCode: peer.countryCode,
+      blocked: peer.blocked,
+      blockReason: peer.blockReason,
+      seeder: peer.seeder,
     }));
   }
 
+  private async banPeers(
+    taskId: string,
+    controller: Controller,
+    engine: Engine,
+    bans: Array<{ ip: string; reason: string; client: string }>,
+  ): Promise<void> {
+    if (!this.settings.get('download.antiLeech') || engine.kind !== 'next') return;
+    for (const ban of bans) {
+      this.audit.record({
+        actorType: 'system',
+        actorId: 0,
+        action: 'download.peer_ban',
+        result: 'success',
+        targetType: 'task',
+        targetId: taskId,
+        targetPath: null,
+        ip: ban.ip,
+        userAgent: null,
+        requestId: null,
+        detail: { reason: ban.reason, client: ban.client, userId: controller.user.id },
+      });
+    }
+    await this.applyPeerBlocklist(engine);
+  }
+
+  private async applyPeerBlocklist(engine: Engine): Promise<void> {
+    if (engine.kind !== 'next' || !this.settings.get('download.antiLeech')) return;
+    const rules = this.antiLeech.getBlocklistRules();
+    if (rules.length === 0) return;
+    await this.rpc(engine, 'aria2.setBtPeerBlocklist', [rules], 10_000).catch(() => {});
+  }
   private async inspectSource(raw: string): Promise<{ url: string; kind: DownloadPayload['kind']; suggestedName: string }> {
     const value = raw.trim();
     const low = this.settings.getLowLevel();
@@ -501,7 +710,7 @@ export class DownloaderService {
     if (controller.running || controller.cancelled) return;
     controller.running = true;
     try {
-      const engine = await this.ensureEngine();
+      const engine = await this.ensureEngine(controller.engineKind);
       if (controller.startedAt === 0) controller.startedAt = Date.now();
       let rpcFailures = 0;
       while (!controller.cancelled) {
@@ -512,7 +721,7 @@ export class DownloaderService {
         }
         let status: AriaStatus;
         try {
-          status = await this.rpc('aria2.tellStatus', [
+          status = await this.rpc(engine, 'aria2.tellStatus', [
             controller.gid,
             ['status', 'completedLength', 'totalLength', 'downloadSpeed', 'uploadLength', 'files', 'followedBy', 'following', 'errorCode', 'errorMessage'],
           ]) as AriaStatus;
@@ -619,17 +828,16 @@ export class DownloaderService {
       'auto-file-renaming': 'false',
       'allow-overwrite': 'true',
       'follow-torrent': 'mem',
+      ...(controller.migrated ? { 'check-integrity': 'true' } : {}),
     } as Record<string, string>;
     if (controller.payload.kind !== 'bt') {
       base.out = controller.payload.name;
     } else {
       base['bt-max-peers'] = String(low.downloadBtMaxPeers);
       base['bt-enable-lpd'] = String(this.settings.get('download.btLpd'));
-      base['enable-dht6'] = String(this.settings.get('download.dht6'));
-      base['bt-metadata-only'] = 'false';
       base['seed-time'] = '0';
     }
-    const gid = await this.rpc('aria2.addUri', [[controller.payload.url], base]);
+    const gid = await this.rpc(engine, 'aria2.addUri', [[controller.payload.url], base]);
     return String(gid);
   }
 
@@ -679,9 +887,10 @@ export class DownloaderService {
 
   private async fail(controller: Controller, message: string, quota = false): Promise<void> {
     if (controller.gid) {
-      await this.rpc('aria2.forceRemove', [controller.gid]).catch(() => {});
+      const engine = this.engines.get(controller.engineKind);
+      if (engine) await this.rpc(engine, 'aria2.forceRemove', [controller.gid]).catch(() => {});
     }
-    const cleaned = await this.cleanup(controller, true);
+    const cleaned = await this.cleanup(controller, !controller.migrated);
     this.tasks.update(controller.taskId, {
       status: 'failed',
       error: quota ? '配额不足' : message,
@@ -753,12 +962,12 @@ export class DownloaderService {
     }
     for (const controller of this.controllers.values()) {
       controller.cancelled = true;
-      if (controller.gid) await this.rpc('aria2.forceRemove', [controller.gid]).catch(() => {});
+      const engine = this.engines.get(controller.engineKind);
+      if (controller.gid && engine) await this.rpc(engine, 'aria2.forceRemove', [controller.gid]).catch(() => {});
     }
     this.controllers.clear();
-    this.engine?.child.kill();
-    this.engine?.proxy.close();
-    this.engine = null;
+    for (const engine of this.engines.values()) { engine.child.kill(); engine.proxy.close(); }
+    this.engines.clear();
   }
 
   private upstreamProxy(): { host: string; port: number; auth: string | null } | null {
@@ -886,6 +1095,43 @@ export class DownloaderService {
     return cleanupStaleAriaProcesses();
   }
 
+  private startAntiLeechTimer(): void {
+    if (this.antiLeechTimer) return;
+    this.antiLeechTimer = setInterval(() => { void this.scanAntiLeech().catch(() => {}); }, 10_000);
+    this.antiLeechTimer.unref?.();
+  }
+
+  private async scanAntiLeech(): Promise<void> {
+    if (this.antiLeechScanInFlight) return this.antiLeechScanInFlight;
+    const run = this.scanAntiLeechOnce().finally(() => { this.antiLeechScanInFlight = null; });
+    this.antiLeechScanInFlight = run;
+    return run;
+  }
+
+  private async scanAntiLeechOnce(): Promise<void> {
+    if (!this.settings.get('download.antiLeech')) return;
+    const low = this.settings.getLowLevel();
+    for (const controller of this.controllers.values()) {
+      if (controller.cancelled || controller.paused || controller.payload.kind !== 'bt') continue;
+      if (!controller.gid || controller.engineKind !== 'next') continue;
+      const engine = this.engines.get('next');
+      if (!engine) continue;
+      try {
+        const rows = await this.rpc(
+          engine,
+          'aria2.getPeers',
+          [controller.gid],
+          Math.min(low.downloadPeersTimeoutSeconds, 15) * 1_000,
+        ) as Array<Record<string, unknown>>;
+        const inspected = this.antiLeech.inspect(controller.taskId, rows, { low, enabled: this.settings.get('download.antiLeech') });
+        if (inspected.bans.length > 0) {
+          await this.banPeers(controller.taskId, controller, engine, inspected.bans);
+        }
+      } catch {
+        // Peer inspection must never affect task lifecycle.
+      }
+    }
+  }
   private startReconcileTimer(): void {
     if (this.reconcileTimer) return;
     this.reconcileTimer = setInterval(() => { void this.reconcile().catch(() => {}); }, 30_000);
@@ -894,53 +1140,54 @@ export class DownloaderService {
 
   /** Remove aria2 tasks that no longer belong to a live TaskService controller. */
   private async reconcile(): Promise<void> {
-    const engine = this.engine;
-    if (!engine) return;
-    if ([...this.controllers.values()].some((controller) => !controller.cancelled && controller.gid === null)) return;
-    const owned = new Set(
-      [...this.controllers.values()]
-        .filter((controller) => !controller.cancelled && controller.gid !== null)
-        .map((controller) => controller.gid as string),
-    );
-    const ownedHashes = new Set(
-      [...this.controllers.values()]
-        .filter((controller) => !controller.cancelled)
-        .map((controller) => bittorrentInfoHash(controller.payload.url))
-        .filter((hash): hash is string => hash !== null),
-    );
-    try {
-      const active = await this.rpc('aria2.tellActive', []) as Array<{ gid?: string; infoHash?: string }>;
-      const waiting = await this.rpc('aria2.tellWaiting', [0, 100]) as Array<{ gid?: string; infoHash?: string }>;
-      for (const row of [...active, ...waiting]) {
-        const gid = row.gid;
-        if (!gid || owned.has(gid)) continue;
-        // aria2's magnet-follow GID has the same infohash as the metadata GID
-        // tracked by the controller. Never remove it as an orphan.
-        if (row.infoHash && ownedHashes.has(row.infoHash.toLowerCase())) continue;
-        await this.rpc('aria2.forceRemove', [gid]).catch(() => {});
-      }
-      for (const task of this.tasks.listAll(500)) {
-        if (task.type !== 'download' || task.status !== 'running') continue;
-        if (!this.controllers.has(task.id)) {
-          this.tasks.update(task.id, { status: 'failed', error: '下载进程已丢失', speed: 0 });
+    for (const [kind, engine] of this.engines) {
+      const controllers = [...this.controllers.values()].filter(
+        (controller) => controller.engineKind === kind && !controller.cancelled,
+      );
+      if (controllers.some((controller) => controller.gid === null)) continue;
+      const owned = new Set(
+        controllers.filter((controller) => controller.gid !== null).map((controller) => controller.gid as string),
+      );
+      const ownedHashes = new Set(
+        controllers
+          .map((controller) => bittorrentInfoHash(controller.payload.url))
+          .filter((hash): hash is string => hash !== null),
+      );
+      try {
+        const active = await this.rpc(engine, 'aria2.tellActive', []) as Array<{ gid?: string; infoHash?: string }>;
+        const waiting = await this.rpc(engine, 'aria2.tellWaiting', [0, 100]) as Array<{ gid?: string; infoHash?: string }>;
+        for (const row of [...active, ...waiting]) {
+          const gid = row.gid;
+          if (!gid || owned.has(gid)) continue;
+          if (row.infoHash && ownedHashes.has(row.infoHash.toLowerCase())) continue;
+          await this.rpc(engine, 'aria2.forceRemove', [gid]).catch(() => {});
         }
+      } catch { /* engine may be shutting down */ }
+    }
+    for (const task of this.tasks.listAll(500)) {
+      if (task.type !== 'download' || task.status !== 'running') continue;
+      if (!this.controllers.has(task.id)) {
+        this.tasks.update(task.id, { status: 'failed', error: '下载进程已丢失', speed: 0 });
       }
-    } catch { /* engine may be shutting down */ }
+    }
   }
-
-  private async ensureEngine(): Promise<Engine> {
-    if (this.engine) return this.engine;
-    if (this.engineStarting) return this.engineStarting;
-    this.engineStarting = (async () => {
-      if (!existsSync(this.aria2Binary)) {
-        throw new Error(`未找到 aria2c.exe，请放入 ${this.aria2Binary}`);
+  private async ensureEngine(kind: EngineKind): Promise<Engine> {
+    const existing = this.engines.get(kind);
+    if (existing) return existing;
+    const starting = this.engineStarting.get(kind);
+    if (starting) return starting;
+    const promise = (async () => {
+      const binary = kind === 'next' ? this.aria2NextBinary : this.aria2Binary;
+      if (!existsSync(binary)) {
+        throw new Error(`未找到 ${kind === 'next' ? 'aria2-next.exe' : 'aria2c.exe'}，请放入 ${binary}`);
       }
-      await this.killStaleEngines();
       const low = this.settings.getLowLevel();
       const port = await findFreePort();
       const proxy = await this.startProxy();
       const secret = randomBytes(24).toString('hex');
-      const args = [
+      const stateDir = path.join(this.tempDir, 'aria2-next-state');
+      if (kind === 'next') await mkdir(stateDir, { recursive: true });
+      const common = [
         '--enable-rpc',
         '--rpc-listen-all=false',
         `--http-proxy=http://127.0.0.1:${proxy.port}`,
@@ -954,26 +1201,46 @@ export class DownloaderService {
         `--max-connection-per-server=${low.downloadMaxConnectionsPerServer}`,
         `--bt-max-peers=${low.downloadBtMaxPeers}`,
         `--file-allocation=${this.settings.get('download.fileAllocation')}`,
-        `--disk-cache=${Math.max(1, Math.round(low.downloadDiskCacheBytes / 1024 ** 2))}M`,
         `--bt-enable-lpd=${this.settings.get('download.btLpd')}`,
-        `--enable-dht6=${this.settings.get('download.dht6')}`,
         '--seed-time=0',
         '--summary-interval=0',
         '--console-log-level=warn',
         '--auto-file-renaming=false',
         '--allow-overwrite=true',
       ];
-      const child = spawn(this.aria2Binary, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-      const engine: Engine = { child, port, secret, proxy: proxy.server, proxyPort: proxy.port };
-      this.engine = engine;
+      const args = kind === 'next'
+        ? [
+            ...common,
+            ...(this.settings.get('download.antiLeech')
+              ? [
+                  `--max-upload-limit=${low.downloadMaxUploadLimit}`,
+                  `--seed-ratio=${low.downloadSeedRatio}`,
+                  '--bt-encryption=required',
+                ]
+              : []),
+            `--state-dir=${stateDir}`,
+            ...(this.settings.get('download.antiLeech') && this.peerBlocklistPath()
+              ? [`--bt-peer-blocklist=${this.peerBlocklistPath()}`]
+              : []),
+          ]
+        : [
+            ...common,
+          ];
+      const child = spawn(binary, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+      let stderr = '';
+      child.stderr?.on('data', (chunk: Buffer) => {
+        stderr = (stderr + chunk.toString()).slice(-3000);
+      });
+      const engine: Engine = { kind, child, port, secret, proxy: proxy.server, proxyPort: proxy.port };
+      this.engines.set(kind, engine);
       child.once('exit', () => {
-        if (this.engine === engine) this.engine = null;
+        if (this.engines.get(kind) === engine) this.engines.delete(kind);
         proxy.server.close();
       });
       const started = Date.now();
       while (Date.now() - started < 10_000) {
         try {
-          await this.rpc('aria2.getVersion', []);
+          await this.rpc(engine, 'aria2.getVersion', []);
           this.startReconcileTimer();
           return engine;
         } catch {
@@ -982,33 +1249,51 @@ export class DownloaderService {
       }
       child.kill();
       proxy.server.close();
-      this.engine = null;
-      throw new Error('aria2c RPC 启动超时');
-    })().finally(() => { this.engineStarting = null; });
-    return this.engineStarting;
+      this.engines.delete(kind);
+      throw new Error(`${kind === 'next' ? 'aria2-next' : 'aria2c'} RPC 启动超时 ${stderr}`);
+    })().finally(() => { this.engineStarting.delete(kind); });
+    this.engineStarting.set(kind, promise);
+    return promise;
   }
 
-  private async rpc(method: string, params: unknown[], timeoutMs?: number): Promise<unknown> {
-    const engine = this.engine;
-    if (!engine) throw new Error('下载引擎未启动');
-    const response = await fetch(`http://127.0.0.1:${engine.port}/jsonrpc`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: randomBytes(4).toString('hex'),
-        method,
-        params: [`token:${engine.secret}`, ...params],
-      }),
-      signal: AbortSignal.timeout(
-        timeoutMs ?? this.settings.getLowLevel().downloadRpcTimeoutSeconds * 1_000,
-      ),
-    });
-    const body = await response.json() as { result?: unknown; error?: { message?: string } };
-    if (!response.ok || body.error) throw new Error(body.error?.message ?? `aria2 RPC 失败：${response.status}`);
-    return body.result;
+  private peerBlocklistPath(): string | null {
+    const file = this.antiLeech.blocklistPath;
+    return existsSync(file) ? file : null;
   }
-}
+
+  private async rpc(engine: Engine, method: string, params: unknown[], timeoutMs?: number): Promise<unknown> {
+    const key = `${engine.kind}:${method}:${JSON.stringify(params)}`;
+    const coalesce = READ_ONLY_RPC.has(method);
+    if (coalesce) {
+      const existing = this.rpcInFlight.get(key);
+      if (existing) return existing;
+    }
+    const request = (async () => {
+      const response = await fetch(`http://127.0.0.1:${engine.port}/jsonrpc`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: randomBytes(4).toString('hex'),
+          method,
+          params: [`token:${engine.secret}`, ...params],
+        }),
+        signal: AbortSignal.timeout(
+          timeoutMs ?? this.settings.getLowLevel().downloadRpcTimeoutSeconds * 1_000,
+        ),
+      });
+      const body = await response.json() as { result?: unknown; error?: { message?: string } };
+      if (!response.ok || body.error) throw new Error(body.error?.message ?? `aria2 RPC 失败：${response.status}`);
+      return body.result;
+    })();
+    if (!coalesce) return request;
+    this.rpcInFlight.set(key, request);
+    try {
+      return await request;
+    } finally {
+      this.rpcInFlight.delete(key);
+    }
+  }}
 
 /** Read helpers are exported for the plugin bridge without exposing aria2 details. */
 export async function measureDirectory(root: string): Promise<{ files: number; bytes: number }> {

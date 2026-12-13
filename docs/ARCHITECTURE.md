@@ -1,7 +1,7 @@
 # CloudBox 架构与实现原理 / Architecture & Implementation
 
-> 适用版本：1.0.8  
-> Applies to: 1.0.8
+> 适用版本：1.0.9  
+> Applies to: 1.0.9
 
 ## 目录 / Contents
 
@@ -27,7 +27,7 @@
 
 ## 1. 运行形态
 
-CloudBox 1.0.8 有两种运行形态，共享 core/services 和 SQLite，但入口与部署不同。
+CloudBox 1.0.9 有两种运行形态，共享 core/services 和 SQLite，但入口与部署不同。
 
 ```text
 Electron GUI
@@ -305,7 +305,8 @@ Electron IPC 和 HTTP 路由只做适配，不直接实现业务规则。
 
 ## 7.1 离线下载、任务队列与流量
 
-- `DownloaderService` 负责 aria2c 生命周期、JSON-RPC、并发闸门、BT metadata 后 `followedBy` GID、SSRF 校验和代理。
+- `DownloaderService` 负责双引擎生命周期：HTTP/HTTPS/BT/磁力使用 aria2-next，FTP 使用旧 aria2c；同时管理 JSON-RPC 合并、并发闸门、BT metadata 后 `followedBy` GID、SSRF 校验和代理。
+- 防吸血由 `AntiLeechService` 管理 Peer ID/ipfilter.dat 规则、真实 Peer 进度检测、动态 IP 阻断和审计记录；命中后通过 aria2-next `aria2.setBtPeerBlocklist` 断开。
 - `TaskService` 持久化下载/上传/压缩/解压/查杀任务；服务重启会结束未完成任务，不自动续传。
 - 下载超时、RPC 超时、BT metadata 等待、peers 查询超时均可在底层设置中调整；暂停时长不计入超时。
 - 任务队列通过 `cloudbox:tasks-changed` 事件与轮询同步，上传任务还使用本地队列状态。
@@ -545,7 +546,7 @@ release\CloudBox-Server-<version>-x64.exe
 
 ## CloudBox Architecture & Implementation
 
-> Applies to version: 1.0.8
+> Applies to version: 1.0.9
 
 ### Contents
 
@@ -571,7 +572,7 @@ release\CloudBox-Server-<version>-x64.exe
 
 ### 1. Runtime forms
 
-CloudBox 1.0.8 has two runtime forms; they share core/services and SQLite, but their entry points and deployment differ.
+CloudBox 1.0.9 has two runtime forms; they share core/services and SQLite, but their entry points and deployment differ.
 
 ```text
 Electron GUI
@@ -849,7 +850,8 @@ Electron IPC and HTTP routes only adapt; they do not implement business rules di
 
 #### 7.1 Offline downloads, task queue and traffic
 
-- `DownloaderService` owns the aria2c lifecycle, JSON-RPC, concurrency gate, BT `followedBy` GID tracking, SSRF validation and proxy.
+- `DownloaderService` owns two engines: aria2-next for HTTP/HTTPS/BT/magnet and legacy aria2c for FTP, plus JSON-RPC coalescing, the concurrency gate, BT `followedBy` GID tracking, SSRF validation and proxy.
+- `AntiLeechService` owns Peer-ID/ipfilter.dat rules, real peer-progress checks, dynamic IP blocking and audit records; matches are disconnected through aria2-next `aria2.setBtPeerBlocklist`.
 - `TaskService` persists download/upload/compress/extract/scan tasks; restart ends unfinished tasks without auto-resume.
 - Download, RPC, BT metadata and peers timeouts are configurable in low-level settings; paused time is excluded.
 - The task queue uses the `cloudbox:tasks-changed` event plus polling; uploads also keep local queue state.

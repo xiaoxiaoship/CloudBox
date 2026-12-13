@@ -229,7 +229,7 @@ export interface AdminSettings {
   download: {
     fileAllocation: 'none' | 'trunc';
     btLpd: boolean;
-    dht6: boolean;
+    antiLeech: boolean;
     extraTrackers: string;
     proxyUrl: string;
   };
@@ -471,6 +471,10 @@ export interface CloudboxApi {
     setResources: (input: AdminSettings['resources']) => Promise<Result<AdminSettings>>;
     setCacheCleanup: (input: AdminSettings['cacheCleanup']) => Promise<Result<AdminSettings>>;
     setDownload: (input: AdminSettings['download']) => Promise<Result<AdminSettings>>;
+    getPeerBlocklist: () => Promise<Result<{ rules: number; bytes: number; imported: boolean }>>;
+    getPeerBlocklistRules: () => Promise<Result<{ total: number; rules: string[] }>>;
+    setPeerBlocklist: (text: string) => Promise<Result<{ rules: number; bytes: number; imported: boolean }>>;
+    getPeerBans: () => Promise<Result<Array<{ ip: string; reason: string; client: string; taskId: string; at: number }>>>;
     setDefaultQuota: (input: { bytes: number }) => Promise<Result<AdminSettings>>;
     setAddressMode: (input: { target: 'guest' | 'share'; mode: 'auto' | 'public'; baseUrl?: string }) => Promise<Result<AdminSettings>>;
     resetDefaults: () => Promise<Result<AdminSettings>>;
@@ -648,6 +652,10 @@ export const IPC = {
   resourcesClearCache: 'resources:clear-cache',
   settingsSetPermissions: 'settings:set-permissions',
   settingsSetDownload: 'settings:set-download',
+  settingsGetPeerBlocklist: 'settings:get-peer-blocklist',
+  settingsGetPeerBlocklistRules: 'settings:get-peer-blocklist-rules',
+  settingsSetPeerBlocklist: 'settings:set-peer-blocklist',
+  settingsGetPeerBans: 'settings:get-peer-bans',
   settingsSetScan: 'settings:set-scan',
   settingsSetAi: 'settings:set-ai',
   settingsSetHosting: 'settings:set-hosting',

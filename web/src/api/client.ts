@@ -588,7 +588,7 @@ export const api = {
     return request<{ taskId: string }>(`/api/tasks/${encodeURIComponent(id)}/resume`, { method: 'POST' });
   },
 
-  taskPeers(id: string, signal?: AbortSignal): Promise<{ peers: Array<{ ip: string; port: number; downloadSpeed: number; uploadSpeed: number; client: string; seeder: boolean }>; updatedAt: number }> {
+  taskPeers(id: string, signal?: AbortSignal): Promise<{ peers: Array<{ ip: string; port: number; downloadSpeed: number; uploadSpeed: number; client: string; seeder: boolean; progress?: number; peerId?: string; country?: string; countryCode?: string; blocked?: boolean; blockReason?: string | null }>; updatedAt: number }> {
     return request(`/api/tasks/${encodeURIComponent(id)}/peers`, { signal });
   },
 

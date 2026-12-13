@@ -37,6 +37,7 @@ CloudBox 仅将该 npm 包作为**未修改的运行时依赖**使用，不复�
 | 组件 | 版本 | 许可证 | 用途 |
 |---|---:|---|---|
 | aria2c | 1.37.0-motrix.27 | GPL-2.0 | 离线下载引擎（Motrix DNS/连接恢复补丁），JSON-RPC 仅监听 127.0.0.1 |
+| aria2-next | 3.1.4 | GPL-2.0 | HTTP/HTTPS/BT 离线下载引擎；FTP 仍使用 aria2c |
 | OpenSSL (aria2 build) | bundled | Apache-2.0 | aria2 TLS/HTTPS |
 | 7za | 7zip-bin 5.2.0 | LGPL / unRAR restriction | ZIP/7z 解压与压缩 |
 
@@ -46,9 +47,19 @@ CloudBox 仅将该 npm 包作为**未修改的运行时依赖**使用，不复�
 LICENSE-aria2.txt
 LICENSE-aria2-openssl.txt
 LICENSE-7zip-bin.txt
+NOTICE-aria2-motrix.txt
+NOTICE-aria2-next.txt
 ```
 
-aria2 作为独立子进程运行，CloudBox 不修改其源码。Motrix fork 的来源与补丁说明见 `resources/bin/NOTICE-aria2-motrix.txt`。
+aria2 和 aria2-next 作为独立子进程运行，CloudBox 不修改其源码。来源说明见 `resources/bin/NOTICE-aria2-motrix.txt` 和 `NOTICE-aria2-next.txt`。
+
+## Peer GeoIP
+
+| 组件 | 版本 | 许可证 | 用途 |
+|---|---:|---|---|
+| [`geoip-lite`](https://www.npmjs.com/package/geoip-lite) | 1.4.10 | Apache-2.0 | Peer 归属地解析；包含 MaxMind GeoLite 数据 |
+
+该组件作为未修改的 npm 运行时依赖使用。GeoLite 数据归属 MaxMind；发布时保留 npm 包内许可证与数据声明。
 
 ## Full license texts
 

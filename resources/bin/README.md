@@ -1,4 +1,4 @@
-# frpc
+﻿# frpc
 
 - 版本：v0.72.0（windows_amd64）
 - 来源：https://github.com/fatedier/frp/releases/tag/v0.72.0
@@ -36,6 +36,14 @@
 - OpenSSL 许可证：见 LICENSE-aria2-openssl.txt
 
 启动参数由 downloaderService 管理，不在插件或前端直接拼接。
+## aria2-next
+
+- 版本：3.1.4（Windows x64）
+- 来源：https://github.com/AnInsomniacy/aria2-next/releases/tag/v3.1.4
+- 用途：HTTP/HTTPS/BT 离线下载引擎；FTP 继续使用旧 aria2c
+- 许可证：GPL-2.0（见 LICENSE-aria2.txt，来源说明见 NOTICE-aria2-next.txt）
+- SHA-256：`96807543D0E7661CAA92B053E4713B74FD97FE02958B1061A49D568BD3209EA2`
+
 ## ddns-go
 
 - 版本：6.18.2（Windows x64）
@@ -44,3 +52,4 @@
 - 用途：动态域名解析（DDNS）引擎
 - 许可证：MIT（见同目录 LICENSE-ddns-go.txt）
 - WebUI 仅监听 `127.0.0.1` 随机端口，不暴露公网。
+

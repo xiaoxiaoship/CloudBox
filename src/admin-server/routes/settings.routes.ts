@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from 'express';
+import express, { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import type { CoreServices } from '../../core/container.ts';
 import type { AdminSettings } from '../../shared/ipcTypes.ts';
@@ -136,7 +136,7 @@ export function createAdminSettingsRouter(services: CoreServices, csrf: RequestH
     const input = z.object({
       fileAllocation: z.enum(['none', 'trunc']),
       btLpd: z.boolean(),
-      dht6: z.boolean(),
+      antiLeech: z.boolean().optional().default(true),
       extraTrackers: z.string().max(4000).optional(),
       proxyUrl: z.string().max(500).refine((value) => {
         if (value.trim() === '') return true;
@@ -149,12 +149,42 @@ export function createAdminSettingsRouter(services: CoreServices, csrf: RequestH
     }).parse(req.body);
     services.settings.set('download.fileAllocation', input.fileAllocation, null);
     services.settings.set('download.btLpd', input.btLpd, null);
-    services.settings.set('download.dht6', input.dht6, null);
+    services.settings.set('download.antiLeech', input.antiLeech, null);
     services.settings.set('download.extraTrackers', (input.extraTrackers ?? '').trim(), null);
     services.settings.set('download.proxyUrl', input.proxyUrl.trim(), null);
     res.json(buildAdminSettings(services));
   });
 
+  router.get('/peer-blocklist', (_req, res) => {
+    res.json(services.downloader.peerBlocklistInfo());
+  });
+
+  router.post('/peer-blocklist/file', csrf, express.raw({ type: 'application/octet-stream', limit: '5mb' }), (req, res) => {
+    const text = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+    void services.downloader.importPeerBlocklist(text)
+      .then((result) => res.json({ ...result, ...services.downloader.peerBlocklistInfo() }))
+      .catch((error: unknown) => {
+        res.status(400).json({ message: error instanceof Error ? error.message : String(error) });
+      });
+  });
+
+  router.get('/peer-bans', (_req, res) => {
+    res.json(services.downloader.peerBanInfo());
+  });
+
+  router.get('/peer-blocklist/rules', (req, res) => {
+    const limit = Number(req.query.limit ?? 500);
+    res.json(services.downloader.peerBlocklistRules(Number.isFinite(limit) ? limit : 500));
+  });
+
+  router.post('/peer-blocklist', csrf, (req, res) => {
+    const input = z.object({ text: z.string().max(5 * 1024 * 1024) }).parse(req.body);
+    void services.downloader.importPeerBlocklist(input.text)
+      .then((result) => res.json({ ...result, ...services.downloader.peerBlocklistInfo() }))
+      .catch((error: unknown) => {
+        res.status(400).json({ message: error instanceof Error ? error.message : String(error) });
+      });
+  });
   router.post('/address-mode', csrf, (req, res) => {
     const input = z.object({ target: z.enum(['guest', 'share']), mode: z.enum(['auto', 'public']), baseUrl: z.string().max(500).optional() }).parse(req.body);
     services.settings.set(input.target === 'guest' ? 'guest.addressMode' : 'share.addressMode', input.mode, null);

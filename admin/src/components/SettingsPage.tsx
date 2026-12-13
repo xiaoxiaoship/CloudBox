@@ -38,7 +38,13 @@ export function SettingsPage({
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [backupPending, setBackupPending] = useState(false);
   const [cacheCleanup, setCacheCleanup] = useState({ autoEnabled: false, intervalHours: 24 });
-  const [download, setDownload] = useState<AdminSettings['download']>({ fileAllocation: 'none', btLpd: false, dht6: false, extraTrackers: '', proxyUrl: '' });
+  const [download, setDownload] = useState<AdminSettings['download']>({ fileAllocation: 'none', btLpd: false, antiLeech: true, extraTrackers: '', proxyUrl: '' });
+  const [peerBlocklist, setPeerBlocklist] = useState<{ rules: number; imported: boolean } | null>(null);
+  const [peerBans, setPeerBans] = useState<Array<{ ip: string; reason: string; client: string; taskId: string; at: number }>>([]);
+  const [blocklistPending, setBlocklistPending] = useState(false);
+  const [blocklistRulesOpen, setBlocklistRulesOpen] = useState(false);
+  const [blocklistRules, setBlocklistRules] = useState<{ total: number; rules: string[] } | null>(null);
+  const [blocklistRulesPending, setBlocklistRulesPending] = useState(false);
   const [cachePending, setCachePending] = useState(false);
   const [directoryChange, setDirectoryChange] = useState<{
     kind: 'data' | 'storage' | 'plugins';
@@ -198,7 +204,9 @@ export function SettingsPage({
         setHosting(settings.hosting);
         setMail(settings.mail);
         setCacheCleanup(settings.cacheCleanup);
-        setDownload({ ...settings.download, extraTrackers: settings.download.extraTrackers ?? '', proxyUrl: settings.download.proxyUrl ?? '' });
+        setDownload({ ...settings.download, antiLeech: settings.download.antiLeech ?? true, extraTrackers: settings.download.extraTrackers ?? '', proxyUrl: settings.download.proxyUrl ?? '' });
+        void call(api.settings.getPeerBlocklist()).then((info) => setPeerBlocklist(info)).catch(() => {});
+        void call(api.settings.getPeerBans()).then((list) => setPeerBans(list)).catch(() => {});
       })
       .catch(() => {})
       .finally(() => {
@@ -248,6 +256,39 @@ export function SettingsPage({
       setDownload(settings.download);
       notify('success', '下载引擎设置已保存');
     } catch (cause) { notify('error', errorMessage(cause)); }
+  };
+
+  const importPeerBlocklist = async (file: File): Promise<void> => {
+    setBlocklistPending(true);
+    try {
+      const text = await file.text();
+      const info = await call(api.settings.setPeerBlocklist(text));
+      setPeerBlocklist(info);
+      setBlocklistRules(null);
+      setBlocklistRulesOpen(false);
+      notify('success', 'Peer 黑名单已导入：' + info.rules + ' 条规则');
+    } catch (cause) {
+      notify('error', errorMessage(cause));
+    } finally {
+      setBlocklistPending(false);
+    }
+  };
+
+  const loadPeerBlocklistRules = async (): Promise<void> => {
+    if (blocklistRulesOpen) {
+      setBlocklistRulesOpen(false);
+      return;
+    }
+    setBlocklistRulesPending(true);
+    try {
+      const info = await call(api.settings.getPeerBlocklistRules());
+      setBlocklistRules(info);
+      setBlocklistRulesOpen(true);
+    } catch (cause) {
+      notify('error', errorMessage(cause));
+    } finally {
+      setBlocklistRulesPending(false);
+    }
   };
 
   const exportLogs = async (): Promise<void> => {
@@ -1145,15 +1186,83 @@ export function SettingsPage({
           ))}
         </div>
 
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="text-xs text-slate-400">文件预分配
             <select value={download.fileAllocation} onChange={(event) => setDownload((current) => ({ ...current, fileAllocation: event.target.value as AdminSettings['download']['fileAllocation'] }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-200">
               <option value="none">none（推荐）</option>
               <option value="trunc">trunc</option>
             </select>
           </label>
-          <label className="flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={download.btLpd} onChange={(event) => setDownload((current) => ({ ...current, btLpd: event.target.checked }))} /> BT 局域网发现（LPD）</label>
-          <label className="flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={download.dht6} onChange={(event) => setDownload((current) => ({ ...current, dht6: event.target.checked }))} /> IPv6 DHT</label>
+          <label className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/40 px-3 py-2 text-xs text-slate-400">
+            <input type="checkbox" checked={download.btLpd} onChange={(event) => setDownload((current) => ({ ...current, btLpd: event.target.checked }))} />
+            BT 局域网发现（LPD）
+          </label>
+        </div>
+
+        <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/30 p-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-200">
+                <input type="checkbox" checked={download.antiLeech} onChange={(event) => setDownload((current) => ({ ...current, antiLeech: event.target.checked }))} />
+                启用防吸血（强制加密 / 上传限制 / Peer 黑名单）
+              </label>
+              <p className="mt-1 text-[11px] text-slate-500">引擎已启动时，加密/限速参数在下次下载引擎启动后完全生效。</p>
+            </div>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] ${download.antiLeech ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+              {download.antiLeech ? '已启用' : '已关闭'}
+            </span>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
+            <label className={`inline-flex cursor-pointer items-center rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 transition hover:border-slate-500 ${blocklistPending ? 'pointer-events-none opacity-50' : ''}`}>
+              <input
+                type="file"
+                accept=".dat,.txt"
+                disabled={blocklistPending}
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void importPeerBlocklist(file);
+                  event.target.value = '';
+                }}
+              />
+              导入 ipfilter.dat
+            </label>
+            <span className="text-[11px] text-slate-500">当前 {peerBlocklist?.rules ?? 0} 条规则</span>
+            {blocklistPending ? <span className="text-[11px] text-indigo-300">导入中…</span> : null}
+            <button
+              type="button"
+              onClick={() => void loadPeerBlocklistRules()}
+              disabled={blocklistRulesPending}
+              className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:border-slate-500 disabled:opacity-50"
+            >
+              {blocklistRulesOpen ? '收起当前黑名单' : '查看当前黑名单'}
+            </button>
+          </div>
+          {blocklistRulesOpen ? (
+            <div className="mt-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2">
+              <div className="max-h-48 overflow-auto font-mono text-[10px] leading-5 text-slate-400">
+                {blocklistRules && blocklistRules.rules.length > 0
+                  ? blocklistRules.rules.map((rule) => <div key={rule}>{rule}</div>)
+                  : <div>当前没有规则</div>}
+              </div>
+              <p className="mt-2 text-[10px] text-slate-500">
+                共 {blocklistRules?.total ?? 0} 条，最多显示前 500 条；包含导入规则和自动阻断 IP。
+              </p>
+            </div>
+          ) : null}
+          {peerBans.length > 0 ? (
+            <div className="mt-3 rounded-lg border border-slate-800 p-3 text-xs text-slate-400">
+              <p className="mb-2 font-medium text-slate-200">最近自动阻断</p>
+              <div className="max-h-40 overflow-auto">
+                {peerBans.slice(0, 20).map((ban) => (
+                  <div key={`${ban.taskId}:${ban.ip}:${ban.at}`} className="flex justify-between gap-3 border-t border-slate-800 py-1">
+                    <span className="font-mono">{ban.ip}</span>
+                    <span className="truncate">{ban.client} · {ban.reason}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
         <label className="mt-3 block text-xs text-slate-400">
           附加 Tracker（仅磁力链接，每行一个）
@@ -1919,6 +2028,3 @@ export function SettingsPage({
     </div>
   );
 }
-
-
-

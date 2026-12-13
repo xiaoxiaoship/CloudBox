@@ -10,6 +10,12 @@ interface Peer {
   uploadSpeed: number;
   client: string;
   seeder: boolean;
+  progress?: number;
+  peerId?: string;
+  country?: string;
+  countryCode?: string;
+  blocked?: boolean;
+  blockReason?: string | null;
 }
 
 export function DownloadPeersDialog({ taskId, onClose }: { taskId: string; onClose: () => void }) {
@@ -54,7 +60,7 @@ export function DownloadPeersDialog({ taskId, onClose }: { taskId: string; onClo
   return (
     <DialogShell
       title="BT 节点"
-      description="每 2 秒自动刷新。客户端标识来自 aria2 的 peerId。"
+      description="每 2 秒自动刷新。客户端名称和归属地由 CloudBox 解析；命中防吸血规则的节点会标记为已阻断。"
       onClose={onClose}
       width="lg"
       footer={<button type="button" onClick={onClose} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">关闭</button>}
@@ -64,22 +70,28 @@ export function DownloadPeersDialog({ taskId, onClose }: { taskId: string; onClo
         <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">正在寻找节点...</p>
       ) : (
         <div className="max-h-80 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
-          <table className="w-full text-left text-xs">
+          <table className="w-full table-fixed text-left text-xs">
             <thead className="sticky top-0 bg-slate-50 text-slate-500 dark:bg-slate-900 dark:text-slate-400">
               <tr>
-                <th className="px-3 py-2 font-medium">IP</th>
-                <th className="px-3 py-2 font-medium">下载</th>
-                <th className="px-3 py-2 font-medium">上传</th>
-                <th className="px-3 py-2 font-medium">客户端</th>
+                <th className="w-[30%] px-3 py-2 font-medium">IP</th>
+                <th className="w-[8%] whitespace-nowrap px-3 py-2 font-medium">进度</th>
+                <th className="w-[11%] whitespace-nowrap px-3 py-2 font-medium">下载</th>
+                <th className="w-[11%] whitespace-nowrap px-3 py-2 font-medium">上传</th>
+                <th className="w-[22%] px-3 py-2 font-medium">客户端</th>
+                <th className="w-[9%] px-3 py-2 font-medium">归属地</th>
+                <th className="w-[9%] px-3 py-2 font-medium">状态</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {peers.map((peer) => (
                 <tr key={`${peer.ip}:${peer.port}`}>
-                  <td className="px-3 py-2 font-mono text-[11px]">{peer.ip}:{peer.port}</td>
-                  <td className="px-3 py-2">{formatBytes(peer.downloadSpeed)}/s</td>
-                  <td className="px-3 py-2">{formatBytes(peer.uploadSpeed)}/s</td>
-                  <td className="max-w-[220px] truncate px-3 py-2 font-mono text-[10px] text-slate-500" title={peer.client}>{peer.client || '—'}</td>
+                  <td className="truncate px-3 py-2 font-mono text-[11px]" title={`${peer.ip}:${peer.port}`}>{peer.ip}:{peer.port}</td>
+                  <td className="whitespace-nowrap px-3 py-2">{peer.progress === undefined ? '—' : `${Math.round(peer.progress * 100)}%`}</td>
+                  <td className="whitespace-nowrap px-3 py-2">{formatBytes(peer.downloadSpeed)}/s</td>
+                  <td className="whitespace-nowrap px-3 py-2">{formatBytes(peer.uploadSpeed)}/s</td>
+                  <td className="truncate px-3 py-2 font-mono text-[10px] text-slate-500" title={peer.client}>{peer.client || '—'}</td>
+                  <td className="truncate px-3 py-2 text-[10px] text-slate-500" title={peer.country || '未知'}>{peer.country || '未知'}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-[10px]">{peer.blocked ? <span className="text-rose-500" title={peer.blockReason ?? ''}>已阻断</span> : <span className="text-slate-500">正常</span>}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,6 +1,6 @@
 # 离线下载延迟与超时机制
 
-> 适用于 v1.0.8 及后续版本。
+> 适用于 v1.0.9 及后续版本。
 > 本文记录 CloudBox 离线下载当前的超时设置、重试策略、暂停计时和已知限制。
 
 ## 1. 底层可配置项
@@ -16,6 +16,12 @@
 | `downloadTimeoutSeconds` | 离线下载最大运行时间 | 30 天 | 1 小时–90 天 |
 | `downloadRpcTimeoutSeconds` | aria2 RPC 超时 | 60 秒 | 10–600 秒 |
 | `downloadBtMetadataTimeoutSeconds` | BT metadata 等待 | 12 小时 | 10 分钟–7 天 |
+
+v1.0.9 起：
+
+- HTTP/HTTPS/BT/磁力使用 aria2-next，FTP 使用旧 aria2c。
+- 只读 RPC 并发请求会按 method + 参数合并，减少 peers/状态轮询压力。
+- 防吸血定时检查使用 aria2-next 的真实 Peer progress；检查本身也做了单飞，不会因 RPC 超时无限堆叠。
 
 ### 默认值
 

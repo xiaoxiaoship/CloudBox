@@ -72,7 +72,7 @@ export function createAdminApp(options: AdminAppOptions): Express {
     strictTransportSecurity: false,
     crossOriginEmbedderPolicy: false,
   }));
-  app.use(express.json({ limit: '256kb' }));
+  app.use(express.json({ limit: '5mb' }));
   app.use(createIntranetOnly(options.services.settings, options.services.audit));
 
   if (options.adminAuth !== undefined && options.initToken !== undefined) {

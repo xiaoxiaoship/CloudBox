@@ -908,7 +908,7 @@ export function registerIpc(context: IpcContext): void {
   register(IPC.settingsSetDownload, z.object({
     fileAllocation: z.enum(['none', 'trunc']),
     btLpd: z.boolean(),
-    dht6: z.boolean(),
+    antiLeech: z.boolean().optional().default(true),
     extraTrackers: z.string().max(4000).optional(),
     proxyUrl: z.string().max(500).refine((value) => {
       if (value.trim() === '') return true;
@@ -922,11 +922,25 @@ export function registerIpc(context: IpcContext): void {
     const admin = actor();
     context.services.settings.set('download.fileAllocation', input.fileAllocation, admin.id);
     context.services.settings.set('download.btLpd', input.btLpd, admin.id);
-    context.services.settings.set('download.dht6', input.dht6, admin.id);
+    context.services.settings.set('download.antiLeech', input.antiLeech, admin.id);
     context.services.settings.set('download.extraTrackers', (input.extraTrackers ?? '').trim(), admin.id);
     context.services.settings.set('download.proxyUrl', input.proxyUrl.trim(), admin.id);
     context.services.audit.record({ actorType: 'admin', actorId: admin.id, action: 'settings.download', result: 'success', targetType: 'settings', detail: input });
     return adminSettings();
+  });
+
+  register(IPC.settingsGetPeerBlocklist, z.undefined(), () => context.services.downloader.peerBlocklistInfo());
+  register(IPC.settingsGetPeerBlocklistRules, z.undefined(), () => context.services.downloader.peerBlocklistRules());
+  register(IPC.settingsGetPeerBans, z.undefined(), () => context.services.downloader.peerBanInfo());
+
+  register(IPC.settingsSetPeerBlocklist, z.string().max(5 * 1024 * 1024), async (text) => {
+    const admin = actor();
+    const result = await context.services.downloader.importPeerBlocklist(text);
+    context.services.audit.record({
+      actorType: 'admin', actorId: admin.id, action: 'settings.peer-blocklist',
+      result: 'success', targetType: 'settings', detail: result,
+    });
+    return { ...result, ...context.services.downloader.peerBlocklistInfo() };
   });
 
   register(IPC.settingsSetPermissions, featurePermissionsSchema, (input) => {
