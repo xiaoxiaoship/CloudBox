@@ -8,16 +8,42 @@
 
 @theme {
   --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  /*
+   * 当前组件仍使用 neutral-* 作为深色表面 token，但默认视觉保持 v1.0.9 的
+   * slate 色系（slate-950 #020617、slate-900 #0f172a 等）。只替换默认调色板，
+   * 不改变组件结构和个性化覆盖逻辑。
+   */
+  --color-neutral-500: oklch(55.4% 0.046 257.417);
+  --color-neutral-600: oklch(44.6% 0.043 257.281);
+  --color-neutral-700: oklch(37.2% 0.044 257.287);
+  --color-neutral-800: oklch(27.9% 0.041 260.031);
+  --color-neutral-900: oklch(20.8% 0.042 265.755);
+  --color-neutral-950: oklch(12.9% 0.042 264.695);
 }
 
 :root {
   color-scheme: light;
   --scrollbar-thumb: rgb(203 213 225);
+  --user-ui-opacity: 1;
+  --user-secondary-opacity: 1;
+  --user-secondary-surface-color: #ffffff;
+  --user-base-950: #f8fafc;
+  --user-base-900: #ffffff;
+  --user-base-800: #ffffff;
+  --user-base-100: #f1f5f9;
+  /* 小屏保持可用的最小页面尺寸，不再挤压控件；由浏览器滚动整个页面查看。 */
+  --app-min-width: 360px;
+  --app-min-height: 480px;
 }
 
 .dark {
   color-scheme: dark;
   --scrollbar-thumb: rgb(51 65 85);
+  --user-secondary-surface-color: #0f172a;
+  --user-base-950: #020617;
+  --user-base-900: #0f172a;
+  --user-base-800: #1e293b;
+  --user-base-100: #1e293b;
 }
 
 html,
@@ -26,9 +52,219 @@ body,
   min-height: 100%;
 }
 
+html,
+body,
+#root {
+  min-width: var(--app-min-width);
+  min-height: var(--app-min-height);
+}
+
+@media (max-width: 359.98px), (max-height: 479.98px) {
+  html {
+    overflow: auto;
+  }
+}
+
 body {
-  @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+  @apply bg-slate-50 text-slate-900 antialiased dark:bg-neutral-950 dark:text-slate-100;
   font-family: var(--font-sans);
+}
+
+/* Built-in gradients keep their v1.0.9 palette by default; personalization
+ * only overrides the non-accent stop through these CSS variables. */
+.user-avatar-gradient {
+  background-image: linear-gradient(to bottom right, var(--color-indigo-500), var(--user-gradient-color, #0ea5e9));
+}
+
+.user-quota-gradient {
+  background-image: linear-gradient(to right, var(--color-indigo-200), var(--user-gradient-color, #bae6fd));
+}
+
+.dark .user-quota-gradient {
+  background-image: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--color-indigo-500) 40%, transparent),
+    color-mix(in srgb, var(--user-gradient-color, #38bdf8) 40%, transparent)
+  );
+}
+
+.user-login-gradient {
+  background-image: linear-gradient(
+    to bottom right,
+    var(--color-indigo-50),
+    #ffffff,
+    var(--user-gradient-color, #e0f2fe)
+  );
+}
+
+.dark .user-login-gradient {
+  background-image: linear-gradient(
+    to bottom right,
+    var(--user-gradient-color, #020617),
+    var(--user-gradient-color, #020617),
+    var(--color-indigo-950)
+  );
+}
+
+.user-home-gradient {
+  background-image: linear-gradient(
+    to bottom right,
+    var(--color-indigo-50),
+    #ffffff,
+    var(--user-gradient-color, #e0f2fe)
+  );
+}
+
+.dark .user-home-gradient {
+  background-image: linear-gradient(
+    to bottom right,
+    var(--user-gradient-color, #020617),
+    var(--user-gradient-color, #020617),
+    var(--color-indigo-950)
+  );
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+  opacity: var(--user-ui-opacity);
+}
+
+/* Avoid a flash of the default theme before the admin personalization is applied. */
+html.appearance-boot #root {
+  visibility: hidden !important;
+}
+
+/*
+ * 二级窗口（弹窗、确认框、预览、插件窗口等）单独控制面板表面透明度，
+ * 不再继承一级窗口的 opacity；文字与控件始终完全不透明。
+ * 新增二级窗口必须 createPortal 到 #root 外并加 user-secondary-surface，
+ * 完整外观规范见 docs/APPEARANCE_GUIDE.md。
+ */
+.user-secondary-surface {
+  background-color: color-mix(in srgb, var(--user-secondary-surface-color) calc(var(--user-secondary-opacity) * 100%), transparent) !important;
+}
+
+/*
+ * File preview content panels are opaque, but follow the UI base colour.
+ * They deliberately do not use user-secondary-surface: preview content must
+ * not inherit the secondary-window opacity.
+ */
+.user-preview-surface {
+  background-color: var(--user-base-900) !important;
+}
+
+.user-preview-media-surface {
+  background-color: var(--user-base-800) !important;
+}
+
+.user-preview-surface-inset {
+  background-color: var(--user-base-100) !important;
+}
+
+/*
+ * Account-settings dialogs render outside #root, so their controls need
+ * explicit UI-base surfaces too. Fields use the deepest base tone; example
+ * code blocks use the muted inset tone. Both follow the secondary-window
+ * opacity, matching the admin dialog hierarchy.
+ */
+.user-dialog-field {
+  background-color: color-mix(in srgb, var(--user-base-950) calc(var(--user-secondary-opacity) * 100%), transparent) !important;
+}
+
+.user-dialog-code {
+  background-color: color-mix(in srgb, var(--user-base-900) calc(var(--user-secondary-opacity) * 100%), transparent) !important;
+}
+
+html:not(.dark) .user-dialog-code {
+  background-color: color-mix(in srgb, var(--user-base-100) calc(var(--user-secondary-opacity) * 100%), transparent) !important;
+}
+
+#user-personalization-bg-layer {
+  position: fixed;
+  inset: 0;
+  min-width: var(--app-min-width);
+  min-height: var(--app-min-height);
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+#user-personalization-bg,
+#user-personalization-bg-next {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
+  user-select: none;
+}
+
+#user-personalization-bg[hidden],
+#user-personalization-bg-next[hidden] {
+  display: none;
+}
+
+#user-personalization-mask {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  background-color: color-mix(in srgb, var(--user-base-950) calc(var(--user-mask-opacity, 0.35) * 100%), transparent);
+}
+
+#user-personalization-mask[hidden] {
+  display: none;
+}
+
+/* 可选的统一 UI 底色；未设置时保持原有 white/slate/neutral 背景。 */
+html:not(.dark)[data-user-ui-color] body,
+html:not(.dark)[data-user-ui-color] #root :is([class~="bg-slate-50"], [class~="bg-slate-50/60"]) {
+  background-color: var(--user-base-950) !important;
+}
+html:not(.dark)[data-user-ui-color] #root :is(
+  [class~="bg-white"],
+  [class~="bg-white/85"],
+  [class~="bg-white/90"],
+  [class~="bg-white/95"]
+) {
+  background-color: var(--user-base-900) !important;
+}
+html:not(.dark)[data-user-ui-color] #root [class~="bg-slate-100"] {
+  background-color: var(--user-base-100) !important;
+}
+html.dark[data-user-ui-color] body,
+html.dark[data-user-ui-color] #root :is(
+  [class~="dark:bg-neutral-950"],
+  [class~="dark:bg-neutral-950/80"],
+  [class~="dark:bg-neutral-950/85"]
+) {
+  background-color: var(--user-base-950) !important;
+}
+html.dark[data-user-ui-color] #root :is(
+  [class~="dark:bg-neutral-900"],
+  [class~="dark:bg-neutral-900/90"],
+  [class~="dark:bg-neutral-900/95"]
+) {
+  background-color: var(--user-base-900) !important;
+}
+html.dark[data-user-ui-color] #root [class~="dark:bg-neutral-800"] {
+  background-color: var(--user-base-800) !important;
+}
+
+/* 自定义背景生效时透出页面底层背景；卡片和控件仍保留原有层次。 */
+html.user-has-background #root > div:first-child {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+/* UI 底色规则的选择器优先级高于上面的单类透明规则；有自定义 UI 底色时
+ * 必须明确把外层页面重新置为透明，否则背景图会被 UI 底色盖住。 */
+html.user-has-background[data-user-ui-color] #root > div:first-child {
+  background-color: transparent !important;
+  background-image: none !important;
 }
 
 /* 让滚动条在桌面端更轻量 */

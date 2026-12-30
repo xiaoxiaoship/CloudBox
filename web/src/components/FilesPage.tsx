@@ -13,6 +13,7 @@ import { useAppStore } from '../store/useAppStore.ts';
 import { Breadcrumbs } from './Breadcrumbs.tsx';
 import { AiAssistant } from './AiAssistant.tsx';
 import { ConfirmDialog, PromptDialog } from './Dialog.tsx';
+import { FolderPickerDialog } from './FolderPickerDialog.tsx';
 import { FileTable } from './FileTable.tsx';
 import { Header } from './Header.tsx';
 import {
@@ -48,9 +49,9 @@ type DialogState =
 const PRIMARY_BUTTON =
   'inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50';
 const SECONDARY_BUTTON =
-  'inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800';
+  'inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-neutral-900 dark:text-slate-300 dark:hover:bg-neutral-800';
 const DANGER_BUTTON =
-  'inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-rose-900 dark:bg-slate-900 dark:text-rose-300 dark:hover:bg-rose-950/40';
+  'inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-rose-900 dark:bg-neutral-900 dark:text-rose-300 dark:hover:bg-rose-950/40';
 
 export function FilesPage() {
   const { t } = useTranslation();
@@ -314,7 +315,7 @@ export function FilesPage() {
 
   return (
     <div
-      className="min-h-screen bg-slate-50 dark:bg-slate-950"
+      className="user-home-gradient min-h-screen bg-slate-50 dark:bg-neutral-950"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -336,7 +337,7 @@ export function FilesPage() {
         </div>
 
         <div className="mb-3 flex items-center justify-start">
-          <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder={t('files.searchPlaceholder')} className="w-full max-w-xs rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-900" />
+          <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder={t('files.searchPlaceholder')} className="w-full max-w-xs rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-neutral-900" />
           {searchPending ? <span className="ml-2 text-[11px] text-slate-400">搜索中…</span> : null}
         </div>
 
@@ -356,9 +357,9 @@ export function FilesPage() {
         ) : null}
 
         {hosting?.enabled && hosting.rootPath === currentPath ? (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800 dark:border-indigo-900 dark:bg-neutral-800/40 dark:text-indigo-200">
             <span>{t('files.currentHosting', { url: hosting.url })}</span>
-            <button type="button" onClick={() => void api.disableHosting().then(setHosting).catch(() => {})} className="rounded-lg border border-indigo-300 px-3 py-1 text-xs hover:bg-indigo-100 dark:border-indigo-800 dark:hover:bg-indigo-950">
+            <button type="button" onClick={() => void api.disableHosting().then(setHosting).catch(() => {})} className="rounded-lg border border-indigo-300 px-3 py-1 text-xs hover:bg-indigo-100 dark:border-indigo-800 dark:hover:bg-neutral-900">
               {t('common.cancelDeploy')}
             </button>
           </div>
@@ -390,7 +391,7 @@ export function FilesPage() {
                 ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300'
                 : actionNotice.kind === 'success'
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
-                  : 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-300'
+                  : 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900 dark:bg-neutral-800/40 dark:text-sky-300'
             }`}
           >
             <span className="flex-1">{actionNotice.text}</span>
@@ -409,7 +410,7 @@ export function FilesPage() {
 
         <section
           aria-busy={listingLoading}
-          className={`${archiveEntry ? 'hidden' : ''} overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900`}
+          className={`${archiveEntry ? 'hidden' : ''} overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-neutral-900`}
         >
           <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2">
@@ -566,7 +567,7 @@ export function FilesPage() {
 
       {dragging ? (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-indigo-600/10 p-6 backdrop-blur-[1px]">
-          <div className="rounded-2xl border-2 border-dashed border-indigo-400 bg-white/95 px-8 py-7 text-center shadow-2xl dark:bg-slate-900/95">
+          <div className="rounded-2xl border-2 border-dashed border-indigo-400 bg-white/95 px-8 py-7 text-center shadow-2xl dark:bg-neutral-900/95">
             <UploadIcon className="mx-auto h-9 w-9 text-indigo-500 dark:text-indigo-400" />
             <p className="mt-3 text-sm font-medium text-slate-800 dark:text-slate-100">
               释放鼠标即可上传
@@ -609,26 +610,23 @@ export function FilesPage() {
       ) : null}
 
       {dialog?.kind === 'transfer' ? (
-        <PromptDialog
+        <FolderPickerDialog
           title={dialog.mode === 'copy' ? '复制到' : '移动到'}
           description={
             dialog.mode === 'copy'
-              ? `将选中的 ${dialog.entries.length} 个项目复制到目标文件夹；留空表示网盘根目录。`
-              : `将选中的 ${dialog.entries.length} 个项目移动到目标文件夹；留空表示网盘根目录。`
+              ? `在下方选择目标文件夹，将选中的 ${dialog.entries.length} 个项目复制到当前目录。`
+              : `在下方选择目标文件夹，将选中的 ${dialog.entries.length} 个项目移动到当前目录。`
           }
-          label="目标文件夹路径"
-          initialValue={currentPath}
-          placeholder="例如：归档/2026；留空表示根目录"
-          allowEmpty
+          initialPath={currentPath}
           confirmLabel={dialog.mode === 'copy' ? '开始复制' : '开始移动'}
+          excludePaths={dialog.entries.map((entry) => entry.path)}
           onClose={() => setDialog(null)}
-          onSubmit={async (destination) => {
+          onConfirm={async (destination) => {
             const paths = dialog.entries.map((entry) => entry.path);
             if (dialog.mode === 'copy') await api.copy(paths, destination);
             else await api.move(paths, destination);
             await refresh();
             setSelected([]);
-            setDialog(null);
             setActionNotice({
               kind: 'success',
               text: dialog.mode === 'copy' ? '复制完成' : '移动完成',

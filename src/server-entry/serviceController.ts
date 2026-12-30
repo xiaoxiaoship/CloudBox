@@ -11,11 +11,11 @@ import path from 'node:path';
 import { isPortAvailable, type ServerController } from '../main/serverController.ts';
 import { logger } from '../shared/logger.ts';
 import {
-  ADMIN_WEB_PORT,
   createHeadlessContext,
   disposeHeadlessContext,
   type HeadlessContext,
 } from './context.ts';
+import { ADMIN_WEB_PORT } from '../shared/admin.ts';
 import { killStaleAuxiliaryProcesses } from '../core/services/auxiliaryProcess.ts';
 
 export class HeadlessServiceError extends Error {

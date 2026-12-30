@@ -17,7 +17,7 @@ export function Breadcrumbs({ path, disabled = false, onNavigate }: BreadcrumbsP
         type="button"
         onClick={() => onNavigate('')}
         disabled={disabled}
-        className={`rounded-md px-1.5 py-0.5 transition hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800 ${
+        className={`rounded-md px-1.5 py-0.5 transition hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-neutral-800 ${
           segments.length === 0
             ? 'font-medium text-slate-900 dark:text-slate-100'
             : 'text-slate-500 dark:text-slate-400'
@@ -37,7 +37,7 @@ export function Breadcrumbs({ path, disabled = false, onNavigate }: BreadcrumbsP
               type="button"
               onClick={() => onNavigate(target)}
               disabled={disabled}
-              className={`max-w-[10rem] truncate rounded-md px-1.5 py-0.5 transition hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800 ${
+              className={`max-w-[10rem] truncate rounded-md px-1.5 py-0.5 transition hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-neutral-800 ${
                 isLast
                   ? 'font-medium text-slate-900 dark:text-slate-100'
                   : 'text-slate-500 dark:text-slate-400'

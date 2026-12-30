@@ -1,0 +1,32 @@
+{
+  "name": "mkv-preview",
+  "version": "1.0.0",
+  "description": "为网盘用户提供 MKV 在线预览：H.264/AAC 无损转封装为 MP4，支持 Range 播放；其他编码默认提示下载观看。",
+  "author": "CloudBox",
+  "previews": [".mkv"],
+  "binaryPreviews": [".mkv"],
+  "scopes": ["file.preview"],
+  "config": {
+    "ffmpegPath": {
+      "type": "string",
+      "default": "ffmpeg",
+      "label": "ffmpeg 可执行文件"
+    },
+    "ffprobePath": {
+      "type": "string",
+      "default": "ffprobe",
+      "label": "ffprobe 可执行文件"
+    },
+    "allowTranscode": {
+      "type": "boolean",
+      "default": true,
+      "label": "允许服务端转码（当前默认开启）",
+      "description": "仅 H.264/AAC 可直接无损转封装；HEVC/FLAC 等不兼容编码会在服务器端转码为 H.264/AAC。"
+    },
+    "maxConcurrent": {
+      "type": "number",
+      "default": 1,
+      "label": "最大并发预览任务数"
+    }
+  }
+}

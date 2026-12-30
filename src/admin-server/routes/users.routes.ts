@@ -135,6 +135,27 @@ export function createAdminUsersRouter(
     } catch (error) { failure(error, res); }
   });
 
+  router.get('/:userId/sessions', (req, res) => {
+    try {
+      const input = idSchema.parse({ userId: Number(req.params.userId) });
+      res.json(adminUsers.onlineSessions(input.userId));
+    } catch (error) { failure(error, res); }
+  });
+
+  router.delete('/:userId/sessions/:sessionId', csrf, (req, res) => {
+    try {
+      const input = z.object({
+        userId: z.number().int().positive(),
+        sessionId: z.string().regex(/^[a-f0-9]{16,128}$/i),
+      }).parse({ userId: Number(req.params.userId), sessionId: String(req.params.sessionId ?? '') });
+      if (!adminUsers.revokeSession(input.userId, input.sessionId, actor(res))) {
+        res.status(404).json({ code: 'SESSION_NOT_FOUND', message: '会话不存在或已失效' });
+        return;
+      }
+      res.status(204).end();
+    } catch (error) { failure(error, res); }
+  });
+
   router.delete('/:userId', csrf, async (req, res) => {
     try {
       const input = removeSchema.parse({ ...req.body, userId: Number(req.params.userId) });

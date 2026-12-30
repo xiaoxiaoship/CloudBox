@@ -44,12 +44,16 @@ describe('database connection & migrations', () => {
         '016_avatar_limit.sql',
         '017_plugin_user_meta.sql',
         '018_policy_count_baselines.sql',
+        '019_traffic.sql',
+        '020_traffic_networks.sql',
+        '021_traffic_sources.sql',
+        '022_traffic_plugins.sql',
       ]);
-      assert.equal(first.version, 18);
+      assert.equal(first.version, 22);
 
       const second = migrate(db);
       assert.deepEqual(second.applied, []);
-      assert.equal(second.version, 18);
+      assert.equal(second.version, 22);
 
       const tables = db
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -68,6 +72,7 @@ describe('database connection & migrations', () => {
         'user_hosting',
         'schema_migrations',
         'admin_sessions',
+        'traffic_hourly',
       ]) {
         assert.ok(names.includes(expected), `缺少表 ${expected}`);
       }
@@ -88,7 +93,7 @@ describe('database connection & migrations', () => {
       assert.equal(map.get('server.online'), 'false');
       assert.equal(map.get('server.port'), '8686');
       assert.equal(map.get('upload.maxFileBytes'), '2147483648');
-      assert.equal(db.pragma('user_version', { simple: true }), 18);
+      assert.equal(db.pragma('user_version', { simple: true }), 22);
     } finally {
       closeDatabase(db);
     }

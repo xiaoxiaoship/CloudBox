@@ -1,0 +1,36 @@
+{
+  "name": "示例个性化",
+  "description": "远端当前配置：自动主题色、深浅双背景、中文自定义字体、窗口不透明度与背景蒙版",
+  "enabled": true,
+  "accentColorDark": "#16a394",
+  "accentColorLight": "#16a394",
+  "accentColorAuto": true,
+  "opacity": 0.86,
+  "opacitySecondary": 0.96,
+  "uiColorDark": "#0a0a0a",
+  "uiColorLight": "#f8fafc",
+  "uiColorAuto": false,
+  "gradients": {
+    "auto": false,
+    "colorDark": "",
+    "colorLight": ""
+  },
+  "maskEnabled": true,
+  "maskOpacity": 0.4,
+  "maskBlur": 1,
+  "assets": {
+    "background-dark": {
+      "file": "background-dark.jpg",
+      "name": "142839288_p4.jpg"
+    },
+    "background-light": {
+      "file": "background-light.jpg",
+      "name": "142839288_p2.jpg"
+    },
+    "font": {
+      "file": "font.ttf",
+      "name": "荆南波波黑-Bold.ttf"
+    }
+  },
+  "imageAuthor": "こうこうや"
+}

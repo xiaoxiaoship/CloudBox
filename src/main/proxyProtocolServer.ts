@@ -27,6 +27,7 @@ export function parseProxyV2Source(buffer: Buffer): string | null {
 
 export interface ProxySocket extends Socket {
   realIp?: string;
+  viaFrp?: boolean;
 }
 
 function normalizeIp(value: string | undefined): string {
@@ -54,7 +55,7 @@ export class ProxyProtocolServer {
   private readonly options: ProxyOptions;
   private server: NetServer | null = null;
   private readonly sockets = new Set<Socket>();
-  private readonly pendingIps = new Map<number, string>();
+  private readonly pendingIps = new Map<number, { ip: string; viaFrp: boolean }>();
 
   constructor(options: ProxyOptions) {
     this.options = options;
@@ -62,9 +63,10 @@ export class ProxyProtocolServer {
       const port = internal.remotePort ?? -1;
       let attempts = 0;
       const applyIp = (): void => {
-        const ip = this.pendingIps.get(port);
-        if (ip) {
-          (internal as ProxySocket).realIp = ip;
+        const pending = this.pendingIps.get(port);
+        if (pending) {
+          (internal as ProxySocket).realIp = pending.ip;
+          (internal as ProxySocket).viaFrp = pending.viaFrp;
           this.pendingIps.delete(port);
           return;
         }
@@ -120,18 +122,18 @@ export class ProxyProtocolServer {
       settled = true;
       socket.off('data', onData);
       socket.unshift(buffer);
-      this.forwardViaInternal(socket, remote);
+      this.forwardViaInternal(socket, remote, false);
     }, this.options.proxyTimeoutMs ?? 3_000);
     timeout.unref?.();
 
-    const finish = (realIp: string, rest: Buffer): void => {
+    const finish = (realIp: string, rest: Buffer, viaFrp: boolean): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
       socket.off('data', onData);
       socket.setTimeout(0);
       if (rest.length > 0) socket.unshift(rest);
-      this.forwardViaInternal(socket, realIp);
+      this.forwardViaInternal(socket, realIp, viaFrp);
     };
 
     const onData = (chunk: Buffer): void => {
@@ -139,24 +141,24 @@ export class ProxyProtocolServer {
       if (buffer.length < 16) return;
 
       if (!buffer.subarray(0, 12).equals(SIGNATURE)) {
-        finish(remote, buffer);
+        finish(remote, buffer, false);
         return;
       }
 
       const versionCommand = buffer[12] ?? 0;
       if ((versionCommand >> 4) !== 2) {
-        finish(remote, buffer);
+        finish(remote, buffer, false);
         return;
       }
       const length = buffer.readUInt16BE(14);
       if (length > 65_535) {
-        finish(remote, buffer);
+        finish(remote, buffer, false);
         return;
       }
       if (buffer.length < 16 + length) return;
 
       const realIp = parseProxyV2Source(buffer) ?? remote;
-      finish(realIp, buffer.subarray(16 + length));
+      finish(realIp, buffer.subarray(16 + length), true);
     };
 
     socket.on('data', onData);
@@ -173,7 +175,7 @@ export class ProxyProtocolServer {
     this.options.expressServer.emit('connection', socket);
   }
 
-  private forwardViaInternal(socket: ProxySocket, realIp: string): void {
+  private forwardViaInternal(socket: ProxySocket, realIp: string, viaFrp: boolean): void {
     const address = this.options.expressServer.address();
     if (!address || typeof address !== 'object') {
       socket.destroy();
@@ -182,7 +184,7 @@ export class ProxyProtocolServer {
     socket.pause();
     const internal = connect(address.port, '127.0.0.1') as ProxySocket;
     internal.once('connect', () => {
-      this.pendingIps.set(internal.localPort ?? -1, normalizeIp(realIp));
+      this.pendingIps.set(internal.localPort ?? -1, { ip: normalizeIp(realIp), viaFrp });
       setTimeout(() => {
         socket.pipe(internal);
         internal.pipe(socket);

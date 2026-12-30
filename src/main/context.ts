@@ -68,6 +68,7 @@ export function createMainContext(): MainContext {
     pluginExecPath: process.execPath,
     secretPath: path.join(dataDir, 'ai-secret.key'),
     secretLegacyPath: path.join(storageRoot, '.ai-secret'),
+    diskMetrics: true,
   });
 
   const adminUsers = new AdminUserService({
@@ -195,5 +196,6 @@ export function createMainContext(): MainContext {
 export function disposeMainContext(context: MainContext): void {
   context.automation.dispose();
   void context.services.ddns.stop().catch(() => {});
+  context.services.traffic.dispose();
   closeDatabase(context.services.db);
 }

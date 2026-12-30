@@ -1,3 +1,5 @@
+import { notifyUserAppearanceChanged, reapplyUserPersonalizationBackground } from './personalization.ts';
+
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
 
@@ -44,8 +46,10 @@ export function applyTheme(theme: ThemePreference): ResolvedTheme {
 
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute('content', resolved === 'dark' ? '#020617' : '#f8fafc');
+  meta.setAttribute('content', resolved === 'dark' ? '#020617' : '#f8fafc');
   }
+  reapplyUserPersonalizationBackground();
+  notifyUserAppearanceChanged();
 
   return resolved;
 }

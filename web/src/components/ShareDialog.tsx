@@ -76,7 +76,7 @@ export function ShareDialog({ entry, onClose }: { entry: FileEntry; onClose: () 
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-neutral-800"
             >
               {t('common.close')}
             </button>
@@ -97,7 +97,7 @@ export function ShareDialog({ entry, onClose }: { entry: FileEntry; onClose: () 
               type="button"
               onClick={onClose}
               disabled={pending}
-              className="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-neutral-800"
             >
               {t('common.cancel')}
             </button>
@@ -127,7 +127,7 @@ export function ShareDialog({ entry, onClose }: { entry: FileEntry; onClose: () 
             value={duration}
             onChange={(event) => setDuration(Number(event.target.value))}
             disabled={pending || share !== null}
-            className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:opacity-70 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:ring-indigo-950/60"
+            className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:opacity-70 dark:border-slate-700 dark:bg-neutral-950 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:ring-indigo-950/60"
           >
             {DURATION_OPTIONS.map((seconds) => (
               <option key={seconds} value={seconds}>
@@ -151,7 +151,7 @@ export function ShareDialog({ entry, onClose }: { entry: FileEntry; onClose: () 
                 readOnly
                 value={share.url}
                 onFocus={(event) => event.target.select()}
-                className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+                className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-700 outline-none dark:border-slate-700 dark:bg-neutral-950 dark:text-slate-300"
               />
               <button
                 type="button"

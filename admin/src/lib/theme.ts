@@ -1,5 +1,7 @@
 export type AdminTheme = 'dark' | 'light' | 'system';
 
+import { reapplyAdminPersonalizationBackground } from './personalization.ts';
+
 const KEY = 'cloudbox.admin.theme';
 
 export function readAdminTheme(): AdminTheme {
@@ -40,6 +42,7 @@ export function applyAdminTheme(theme: AdminTheme): void {
   document.documentElement.classList.toggle('theme-light', resolved === 'light');
   document.documentElement.dataset.theme = resolved;
   document.documentElement.dataset.themePreference = theme;
+  reapplyAdminPersonalizationBackground();
 }
 
 export function saveAdminTheme(theme: AdminTheme): void {

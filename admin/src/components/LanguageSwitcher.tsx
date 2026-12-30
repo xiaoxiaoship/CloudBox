@@ -10,7 +10,7 @@ export function LanguageSwitcher() {
       onChange={(event) => {
         void i18n.changeLanguage(event.target.value).then(() => window.location.reload());
       }}
-      className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-300 outline-none"
+      className="rounded-lg border border-slate-700 bg-neutral-950 px-2 py-1 text-xs text-slate-300 outline-none"
     >
       <option value="zh-CN">中文</option>
       <option value="en-US">English</option>

@@ -3,13 +3,6 @@ import type { SecretBox } from '../security/secretBox.ts';
 import { maskSecret } from '../security/secretBox.ts';
 import type { SettingsService } from './settingsService.ts';
 
-export const DDNS_PROVIDERS: Array<{ id: DdnsProvider; name: string }> = [
-  { id: 'alidns', name: '阿里云' },
-  { id: 'tencentcloud', name: '腾讯云' },
-  { id: 'cloudflare', name: 'Cloudflare' },
-  { id: 'huaweicloud', name: '华为云' },
-];
-
 export interface DdnsConfig {
   provider: DdnsProvider;
   secretId: string;

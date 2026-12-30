@@ -2,22 +2,107 @@
 
 @theme {
   --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  /*
+   * 当前组件仍使用 neutral-* 作为深色表面 token，但默认视觉保持 v1.0.9 的
+   * slate 色系（slate-950 #020617、slate-900 #0f172a 等）。只替换默认调色板，
+   * 不改变组件结构和个性化覆盖逻辑。
+   */
+  --color-neutral-500: oklch(55.4% 0.046 257.417);
+  --color-neutral-600: oklch(44.6% 0.043 257.281);
+  --color-neutral-700: oklch(37.2% 0.044 257.287);
+  --color-neutral-800: oklch(27.9% 0.041 260.031);
+  --color-neutral-900: oklch(20.8% 0.042 265.755);
+  --color-neutral-950: oklch(12.9% 0.042 264.695);
 }
 
 :root {
   color-scheme: dark;
+  /* 宽度不足时保留最小可用宽度；侧栏/顶栏固定，只有右侧内容区滚动。 */
+  --app-min-width: 1320px;
+  --admin-ui-opacity: 1;
+  --admin-secondary-opacity: 1;
+  --admin-surface-950: #020617;
+  --admin-surface-900: #0f172a;
+  --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
 }
 
 html,
 body,
 #root {
   height: 100%;
+  min-width: var(--app-min-width);
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+}
+
+/* Avoid a flash of the default theme before the admin personalization is applied. */
+html.appearance-boot #root {
+  visibility: hidden !important;
+}
+
+#admin-personalization-bg-layer {
+  position: fixed;
+  inset: 0;
+  min-width: var(--app-min-width);
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+#admin-personalization-bg,
+#admin-personalization-bg-next {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
+  user-select: none;
+}
+
+#admin-personalization-bg[hidden],
+#admin-personalization-bg-next[hidden] {
+  display: none;
+}
+
+#admin-personalization-mask {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  background-color: color-mix(in srgb, var(--admin-surface-950) calc(var(--admin-mask-opacity, 0.35) * 100%), transparent);
+}
+
+#admin-personalization-mask[hidden] {
+  display: none;
+}
+
+/* 有背景图时让管理端外壳的底色透出背景；卡片、按钮等仍有自己的层次。 */
+html.admin-has-background #root > div:first-child {
+  background-color: transparent !important;
+}
+
+/* 浅色模式的 #root 有一层不透明底色；启用自定义背景时也要去掉，否则会盖住背景图。 */
+html.admin-has-background #root {
+  background: transparent !important;
+}
+
+/* 登录/初始化页的渐变底色同样让位给自定义背景图。 */
+html.admin-has-background .admin-auth-bg {
+  background-image: none !important;
 }
 
 body {
-  @apply bg-slate-950 text-slate-100 antialiased;
+  @apply bg-neutral-950 text-slate-100 antialiased;
+  background-color: var(--admin-surface-950);
   font-family: var(--font-sans);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 * {
@@ -62,16 +147,48 @@ html.theme-light .admin-auth-bg {
   background-image: linear-gradient(to bottom right, #eef2f7, #ffffff, #eef2ff);
 }
 
-html.theme-light body { background: #eef2f7; }
-html.theme-light { color-scheme: light; }
+/* Built-in gradients stay on their original utility class; only the partner
+ * colour comes from personalization (JS variables override these fallbacks). */
+.admin-avatar-gradient {
+  background-image: linear-gradient(to bottom right, var(--color-indigo-500), var(--admin-gradient-color, #0ea5e9));
+}
+
+.admin-setup-bg {
+  background-image: linear-gradient(
+    to bottom right,
+    var(--admin-gradient-color, #020617),
+    var(--admin-gradient-color, #020617),
+    var(--color-indigo-950)
+  );
+}
+
+html.theme-light .admin-setup-bg {
+  background-image: linear-gradient(
+    to bottom right,
+    var(--admin-gradient-color, #eef2f7),
+    #ffffff,
+    var(--color-indigo-50)
+  );
+}
+
+html.admin-has-background .admin-setup-bg {
+  background-image: none !important;
+}
+
+html.theme-light body { background: var(--admin-surface-950); }
+html.theme-light {
+  color-scheme: light;
+  --admin-surface-950: #f8fafc;
+  --admin-surface-900: #ffffff;
+}
 html.theme-light #root { filter: none; background: #f8fafc; color: #0f172a; }
 html.theme-light * { scrollbar-color: #cbd5e1 transparent; }
 html.theme-light input, html.theme-light select { color-scheme: light; }
-html.theme-light #root [class*="bg-slate-950"] { background-color: #f8fafc !important; }
-html.theme-light #root .fixed.inset-0[class*="bg-slate-950"] { background-color: rgba(15, 23, 42, 0.35) !important; }
-html.theme-light #root [class*="bg-slate-900"] { background-color: #ffffff !important; }
-html.theme-light #root [class*="bg-slate-800"] { background-color: #f1f5f9 !important; }
-html.theme-light #root [class*="bg-slate-700"] { background-color: #e2e8f0 !important; }
+html.theme-light #root [class*="bg-neutral-950"] { background-color: #f8fafc !important; }
+html.theme-light #root .fixed.inset-0[class*="bg-neutral-950"] { background-color: rgba(15, 23, 42, 0.35) !important; }
+html.theme-light #root [class*="bg-neutral-900"] { background-color: #ffffff !important; }
+html.theme-light #root [class*="bg-neutral-800"] { background-color: #f1f5f9 !important; }
+html.theme-light #root [class*="bg-neutral-700"] { background-color: #e2e8f0 !important; }
 html.theme-light #root [class*="border-slate-800"], html.theme-light #root [class*="border-slate-700"], html.theme-light #root [class*="border-slate-600"] { border-color: #e2e8f0 !important; }
 html.theme-light #root [class*="divide-slate-800"] > * + * { border-color: #e2e8f0 !important; }
 html.theme-light #root [class*="text-slate-100"], html.theme-light #root [class*="text-slate-200"] { color: #0f172a !important; }
@@ -89,3 +206,84 @@ html.theme-light #root [class*="text-amber-200"], html.theme-light #root [class*
 html.theme-light #root [class*="text-emerald-200"], html.theme-light #root [class*="text-emerald-300"] { color: #047857 !important; }
 html.theme-light #root [class*="text-indigo-200"], html.theme-light #root [class*="text-indigo-300"] { color: #3730a3 !important; }
 html.theme-light #root [class*="text-sky-300"] { color: #0369a1 !important; }
+
+/*
+ * UI 底色同时覆盖 body 和空白画布，与用户 Web 保持一致。
+ * 这样背景图片尚未加载完成时，空白区域先显示手动回退底色（或取色完成后的底色），
+ * 而不是退回主题默认底板；有背景图时 #root 仍由上方规则保持透明。
+ */
+html[data-admin-ui-color] body {
+  background-color: var(--admin-surface-950) !important;
+}
+html[data-admin-ui-color]:not(.admin-has-background) #root {
+  background-color: var(--admin-surface-950) !important;
+}
+
+/* 自定义主题色生效时，浅色模式的固定靛蓝覆盖也跟随主题色。 */
+html.theme-light[data-admin-accent] #root [class*="bg-indigo-950"] {
+  background-color: var(--color-indigo-50) !important;
+}
+html.theme-light[data-admin-accent] #root [class*="text-indigo-200"],
+html.theme-light[data-admin-accent] #root [class*="text-indigo-300"] {
+  color: var(--color-indigo-700) !important;
+}
+
+/*
+ * 窗口透明度只作用于面板表面，文字和控件保持不透明。
+ * 统一由不透明度滑杆替换原来的设计透明度，因此 100% 时面板真正不透明，
+ * 低不透明度时背景图透过面板显示。一级窗口与二级及以上窗口互不叠加。
+ * 新增二级窗口/浮层必须加 admin-secondary-surface，遮罩加 admin-backdrop；
+ * 主题色、UI 底色、背景与蒙版规范见 docs/APPEARANCE_GUIDE.md。
+ */
+html.admin-surface-opacity #root :is(
+  [class~="bg-neutral-950"],
+  [class~="bg-neutral-950/30"],
+  [class~="bg-neutral-950/40"],
+  [class~="bg-neutral-950/50"],
+  [class~="bg-neutral-950/60"],
+  [class~="bg-neutral-950/70"]
+):not(.admin-backdrop) {
+  background-color: color-mix(in srgb, var(--admin-surface-950) calc(var(--admin-ui-opacity) * 100%), transparent) !important;
+}
+
+html.admin-surface-opacity #root :is(
+  [class~="bg-neutral-900"],
+  [class~="bg-neutral-900/30"],
+  [class~="bg-neutral-900/60"],
+  [class~="bg-neutral-900/80"]
+):not(.admin-backdrop) {
+  background-color: color-mix(in srgb, var(--admin-surface-900) calc(var(--admin-ui-opacity) * 100%), transparent) !important;
+}
+
+/* 二级窗口（弹窗、确认框、提示、流量详情）使用独立的不透明度。 */
+html.admin-surface-opacity #root .admin-secondary-surface.admin-secondary-surface {
+  background-color: color-mix(in srgb, var(--admin-surface-900) calc(var(--admin-secondary-opacity) * 100%), transparent) !important;
+}
+
+html.admin-surface-opacity #root .admin-secondary-surface :is(
+  [class~="bg-neutral-950"],
+  [class~="bg-neutral-950/30"],
+  [class~="bg-neutral-950/40"],
+  [class~="bg-neutral-950/50"],
+  [class~="bg-neutral-950/60"],
+  [class~="bg-neutral-950/70"]
+) {
+  background-color: color-mix(in srgb, var(--admin-surface-950) calc(var(--admin-secondary-opacity) * 100%), transparent) !important;
+}
+
+html.admin-surface-opacity #root .admin-secondary-surface :is(
+  [class~="bg-neutral-900"],
+  [class~="bg-neutral-900/30"],
+  [class~="bg-neutral-900/60"],
+  [class~="bg-neutral-900/80"]
+) {
+  background-color: color-mix(in srgb, var(--admin-surface-900) calc(var(--admin-secondary-opacity) * 100%), transparent) !important;
+}
+
+/*
+ * 主界面外壳必须保持透明，让背景图在内容区空白处完整显示。
+ * 上面的面板透明度规则优先级更高，这里用更明确的组合选择器把外壳底色还原为透明。
+ */
+html.admin-surface-opacity.admin-has-background #root > div:first-child {
+  background-color: transparent !important;
+}

@@ -36,6 +36,7 @@ export interface LocalScanOptions {
   maxFileBytes: number;
   maxScanBytes: number;
   timeoutMs: number;
+  signal?: AbortSignal;
 }
 
 export interface LocalScanner {
@@ -108,39 +109,84 @@ function resolveClamscanBinary(localPath: string): string | null {
   return null;
 }
 
+export function parseClamscanOutput(stdout: string): { infected: boolean; viruses: string[] } {
+  const viruses: string[] = [];
+  for (const rawLine of stdout.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const found = /^.+?:\s+(.+?)\s+FOUND$/.exec(line);
+    if (found !== null && found[1] !== undefined) {
+      const name = found[1].trim();
+      if (name !== '' && !viruses.includes(name)) viruses.push(name);
+    }
+  }
+  return { infected: viruses.length > 0, viruses };
+}
+
 const defaultLocalScanner: LocalScanner = {
-  async scan(filePath, localPath) {
+  scan(filePath, localPath, options) {
     const binary = resolveClamscanBinary(localPath);
     if (binary === null) {
-      throw new Error('未在配置的 ClamAV 目录中找到 clamscan/clamdscan');
+      return Promise.reject(new Error('未在配置的 ClamAV 目录中找到 clamscan/clamdscan'));
     }
+    if (options?.signal?.aborted) {
+      return Promise.reject(new Error('ClamAV 扫描已取消'));
+    }
+    return new Promise<LocalScanResult>((resolve, reject) => {
+      const isClamdscan = /^clamdscan(?:\.exe)?$/i.test(path.basename(binary));
+      const args = isClamdscan
+        ? ['--no-summary', '--stdout', filePath]
+        : ['--no-summary', '--stdout', '--remove=no', '--scan-archive=yes', '-r', filePath];
+      let settled = false;
+      let stdout = '';
+      let stderr = '';
+      const child = spawn(binary, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      const signal = options?.signal;
+      let timer: NodeJS.Timeout | null = null;
 
-    const module = (await import('clamscan')) as unknown as {
-      default?: new () => {
-        init: (options: Record<string, unknown>) => Promise<{
-          isInfected: (target: string) => Promise<{
-            isInfected: boolean;
-            viruses?: string[];
-          }>;
-        }>;
+      const finish = (error: Error | null, infected = false, viruses: string[] = []): void => {
+        if (settled) return;
+        settled = true;
+        if (timer !== null) clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        if (error !== null) reject(error);
+        else resolve({ infected, details: { viruses } });
       };
-    };
-    const NodeClam = module.default;
-    if (NodeClam === undefined) throw new Error('clamscan 模块加载失败');
-
-    const scanner = await new NodeClam().init({
-      preference: 'clamscan',
-      clamscan: { path: binary, active: true, scanArchives: true },
-      clamdscan: { active: false },
+      const onAbort = (): void => {
+        child.kill();
+        finish(new Error('ClamAV 扫描已取消'));
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      timer = setTimeout(() => {
+        child.kill();
+        finish(new Error('ClamAV 扫描超时'));
+      }, options?.timeoutMs ?? 300_000);
+      timer.unref?.();
+      child.stdout?.on('data', (chunk: Buffer) => {
+        if (stdout.length < 65_536) stdout += chunk.toString('utf8');
+      });
+      child.stderr?.on('data', (chunk: Buffer) => {
+        if (stderr.length < 4_096) stderr += chunk.toString('utf8');
+      });
+      child.once('error', (error) => finish(error));
+      child.once('close', (code) => {
+        if (settled) return;
+        const parsed = parseClamscanOutput(stdout);
+        if (code === 0) {
+          finish(null, parsed.infected, parsed.viruses);
+        } else if (code === 1) {
+          finish(null, true, parsed.viruses);
+        } else {
+          finish(new Error(`ClamAV 扫描失败（退出码 ${code ?? 'unknown'}）${stderr.trim() ? `：${stderr.trim()}` : ''}`));
+        }
+      });
     });
-    const result = await scanner.isInfected(filePath);
-    return { infected: result.isInfected, details: { viruses: result.viruses ?? [] } };
   },
 };
 
-async function sha256File(filePath: string): Promise<string> {
+async function sha256File(filePath: string, signal?: AbortSignal): Promise<string> {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(filePath)) {
+    if (signal?.aborted) throw new Error('ClamAV 扫描已取消');
     hash.update(chunk as Buffer);
   }
   return hash.digest('hex');
@@ -251,8 +297,12 @@ export class ScanService {
     target: DownloadTarget,
     ctx: RequestContext,
   ): Promise<void> {
+    const queued = this.tasks.getForUser(taskId, user.id);
+    if (queued === null || queued.status === 'cancelled' || queued.status === 'paused') return;
     this.tasks.update(taskId, { status: 'scanning', queuePosition: null });
     const mode = this.settings.get('scan.mode');
+    let cancelled = false;
+    let localAbort: AbortController | null = null;
 
     try {
       let result: ScanResult;
@@ -271,20 +321,27 @@ export class ScanService {
       } else {
         const localPath = this.settings.get('scan.local_path').trim();
         if (!localPath) throw new Error('未配置 ClamAV 目录');
+        localAbort = new AbortController();
+        this.tasks.registerCancel(taskId, () => {
+          cancelled = true;
+          localAbort?.abort();
+        });
         const local = await this.localScanner.scan(target.absolutePath, localPath, {
           maxFileBytes: this.settings.get('scan.localMaxBytes'),
           maxScanBytes: this.settings.get('scan.localMaxBytes'),
           timeoutMs: this.settings.get('scan.localTimeoutSeconds') * 1_000,
+          signal: localAbort.signal,
         });
+        if (cancelled || this.tasks.getForUser(taskId, user.id)?.status === 'cancelled') return;
         result = {
           status: local.infected ? 'infected' : 'clean',
-          sha256: await sha256File(target.absolutePath),
+          sha256: await sha256File(target.absolutePath, localAbort.signal),
           engine: 'clamav',
           details: local.details ?? null,
         };
       }
 
-      if (this.tasks.getForUser(taskId, user.id)?.status === 'cancelled') return;
+      if (cancelled || this.tasks.getForUser(taskId, user.id)?.status === 'cancelled') return;
       const status: ScanStatus = result.status;
       const scannedAt = this.now();
       this.scans.upsert({
@@ -321,6 +378,7 @@ export class ScanService {
         detail: { status: result.status, engine: result.engine, sha256: result.sha256 },
       });
     } catch (error) {
+      if (cancelled || this.tasks.getForUser(taskId, user.id)?.status === 'cancelled') return;
       const message = error instanceof Error ? error.message : String(error);
       // 重新扫描失败时不能覆盖之前已确认的 infected 结论，否则会意外解锁下载。
       const previous = this.scans.get(user.id, target.relativePath);
@@ -348,6 +406,8 @@ export class ScanService {
         requestId: ctx.requestId ?? null,
         detail: { message },
       });
+    } finally {
+      this.tasks.unregisterCancel(taskId);
     }
   }
 }

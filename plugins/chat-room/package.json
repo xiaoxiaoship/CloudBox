@@ -1,0 +1,8 @@
+{
+  "name": "chat-room",
+  "version": "1.2.1",
+  "private": true,
+  "description": "CloudBox public chat-room plugin",
+  "type": "commonjs",
+  "main": "index.js"
+}

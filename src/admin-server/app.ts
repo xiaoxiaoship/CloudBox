@@ -21,6 +21,7 @@ import { AdminDdnsService } from '../core/services/admin/adminDdnsService.ts';
 import { createAdminCaRouter } from './routes/ca.routes.ts';
 import { createAdminAppRouter } from './routes/app.routes.ts';
 import { createAdminAnnouncementsRouter } from './routes/announcements.routes.ts';
+import { AdminPersonalizationService } from '../core/services/admin/adminPersonalizationService.ts';
 import type { AdminFrpService } from '../core/services/admin/adminFrpService.ts';
 import type { AdminCaService } from '../core/services/admin/adminCaService.ts';
 import type { AdminUserService } from '../core/services/admin/adminUserService.ts';
@@ -59,6 +60,7 @@ export function createAdminApp(options: AdminAppOptions): Express {
         scriptSrc: ["'self'"],
         styleSrc: ["'self'"],
         imgSrc: ["'self'", 'data:', 'blob:'],
+        fontSrc: ["'self'", 'data:'],
         connectSrc: ["'self'"],
         objectSrc: ["'none'"],
         baseUri: ["'none'"],
@@ -74,6 +76,30 @@ export function createAdminApp(options: AdminAppOptions): Express {
   }));
   app.use(express.json({ limit: '5mb' }));
   app.use(createIntranetOnly(options.services.settings, options.services.audit));
+
+  // Appearance is non-secret and must also be available on the login/setup
+  // screen so the admin UI does not flash the default purple theme before auth.
+  app.get('/api/admin/public/personalization', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(new AdminPersonalizationService(options.services).getPublic('/api/admin/public/personalization/asset'));
+  });
+
+  app.get('/api/admin/public/personalization/asset/:kind', (req, res) => {
+    const kind = req.params.kind;
+    if (kind !== 'background-dark' && kind !== 'background-light' && kind !== 'font') {
+      res.status(404).json({ code: 'NOT_FOUND', message: '个性化素材不存在' });
+      return;
+    }
+    const asset = new AdminPersonalizationService(options.services).readAssetBinary(kind);
+    if (asset === null) {
+      res.status(404).json({ code: 'NOT_FOUND', message: '个性化素材不存在' });
+      return;
+    }
+    res.setHeader('Content-Type', asset.mimeType);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('Content-Length', String(asset.bytes.length));
+    res.end(asset.bytes);
+  });
 
   if (options.adminAuth !== undefined && options.initToken !== undefined) {
     const csrf = createAdminCsrf(options.services.audit);

@@ -173,7 +173,7 @@ export function UpdateDialog({ currentVersion, onClose, onFoundUpdate }: UpdateD
       width="lg"
       footer={
         <>
-          <button type="button" onClick={onClose} disabled={status?.phase === 'installing'} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">
+          <button type="button" onClick={onClose} disabled={status?.phase === 'installing'} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-neutral-800 disabled:opacity-50">
             {t('admin.update.close')}
           </button>
           <button type="button" onClick={() => void check()} disabled={checking || status?.phase === 'downloading' || status?.phase === 'installing'} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-60">
@@ -198,23 +198,23 @@ export function UpdateDialog({ currentVersion, onClose, onFoundUpdate }: UpdateD
         {error ? <p className="rounded-lg border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-xs text-rose-300">{error}</p> : null}
         {status?.phase === 'error' && status.error ? <p className="rounded-lg border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-xs text-rose-300">{status.error}</p> : null}
 
-        <div className="rounded-xl border border-slate-700 bg-slate-950 p-3">
+        <div className="rounded-xl border border-slate-700 bg-neutral-950 p-3">
           <p className="text-xs font-medium text-slate-200">手动导入更新包</p>
           <p className="mt-1 text-[11px] leading-5 text-slate-500">
-            支持 CloudBox-Setup 和 CloudBox-Server 的 x64 exe。上传后会在服务端计算 SHA-256，并与 GitHub Release 的 digest 核对；通过后进入待安装状态，仍需点击“立即安装”。
+            仅接受与当前运行形态匹配的 CloudBox-Setup（桌面版）或 CloudBox-Server（服务版）x64 exe。程序会计算 SHA-256，并与 GitHub Release 的 digest 核对；通过后进入待安装状态，仍需点击“立即安装并重启”。
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <input
               type="file"
               accept=".exe"
               onChange={(event) => setImportFile(event.target.files?.[0] ?? null)}
-              className="min-w-0 flex-1 text-[11px] text-slate-400 file:mr-2 file:rounded-md file:border-0 file:bg-slate-800 file:px-2 file:py-1.5 file:text-[11px] file:text-slate-200"
+              className="min-w-0 flex-1 text-[11px] text-slate-400 file:mr-2 file:rounded-md file:border-0 file:bg-neutral-800 file:px-2 file:py-1.5 file:text-[11px] file:text-slate-200"
             />
             <button
               type="button"
               onClick={() => void importUpdate()}
               disabled={importing || importFile === null || !api.system.importUpdate}
-              className="rounded-lg border border-slate-600 px-3 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+              className="rounded-lg border border-slate-600 px-3 py-1.5 text-[11px] text-slate-200 hover:bg-neutral-800 disabled:opacity-50"
             >
               {importing ? '上传校验中…' : '上传并校验'}
             </button>
@@ -236,13 +236,13 @@ export function UpdateDialog({ currentVersion, onClose, onFoundUpdate }: UpdateD
               <p className="mt-1 text-xs leading-5 text-amber-300">{t('admin.update.keepData')}</p>
             </div>
             {status && status.phase !== 'idle' && status.phase !== 'available' ? (
-              <div className="rounded-xl border border-slate-700 bg-slate-950 p-4">
+              <div className="rounded-xl border border-slate-700 bg-neutral-950 p-4">
                 <div className="flex items-center justify-between gap-3 text-xs">
                   <span className="font-medium text-slate-200">{t(`admin.update.phase.${status.phase}`)}</span>
                   {status.phase === 'downloading' ? <span className="font-mono text-slate-400">{progress}%</span> : null}
                   {status.phase === 'installing' || status.phase === 'restarting' ? <Spinner className="h-4 w-4 text-emerald-300" /> : null}
                 </div>
-                <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-800">
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-neutral-800">
                   <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${progress}%` }} />
                 </div>
                 <p className="mt-2 text-[11px] text-slate-500">
@@ -254,11 +254,11 @@ export function UpdateDialog({ currentVersion, onClose, onFoundUpdate }: UpdateD
             ) : null}
             <div>
               <p className="text-xs font-medium text-slate-200">{t('admin.update.notes')}</p>
-              <pre className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-950 p-3 text-[11px] leading-5 text-slate-400">
+              <pre className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-neutral-950 p-3 text-[11px] leading-5 text-slate-400">
                 {result.releaseNotes || t('admin.update.noNotes')}
               </pre>
             </div>
-            <p className="rounded-lg bg-slate-950 px-3 py-2 text-[11px] leading-5 text-slate-400">{installHint}</p>
+            <p className="rounded-lg bg-neutral-950 px-3 py-2 text-[11px] leading-5 text-slate-400">{installHint}</p>
           </>
         ) : (
           <p className="rounded-xl border border-emerald-900/60 bg-emerald-950/20 px-3 py-2 text-xs text-emerald-300">
@@ -275,10 +275,11 @@ export function UpdateDialog({ currentVersion, onClose, onFoundUpdate }: UpdateD
           <p>{t('admin.update.contact')}</p>
           <p>{t('admin.update.group')}</p>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3 text-[11px] leading-6 text-slate-500">
+        <div className="rounded-xl border border-slate-800 bg-neutral-950/50 p-3 text-[11px] leading-6 text-slate-500">
           <p className="font-medium text-slate-300">{t('admin.update.credits')}</p>
           <p>{t('admin.update.creditsList')}</p>
           <p className="mt-1">{t('admin.update.creditsThanks')}</p>
+          <p className="mt-1">{t('admin.update.creditsPresetAuthor')}</p>
           <p className="mt-1">{t('admin.update.creditsDsh')}</p>
         </div>
       </div>

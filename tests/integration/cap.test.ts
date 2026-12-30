@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { describe, it } from 'node:test';
-import { createTestServer, TestClient, TEST_PASSWORD } from '../helpers/testServer.ts';
+import { createTestServer, TEST_PASSWORD } from '../helpers/testServer.ts';
 
 function solvePow(salt: string, target: string): number {
   for (let nonce = 0; nonce < 5_000_000; nonce += 1) {

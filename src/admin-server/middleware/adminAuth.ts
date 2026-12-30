@@ -56,11 +56,7 @@ export function adminUser(res: Response): PublicUser {
 export function createRequireAdmin(auth: AdminAuthService): RequestHandler {
   return (req, res, next) => {
     const token = readCookie(req, ADMIN_SESSION_COOKIE);
-    const validated = auth.validate(token, {
-      ip: req.ip ?? null,
-      userAgent: req.get('user-agent') ?? null,
-      requestId: getRequestId(res),
-    });
+    const validated = auth.validate(token);
     if (validated === null) {
       const csrfToken = createAdminCsrfToken();
       res.cookie(ADMIN_CSRF_COOKIE, csrfToken, {

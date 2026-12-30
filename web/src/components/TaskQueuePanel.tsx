@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, type BackgroundTask } from '../api/client.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import { formatBytes, formatRemaining } from '../lib/format.ts';
 import { CheckIcon, Spinner, UploadIcon, XIcon } from './Icons.tsx';
 import { DownloadPeersDialog } from './DownloadPeersDialog.tsx';
+import { useFloatingAvoidance } from '../lib/useFloatingAvoidance.ts';
 
 const LABELS: Record<string, string> = { upload: '上传', extract: '解压', compress: '压缩', scan: '查杀', download: '下载' };
 const STATUS: Record<string, string> = { running: '进行中', scanning: '查杀中', queued: '排队中', pending: '等待', paused: '已暂停', cancelled: '已取消', completed: '已完成', clean: '安全', infected: '有风险', failed: '失败', skipped: '跳过' };
@@ -32,14 +34,14 @@ export function TaskQueuePanel() {
   const uploads = useAppStore((state) => state.uploads);
   const cancelUpload = useAppStore((state) => state.cancelUpload);
   const clearFinishedUploads = useAppStore((state) => state.clearFinishedUploads);
-  const audioOpen = useAppStore((state) => state.audioOpen);
-  const audioHasTrack = useAppStore((state) => state.audioQueue.length > 0);
-  const musicVisible = audioOpen && audioHasTrack;
-  const entryBottom = musicVisible ? 'bottom-36' : 'bottom-5';
-  const panelBottom = musicVisible ? 'bottom-36 sm:bottom-36' : 'bottom-3 sm:bottom-5';
   const [tasks, setTasks] = useState<BackgroundTask[]>([]);
   const [expanded, setExpanded] = useState(false);
   const [peersTask, setPeersTask] = useState<BackgroundTask | null>(null);
+  const entryRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const obstacles = '[data-floating-obstacle="audio"], [data-floating-obstacle="plugin-slot"]';
+  const entryAvoidance = useFloatingAvoidance(entryRef, { enabled: !expanded, selector: obstacles });
+  const panelAvoidance = useFloatingAvoidance(panelRef, { enabled: expanded, selector: obstacles });
 
   const load = async (): Promise<void> => {
     try { setTasks(await api.tasks()); } catch { /* ignore */ }
@@ -65,9 +67,12 @@ export function TaskQueuePanel() {
   if (!expanded) {
     return (
       <button
+        ref={entryRef}
         type="button"
         onClick={() => setExpanded(true)}
-        className={`fixed ${entryBottom} right-5 z-40 flex h-12 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-slate-600 shadow-xl shadow-slate-900/10 transition-all duration-200 hover:-translate-y-0.5 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:shadow-black/40 dark:hover:text-indigo-300`}
+        className="fixed bottom-5 right-5 z-40 flex h-12 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-slate-600 shadow-xl shadow-slate-900/10 transition-colors duration-200 hover:-translate-y-0.5 hover:text-indigo-600 dark:border-slate-700 dark:bg-neutral-900 dark:text-slate-300 dark:shadow-black/40 dark:hover:text-indigo-300"
+        data-floating-obstacle="task-queue"
+        style={{ marginBottom: `${entryAvoidance}px` }}
         aria-label="打开任务队列"
         title="任务队列"
       >
@@ -88,20 +93,26 @@ export function TaskQueuePanel() {
     await load();
   };
 
-  return (
-    <section aria-label="任务队列" className={`fixed inset-x-3 ${panelBottom} z-40 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/10 transition-all duration-200 dark:border-slate-800 dark:bg-slate-900 dark:shadow-black/40 sm:inset-x-auto sm:right-5 sm:w-96`}>
+  return createPortal(
+    <section
+      ref={panelRef}
+      aria-label="任务队列"
+      data-floating-obstacle="task-queue"
+      style={{ marginBottom: `${panelAvoidance}px` }}
+      className="user-secondary-surface fixed inset-x-3 bottom-3 z-40 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/10 transition-colors duration-200 dark:border-slate-800 dark:bg-neutral-900 dark:shadow-black/40 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-96"
+    >
       <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
         <button type="button" onClick={() => setExpanded((value) => !value)} className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
           <UploadIcon className="h-4 w-4 text-indigo-500" />
           任务队列
-          <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{total}</span>
+          <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 dark:bg-neutral-800 dark:text-slate-400">{total}</span>
         </button>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => void clearAll()} className="text-xs text-slate-400 hover:text-slate-600">清除列表</button>
           <button
             type="button"
             onClick={() => setExpanded(false)}
-            className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-neutral-800 dark:hover:text-slate-200"
             aria-label="收起任务队列"
             title="收起任务队列"
           >
@@ -132,7 +143,7 @@ export function TaskQueuePanel() {
                     </div>
                     {task.type === 'download' ? (
                       <>
-                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-neutral-800">
                           <div className={`h-full rounded-full ${failed ? 'bg-rose-400' : done ? 'bg-emerald-400' : 'bg-indigo-500'}`} style={{ width: `${Math.round(progress * 100)}%` }} />
                         </div>
                         <div className="mt-0.5 flex justify-between text-[10px] text-slate-400">
@@ -161,7 +172,7 @@ export function TaskQueuePanel() {
                 {item.status === 'uploading' ? <Spinner className="h-4 w-4 text-indigo-500" /> : done ? <CheckIcon className="h-4 w-4 text-emerald-500" /> : <XIcon className="h-4 w-4 text-rose-400" />}
                 <div className="min-w-0 flex-1">
                   <div className="flex justify-between gap-2 text-xs"><span className="truncate">{item.name}</span><span className={`text-[11px] ${failed ? 'text-rose-400' : 'text-slate-400'}`}>上传 · {done ? '已完成' : item.status === 'canceled' ? '已取消' : item.status === 'error' ? '失败' : '进行中'}</span></div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.round(item.progress * 100)}%` }} /></div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-neutral-800"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.round(item.progress * 100)}%` }} /></div>
                   <div className="mt-0.5 flex justify-between text-[10px] text-slate-400"><span>{done ? '已完成' : failed ? item.error ?? '上传失败' : `${formatBytes(item.size * item.progress)} / ${formatBytes(item.size)}${item.speed > 0 && item.progress < 1 ? ` · 剩余 ${formatRemaining((item.size * (1 - item.progress)) / item.speed)}` : ''}`}</span><span>{item.status === 'uploading' ? `${formatBytes(item.speed)}/s` : `${formatBytes(item.size)}`}</span></div>
                 </div>
                 {item.status === 'uploading' ? <button type="button" onClick={() => cancelUpload(item.id)} className="text-[11px] text-rose-500">取消</button> : null}
@@ -173,6 +184,7 @@ export function TaskQueuePanel() {
         </ul>
       ) : null}
       {peersTask ? <DownloadPeersDialog taskId={peersTask.id} onClose={() => setPeersTask(null)} /> : null}
-    </section>
+    </section>,
+    document.body,
   );
 }

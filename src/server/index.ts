@@ -33,6 +33,7 @@ function bootstrap(): void {
     tempDir: config.tempDir,
     secretPath: path.join(config.dataDir, 'ai-secret.key'),
     secretLegacyPath: path.join(config.storageRoot, '.ai-secret'),
+    diskMetrics: true,
   });
 
   const app = createApp({ services, version: getAppVersion() });

@@ -4,8 +4,9 @@ import { createServer as createHttpsServer } from 'node:https';
 import os from 'node:os';
 import type { CoreServices } from '../core/container.ts';
 import { createApp } from '../server/app.ts';
-import { getTrafficSnapshot, resetTraffic } from '../server/traffic.ts';
+import { getTrafficSnapshot, resetTraffic } from '../core/services/trafficLive.ts';
 import { ProxyProtocolServer } from './proxyProtocolServer.ts';
+import type { ResourceUsagePoint, TrafficRatePoint } from '../shared/ipcTypes.ts';
 
 export const SERVER_ERROR = {
   PORT_IN_USE: 'PORT_IN_USE',
@@ -40,6 +41,8 @@ export interface ServerStatus {
   startedAt: number | null;
   uploadedBytes: number;
   downloadedBytes: number;
+  trafficHistory: TrafficRatePoint[];
+  resourceHistory: ResourceUsagePoint[];
   error: string | null;
   autoStart: boolean;
 }
@@ -180,6 +183,8 @@ export class ServerController {
       startedAt: this.startedAt,
       uploadedBytes: traffic.uploadedBytes,
       downloadedBytes: traffic.downloadedBytes,
+      trafficHistory: this.services.traffic.getTrafficRateHistory(),
+      resourceHistory: this.services.traffic.getResourceHistory(),
       error: this.lastError,
       autoStart: this.services.settings.get('server.autoStart'),
     };
@@ -204,7 +209,9 @@ export class ServerController {
     if (this.server !== null) {
       await this.stop();
     }
+    this.services.traffic.flush();
     resetTraffic();
+    this.services.traffic.resetTrafficRateHistory();
 
     const protocol: ServerProtocol = this.httpsEnabled ? 'https' : 'http';
 
@@ -329,6 +336,7 @@ export class ServerController {
   }
 
   async stop(): Promise<void> {
+    this.services.traffic.flush();
     const server = this.server;
     const front = this.proxyFront;
     this.server = null;

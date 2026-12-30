@@ -4,7 +4,6 @@ import { closeDatabase, openDatabase } from '../core/db/connection.ts';
 import { migrate } from '../core/db/migrator.ts';
 import { createCoreServices, type CoreServices } from '../core/container.ts';
 import { getAppVersion } from '../shared/version.ts';
-import { ADMIN_WEB_PORT } from '../shared/admin.ts';
 import { AdminSessionRepository } from '../core/db/repositories/adminSessionRepo.ts';
 import { AdminAuthService } from '../core/services/admin/adminAuthService.ts';
 import { AdminUserService } from '../core/services/admin/adminUserService.ts';
@@ -17,8 +16,6 @@ import { ServiceAutomation } from '../main/serviceAutomation.ts';
 import { clearResourceCache } from '../core/services/cacheCleanupService.ts';
 import { cleanupIdleAuxiliaryProcesses, killStaleAuxiliaryProcesses } from '../core/services/auxiliaryProcess.ts';
 import { loadHeadlessPaths } from './paths.ts';
-
-export { ADMIN_WEB_PORT } from '../shared/admin.ts';
 
 export interface HeadlessContext {
   services: CoreServices;
@@ -37,10 +34,6 @@ export interface HeadlessContext {
   adminUsers: AdminUserService;
   adminAuth: AdminAuthService;
   initToken: InitTokenService;
-}
-
-export function defaultDataDir(): string {
-  return loadHeadlessPaths().dataDir;
 }
 
 export function createHeadlessContext(): HeadlessContext {
@@ -73,6 +66,7 @@ export function createHeadlessContext(): HeadlessContext {
     pluginExecPath: process.execPath,
     secretPath: path.join(dataDir, 'ai-secret.key'),
     secretLegacyPath: path.join(storageRoot, '.ai-secret'),
+    diskMetrics: true,
   });
 
   void killStaleAuxiliaryProcesses().catch(() => {});
@@ -184,5 +178,6 @@ export function createHeadlessContext(): HeadlessContext {
 export function disposeHeadlessContext(context: HeadlessContext): void {
   context.automation.dispose();
   void context.services.ddns.stop().catch(() => {});
+  context.services.traffic.dispose();
   closeDatabase(context.services.db);
 }

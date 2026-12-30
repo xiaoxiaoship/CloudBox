@@ -82,6 +82,23 @@ export class SessionRepository {
     );
   }
 
+  listConnected(userId: number, now: number, windowMs = 5 * 60_000): SessionRecord[] {
+    const rows = this.db
+      .prepare(
+        `SELECT ${COLUMNS} FROM sessions
+          WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? AND last_seen_at >= ?
+          ORDER BY last_seen_at DESC`,
+      )
+      .all(userId, now, now - windowMs) as SessionDbRow[];
+    return rows.map(mapSession);
+  }
+
+  revokeForUser(userId: number, idHash: string, now: number): boolean {
+    return this.db
+      .prepare('UPDATE sessions SET revoked_at = ? WHERE id_hash = ? AND user_id = ? AND revoked_at IS NULL')
+      .run(now, idHash, userId).changes > 0;
+  }
+
   /** 改密 / 禁用 / 删除用户时强制下线所有设备 */
   revokeAllForUser(userId: number, now: number): number {
     return this.db

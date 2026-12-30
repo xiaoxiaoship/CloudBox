@@ -55,7 +55,7 @@ export function OfflineDownloadDialog({ currentPath, allowBt, onClose, onStarted
           rows={3}
           autoFocus
           placeholder="https://example.com/file.zip&#10;magnet:?xt=urn:btih:...&#10;ftp://example.com/file.iso"
-          className="mt-1.5 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+          className="mt-1.5 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-neutral-900"
         />
         <span className="mt-1 block text-[11px] text-slate-400">最多 65,536 字符；磁力链接的 tracker 只保留前 30 个。</span>
       </label>
@@ -66,7 +66,7 @@ export function OfflineDownloadDialog({ currentPath, allowBt, onClose, onStarted
           onChange={(event) => setName(event.target.value)}
           maxLength={255}
           placeholder="留空则自动从地址或种子名推断"
-          className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+          className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-neutral-900"
         />
       </label>
       <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">

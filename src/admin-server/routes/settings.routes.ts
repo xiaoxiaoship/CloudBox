@@ -1,10 +1,10 @@
 import express, { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import type { CoreServices } from '../../core/container.ts';
-import type { AdminSettings } from '../../shared/ipcTypes.ts';
 import { clampLowLevelSecurity, type LowLevelSecurity } from '../../shared/lowLevelSecurity.ts';
 import { resetLimitedIps } from '../../server/middleware/rateLimit.ts';
 import { buildAdminSettings } from '../../core/services/admin/adminSettingsService.ts';
+import { AdminPersonalizationError, AdminPersonalizationService } from '../../core/services/admin/adminPersonalizationService.ts';
 import { clearResourceCache } from '../../core/services/cacheCleanupService.ts';
 import { isValidBaseDomain, normalizeBaseDomain } from '../../core/services/hostingService.ts';
 
@@ -34,6 +34,19 @@ const securitySchema = z.object({
 
 export function createAdminSettingsRouter(services: CoreServices, csrf: RequestHandler): Router {
   const router = Router();
+  const personalization = new AdminPersonalizationService(services);
+  const personalizationActor = (res: import('express').Response): number | null =>
+    (res.locals.adminUser as { id?: number } | undefined)?.id ?? null;
+  const personalizationFailure = (error: unknown, res: import('express').Response): void => {
+    if (error instanceof AdminPersonalizationError) {
+      res.status(error.httpStatus).json({ code: error.code, message: error.message });
+      return;
+    }
+    res.status(400).json({
+      code: 'ADMIN_PERSONALIZATION_FAILED',
+      message: error instanceof Error ? error.message : String(error),
+    });
+  };
 
   router.get('/', (_req, res) => {
     res.json(buildAdminSettings(services));
@@ -115,7 +128,8 @@ export function createAdminSettingsRouter(services: CoreServices, csrf: RequestH
       allowUserPreviewPdf: z.boolean(), allowUserPreviewOffice: z.boolean(),
       allowUserExtract: z.boolean(), allowUserScan: z.boolean(),
       allowUserCompress: z.boolean(), allowUserDownload: z.boolean(), allowUserBt: z.boolean(), allowUserDirectShare: z.boolean(),
-      allowUserArchivePreview: z.boolean(), allowGuestMode: z.boolean(),
+      allowUserArchivePreview: z.boolean(), allowGuestMode: z.boolean(), allowUserWebdav: z.boolean(),
+      allowUserCertificate: z.boolean(),
     }).parse(req.body);
     services.settings.set('allow_user_preview_image', input.allowUserPreviewImage, null);
     services.settings.set('allow_user_preview_video', input.allowUserPreviewVideo, null);
@@ -129,6 +143,8 @@ export function createAdminSettingsRouter(services: CoreServices, csrf: RequestH
     services.settings.set('allow_user_direct_share', input.allowUserDirectShare, null);
     services.settings.set('allow_user_archive_preview', input.allowUserArchivePreview, null);
     services.settings.set('allow_guest_mode', input.allowGuestMode, null);
+    services.settings.set('allow_user_webdav', input.allowUserWebdav, null);
+    services.settings.set('allow_user_certificate', input.allowUserCertificate, null);
     res.json(buildAdminSettings(services));
   });
 
@@ -186,9 +202,11 @@ export function createAdminSettingsRouter(services: CoreServices, csrf: RequestH
       });
   });
   router.post('/address-mode', csrf, (req, res) => {
-    const input = z.object({ target: z.enum(['guest', 'share']), mode: z.enum(['auto', 'public']), baseUrl: z.string().max(500).optional() }).parse(req.body);
-    services.settings.set(input.target === 'guest' ? 'guest.addressMode' : 'share.addressMode', input.mode, null);
-    if (input.baseUrl !== undefined) services.settings.set(input.target === 'guest' ? 'guest.base_url' : 'share.base_url', input.baseUrl.trim(), null);
+    const input = z.object({ target: z.enum(['guest', 'share', 'webdav']), mode: z.enum(['auto', 'public']), baseUrl: z.string().max(500).optional() }).parse(req.body);
+    const modeKey = input.target === 'guest' ? 'guest.addressMode' : input.target === 'share' ? 'share.addressMode' : 'webdav.addressMode';
+    const baseKey = input.target === 'guest' ? 'guest.base_url' : input.target === 'share' ? 'share.base_url' : 'webdav.base_url';
+    services.settings.set(modeKey, input.mode, null);
+    if (input.baseUrl !== undefined) services.settings.set(baseKey, input.baseUrl.trim(), null);
     res.json(buildAdminSettings(services));
   });
 
@@ -242,6 +260,71 @@ export function createAdminSettingsRouter(services: CoreServices, csrf: RequestH
 
   router.post('/mail/test', csrf, async (_req, res) => {
     res.json(await services.mail.sendTest());
+  });
+
+  router.get('/personalization', (_req, res) => {
+    res.json(personalization.get());
+  });
+
+  router.post('/personalization', csrf, (req, res) => {
+    try {
+      const input = z.object({
+        enabled: z.boolean().optional(),
+        accentColor: z.string().max(16).optional(),
+        accentColorDark: z.string().max(16).optional(),
+        accentColorLight: z.string().max(16).optional(),
+        accentColorAuto: z.boolean().optional(),
+        opacity: z.number().min(0.4).max(1),
+        opacitySecondary: z.number().min(0.4).max(1).optional(),
+        uiColorDark: z.string().max(16).optional(),
+        uiColorLight: z.string().max(16).optional(),
+        uiColorAuto: z.boolean().optional(),
+        gradients: z.object({
+          auto: z.boolean().optional(),
+          colorDark: z.string().max(16).optional(),
+          colorLight: z.string().max(16).optional(),
+        }).optional(),
+        maskEnabled: z.boolean().optional(),
+        maskOpacity: z.number().min(0).max(1).optional(),
+        maskBlur: z.number().min(0).max(40).optional(),
+      }).parse(req.body);
+      res.json(personalization.update(input, personalizationActor(res)));
+    } catch (error) { personalizationFailure(error, res); }
+  });
+
+  router.post('/personalization/preset', csrf, (_req, res) => {
+    try {
+      res.json(personalization.applyPreset(personalizationActor(res)));
+    } catch (error) { personalizationFailure(error, res); }
+  });
+
+  router.post('/personalization/reset', csrf, (_req, res) => {
+    try {
+      res.json(personalization.reset(personalizationActor(res)));
+    } catch (error) { personalizationFailure(error, res); }
+  });
+
+  router.post(
+    '/personalization/asset',
+    csrf,
+    express.raw({ type: 'application/octet-stream', limit: '32mb' }),
+    (req, res) => {
+      try {
+        const query = z.object({
+          kind: z.enum(['background-dark', 'background-light', 'font']),
+          name: z.string().max(300).default(''),
+        }).parse(req.query);
+        const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        res.json(personalization.importAsset(query.kind, query.name, bytes, personalizationActor(res)));
+      } catch (error) { personalizationFailure(error, res); }
+    },
+  );
+
+  router.delete('/personalization/asset/:kind', csrf, (req, res) => {
+    try {
+      const { kind } = z.object({ kind: z.enum(['background-dark', 'background-light', 'font']) }).parse(req.params);
+      res.json(personalization.removeAsset(kind, personalizationActor(res)));
+    } catch (error) { personalizationFailure(error, res); }
   });
 
   router.post('/reset-defaults', csrf, (_req, res) => {

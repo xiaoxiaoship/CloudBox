@@ -89,7 +89,7 @@ export function FilesPage({ notify }: FilesPageProps) {
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5">
+          <div className="flex items-center gap-2 rounded-lg border border-slate-700 bg-neutral-900 px-2 py-1.5">
             <UsersIcon className="h-3.5 w-3.5 text-slate-500" />
             <select
               value={selectedUserId ?? ''}
@@ -103,7 +103,7 @@ export function FilesPage({ notify }: FilesPageProps) {
             >
               {users.length === 0 ? <option value="">暂无用户</option> : null}
               {users.map((user) => (
-                <option key={user.id} value={user.id} className="bg-slate-900">
+                <option key={user.id} value={user.id} className="bg-neutral-900">
                   {user.username}
                   {user.role === 'admin' ? '（管理员）' : ''}
                 </option>
@@ -117,7 +117,7 @@ export function FilesPage({ notify }: FilesPageProps) {
               if (selectedUserId !== null) void load(selectedUserId, path);
             }}
             disabled={selectedUserId === null || loading}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 transition hover:bg-neutral-800 disabled:opacity-50"
           >
             <RefreshIcon className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             刷新
@@ -125,13 +125,13 @@ export function FilesPage({ notify }: FilesPageProps) {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
+      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-neutral-900/60">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
           <div className="flex flex-wrap items-center gap-1 text-xs">
             <button
               type="button"
               onClick={() => setPath('')}
-              className={`rounded px-1.5 py-0.5 transition hover:bg-slate-800 ${
+              className={`rounded px-1.5 py-0.5 transition hover:bg-neutral-800 ${
                 segments.length === 0 ? 'font-medium text-slate-100' : 'text-slate-400'
               }`}
             >
@@ -145,7 +145,7 @@ export function FilesPage({ notify }: FilesPageProps) {
                   <button
                     type="button"
                     onClick={() => setPath(target)}
-                    className={`max-w-[10rem] truncate rounded px-1.5 py-0.5 transition hover:bg-slate-800 ${
+                    className={`max-w-[10rem] truncate rounded px-1.5 py-0.5 transition hover:bg-neutral-800 ${
                       index === segments.length - 1
                         ? 'font-medium text-slate-100'
                         : 'text-slate-400'
@@ -159,7 +159,7 @@ export function FilesPage({ notify }: FilesPageProps) {
             })}
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 text-[10px] text-slate-500">
+          <div className="flex items-center gap-1.5 rounded-full border border-slate-700 bg-neutral-950 px-2 py-0.5 text-[10px] text-slate-500">
             <HardDriveIcon className="h-3 w-3" />
             只读模式
           </div>
@@ -173,7 +173,7 @@ export function FilesPage({ notify }: FilesPageProps) {
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="border-b border-slate-800 bg-slate-950/40 text-[11px] uppercase tracking-wide text-slate-500">
+            <thead className="border-b border-slate-800 bg-neutral-950/40 text-[11px] uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-2.5 font-medium">名称</th>
                 <th className="px-4 py-2.5 text-right font-medium">大小</th>
@@ -200,7 +200,7 @@ export function FilesPage({ notify }: FilesPageProps) {
                 </tr>
               ) : (
                 listing.entries.map((entry) => (
-                  <tr key={entry.path} className="transition hover:bg-slate-800/30">
+                  <tr key={entry.path} className="transition hover:bg-neutral-800/30">
                     <td className="px-4 py-2.5">
                       <button
                         type="button"
@@ -230,7 +230,7 @@ export function FilesPage({ notify }: FilesPageProps) {
                         <button
                           type="button"
                           onClick={() => void download(entry)}
-                          className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-800 hover:text-slate-200"
+                          className="rounded-lg p-1.5 text-slate-500 transition hover:bg-neutral-800 hover:text-slate-200"
                           aria-label={`下载 ${entry.name}`}
                           title="下载"
                         >

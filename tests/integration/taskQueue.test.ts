@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createTestServer, type TestServer } from '../helpers/testServer.ts';
+import { TaskService } from '../../src/core/services/taskService.ts';
 
 async function waitTask(client: TestServer['client'], id: string) {
   for (let i = 0; i < 100; i += 1) {
@@ -56,5 +57,26 @@ describe('task queue routes and quota accounting', () => {
     await compress();
     const second = (await (await t.client.request('/api/files/usage')).json()) as { usedBytes: number };
     assert.equal(second.usedBytes, first.usedBytes);
+  });
+});
+
+describe('task queue retention', () => {
+  it('keeps terminal tasks for the configured window and never expires active tasks', () => {
+    let now = 1_000_000;
+    let retentionHours = 48;
+    const tasks = new TaskService({ now: () => now, ttlMs: () => retentionHours * 60 * 60 * 1_000 });
+    const done = tasks.create(1, 'compress', 'completed');
+    const active = tasks.create(1, 'download', 'running');
+
+    now += 47 * 60 * 60 * 1_000;
+    assert.equal(tasks.listAll().some((task) => task.id === done.id), true);
+    now += 2 * 60 * 60 * 1_000;
+    assert.equal(tasks.listAll().some((task) => task.id === done.id), false);
+    assert.equal(tasks.listAll().some((task) => task.id === active.id), true);
+
+    retentionHours = 2;
+    const shortLived = tasks.create(1, 'extract', 'failed');
+    now += 3 * 60 * 60 * 1_000;
+    assert.equal(tasks.listAll().some((task) => task.id === shortLived.id), false);
   });
 });

@@ -33,7 +33,7 @@ export interface TaskRecord {
   hidden?: boolean;
 }
 
-const TASK_TTL_MS = 60 * 60 * 1_000;
+const DEFAULT_TASK_TTL_MS = 48 * 60 * 60 * 1_000;
 
 function isTerminalStatus(status: TaskStatus): boolean {
   return status === 'completed'
@@ -48,14 +48,16 @@ function isTerminalStatus(status: TaskStatus): boolean {
 export class TaskService {
   private readonly tasks = new Map<string, TaskRecord>();
   private readonly now: () => number;
+  private readonly getTtlMs: () => number;
 
   private readonly storeFile: string | null;
   private readonly cancelHandlers = new Map<string, () => void>();
   private readonly pauseHandlers = new Map<string, () => void>();
   private readonly resumeHandlers = new Map<string, () => void>();
 
-  constructor(options: { now?: () => number; storeFile?: string } = {}) {
+  constructor(options: { now?: () => number; storeFile?: string; ttlMs?: () => number } = {}) {
     this.now = options.now ?? Date.now;
+    this.getTtlMs = options.ttlMs ?? (() => DEFAULT_TASK_TTL_MS);
     this.storeFile = options.storeFile ?? null;
     this.load();
   }
@@ -306,7 +308,9 @@ export class TaskService {
   }
 
   private prune(): void {
-    const cutoff = this.now() - TASK_TTL_MS;
+    const configured = Number(this.getTtlMs());
+    const ttlMs = Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_TASK_TTL_MS;
+    const cutoff = this.now() - ttlMs;
     for (const [id, task] of this.tasks) {
       // Never expire an unfinished task merely because the user is away.
       if (!isTerminalStatus(task.status)) continue;

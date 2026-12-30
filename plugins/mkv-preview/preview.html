@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MKV Preview</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #4f46e5;
+      --danger: #dc2626;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #020617;
+        --card: #0f172a;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --border: #1e293b;
+        --accent: #818cf8;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--page); color: var(--text); font: 14px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { min-height: 100vh; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+    .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    h1 { margin: 0; font-size: 18px; letter-spacing: .01em; }
+    .sub { margin: 4px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    .lang { border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px; background: var(--card); color: var(--text); cursor: pointer; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; box-shadow: 0 8px 30px rgb(15 23 42 / .08); }
+    #loading { display: flex; align-items: center; gap: 10px; color: var(--muted); padding: 12px 4px; }
+    .spin { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #error { display: none; color: var(--danger); padding: 8px 4px; white-space: pre-wrap; }
+    video { display: none; width: 100%; max-height: 70vh; border-radius: 10px; background: #000; }
+    video:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .download { display: inline-flex; align-items: center; gap: 6px; border-radius: 9px; padding: 8px 12px; color: #fff; background: var(--accent); text-decoration: none; font-weight: 600; }
+    .download[hidden] { display: none; }
+    .hint { color: var(--muted); font-size: 12px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="head">
+      <div>
+        <h1 id="title">MKV 在线预览</h1>
+        <p class="sub" id="file"></p>
+      </div>
+      <button class="lang" id="lang" type="button">EN</button>
+    </div>
+    <section class="panel">
+      <div id="loading"><span class="spin"></span><span id="loadingText"></span></div>
+      <div id="error" role="alert"></div>
+      <video id="video" controls playsinline preload="metadata"></video>
+    </section>
+    <div class="actions">
+      <span class="hint" id="hint"></span>
+      <a class="download" id="download" hidden download>⬇ <span id="downloadText"></span></a>
+    </div>
+  </main>
+  <script>
+    (function () {
+      var zh = (navigator.language || 'zh-CN').toLowerCase().indexOf('zh') === 0;
+      var strings = {
+        title: ['MKV 在线预览', 'MKV Preview'],
+        fileLabel: ['文件：', 'File: '],
+        loading: ['正在准备 MKV 预览…', 'Preparing MKV preview…'],
+        download: ['下载原文件', 'Download original'],
+        hintOk: ['H.264/AAC 已直接转封装，无需重新编码。拖动进度条即可跳转。', 'H.264/AAC was remuxed without re-encoding. Drag the progress bar to seek.'],
+        hintTranscoded: ['服务端已转码为浏览器可播放的 MP4，处理时间可能较长。', 'The server transcoded this file to a browser-playable MP4.'],
+        hintError: ['如果浏览器无法播放，请下载原文件。', 'If playback is not supported, download the original file.'],
+        missing: ['缺少文件路径', 'Missing file path'],
+        expired: ['预览已过期，请重新打开该文件。', 'Preview expired; reopen this file.'],
+        network: ['请求失败：', 'Request failed: '],
+        playError: ['播放器无法播放该预览，请下载原文件。', 'The player could not play this preview. Download the original file.'],
+        generic: ['预览准备失败：', 'Could not prepare the preview: '],
+        langButton: ['EN', '中文']
+      };
+      function t(key) { return strings[key][zh ? 0 : 1]; }
+      var path = new URLSearchParams(window.location.search).get('path') || '';
+      var loading = document.getElementById('loading');
+      var loadingText = document.getElementById('loadingText');
+      var errorEl = document.getElementById('error');
+      var video = document.getElementById('video');
+      var download = document.getElementById('download');
+      var downloadText = document.getElementById('downloadText');
+      var hint = document.getElementById('hint');
+      var title = document.getElementById('title');
+      var fileLabel = document.getElementById('file');
+      var langButton = document.getElementById('lang');
+      function renderLabels() {
+        document.documentElement.lang = zh ? 'zh-CN' : 'en';
+        title.textContent = t('title');
+        fileLabel.textContent = t('fileLabel') + path;
+        loadingText.textContent = t('loading');
+        downloadText.textContent = t('download');
+        langButton.textContent = t('langButton');
+        langButton.setAttribute('aria-label', zh ? 'Switch to English' : '切换到中文');
+      }
+      function showError(message, url) {
+        loading.hidden = true;
+        errorEl.style.display = 'block';
+        errorEl.textContent = message || t('generic');
+        video.style.display = 'none';
+        hint.textContent = t('hintError');
+        if (url) { download.href = url; download.hidden = false; }
+      }
+      renderLabels();
+      langButton.addEventListener('click', function () { zh = !zh; renderLabels(); if (errorEl.style.display === 'block') hint.textContent = t('hintError'); });
+      if (!path) { showError(t('missing')); return; }
+      function showResult(data) {
+        download.href = data.downloadUrl || '';
+        download.hidden = !data.downloadUrl;
+        loadingText.textContent = t('loading');
+        hint.textContent = data.transcoded ? t('hintTranscoded') : t('hintOk');
+        video.src = data.streamUrl;
+        video.style.display = 'block';
+        video.addEventListener('loadedmetadata', function () { loading.hidden = true; });
+        video.addEventListener('canplay', function () { loading.hidden = true; });
+        video.addEventListener('error', function () { showError(t('playError'), data.downloadUrl); });
+      }
+      function pollJob(jobId) {
+        fetch('/api/plugins/mkv-preview/status?jobId=' + encodeURIComponent(jobId), { credentials: 'same-origin' })
+          .then(function (response) { return response.json().catch(function () { return {}; }).then(function (data) { return { response: response, data: data }; }); })
+          .then(function (result) {
+            var data = result.data || {};
+            if (!result.response.ok) {
+              showError((zh ? data.message : data.messageEn) || t('generic') + result.response.status, data.downloadUrl);
+              return;
+            }
+            if (data.status === 'done') { showResult(data); return; }
+            if (data.status === 'error' || data.ok === false) {
+              showError((zh ? data.message : data.messageEn) || t('generic'), data.downloadUrl);
+              return;
+            }
+            window.setTimeout(function () { pollJob(jobId); }, 1000);
+          })
+          .catch(function (cause) { showError(t('network') + (cause && cause.message ? cause.message : '')); });
+      }
+      fetch('/api/plugins/mkv-preview/prepare?path=' + encodeURIComponent(path), { credentials: 'same-origin' })
+        .then(function (response) {
+          return response.json().catch(function () { return {}; }).then(function (data) { return { response: response, data: data }; });
+        })
+        .then(function (result) {
+          var data = result.data || {};
+          if (!result.response.ok || !data.ok) {
+            var msg = (zh ? data.message : data.messageEn) || (zh ? data.message : data.message) || t('generic') + result.response.status;
+            showError(msg, data.downloadUrl);
+            return;
+          }
+          if (!data.jobId) { showError(t('generic')); return; }
+          pollJob(data.jobId);
+        })
+        .catch(function (cause) { showError(t('network') + (cause && cause.message ? cause.message : '')); });
+    })();
+  </script>
+</body>
+</html>

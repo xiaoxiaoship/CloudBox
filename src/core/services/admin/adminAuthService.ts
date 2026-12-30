@@ -10,7 +10,6 @@ import {
   isSessionTokenFormat,
 } from '../../security/sessionToken.ts';
 import { toPublicUser, type PublicUser, type UserRecord } from '../../types/models.ts';
-import { AdminError, ADMIN_ERROR } from './adminUserService.ts';
 import { ADMIN_SESSION_TTL_MS } from '../../../shared/admin.ts';
 
 export const ADMIN_AUTH_ERROR = {
@@ -42,15 +41,6 @@ export interface AdminAuthContext {
 export interface AdminLoginResult {
   user: PublicUser;
   token: string;
-  expiresAt: number;
-}
-
-export interface AdminSessionView {
-  current: boolean;
-  ip: string | null;
-  userAgent: string | null;
-  createdAt: number;
-  lastSeenAt: number;
   expiresAt: number;
 }
 
@@ -140,7 +130,7 @@ export class AdminAuthService {
     return this.issueSession(user, ctx);
   }
 
-  validate(token: string | null, ctx: AdminAuthContext = {}): ValidatedAdminSession | null {
+  validate(token: string | null): ValidatedAdminSession | null {
     if (token === null || !isSessionTokenFormat(token)) return null;
     const tokenHash = hashSessionToken(token);
     const session = this.sessions.get(tokenHash);
@@ -257,9 +247,3 @@ export class AdminAuthService {
     });
   }
 }
-
-export function isAdminAuthError(error: unknown): error is AdminAuthError {
-  return error instanceof AdminAuthError;
-}
-
-export { ADMIN_ERROR, AdminError };

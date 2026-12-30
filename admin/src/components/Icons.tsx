@@ -318,3 +318,15 @@ export function MonitorIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+export function PaletteIcon({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <path d="M12 3a9 9 0 1 0 0 18h1.2a1.8 1.8 0 0 0 1.5-2.8 1.8 1.8 0 0 1 1.5-2.8H18a3 3 0 0 0 3-3A8.8 8.8 0 0 0 12 3Z" />
+      <circle cx="7.5" cy="11" r="1" fill="currentColor" stroke="none" />
+      <circle cx="10" cy="7" r="1" fill="currentColor" stroke="none" />
+      <circle cx="14.5" cy="6.8" r="1" fill="currentColor" stroke="none" />
+      <circle cx="17.4" cy="10" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

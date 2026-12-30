@@ -53,10 +53,10 @@ export function CompressDialog({
     >
       <div className="space-y-3">
         <label className="block text-xs text-slate-500">{t('compress.name')}
-          <input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" />
+          <input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-neutral-950" />
         </label>
         <label className="block text-xs text-slate-500">{t('compress.level')}
-          <select value={level} onChange={(event) => setLevel(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950">
+          <select value={level} onChange={(event) => setLevel(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-neutral-950">
             {[1, 3, 5, 6, 7, 9].map((value) => <option key={value} value={value}>{t('compress.levelOption', { level: value })}</option>)}
           </select>
         </label>
@@ -67,10 +67,10 @@ export function CompressDialog({
         {encrypt ? (
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs text-slate-500">{t('compress.password')}
-              <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} maxLength={128} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" />
+              <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} maxLength={128} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-neutral-950" />
             </label>
             <label className="block text-xs text-slate-500">{t('compress.confirmPassword')}
-              <input type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} maxLength={128} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" />
+              <input type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} maxLength={128} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-neutral-950" />
             </label>
           </div>
         ) : null}

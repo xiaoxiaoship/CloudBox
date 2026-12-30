@@ -25,7 +25,7 @@ export function ThemeSegment({
     <div
       role="group"
       aria-label="主题模式"
-      className={`inline-flex items-center gap-0.5 rounded-xl border border-slate-200 bg-white p-0.5 shadow-sm dark:border-slate-700 dark:bg-slate-900 ${className}`}
+      className={`inline-flex items-center gap-0.5 rounded-xl border border-slate-200 bg-white p-0.5 shadow-sm dark:border-slate-700 dark:bg-neutral-900 ${className}`}
     >
       {OPTIONS.map((option) => {
         const Icon = option.icon;
@@ -42,7 +42,7 @@ export function ThemeSegment({
             className={`rounded-[10px] p-1.5 transition ${
               active
                 ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                : 'text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-neutral-800 dark:hover:text-slate-200'
             }`}
           >
             <Icon className="h-4 w-4" />

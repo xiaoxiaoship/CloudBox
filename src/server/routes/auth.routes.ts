@@ -69,7 +69,7 @@ export function createAuthRouter(services: CoreServices, deps: AuthRouterDeps): 
     renameLimit: '改名限制', concurrentSessions: '同时在线人数限制', historyIpLimit: '历史 IP 计数限制',
     concurrentIpLimit: '同时在线 IP 量限制', global: '全局封禁',
   } as Record<string, string>)[feature] ?? feature;
-  const banned = (req: Request, res: Response, scope: 'ip' | 'account' | 'global', target: string): boolean => {
+  const banned = (res: Response, scope: 'ip' | 'account' | 'global', target: string): boolean => {
     if (deps.policy.isAllowed(scope, target)) return false;
     const active = deps.policy.activeBan(scope, target);
     if (active === null) return false;
@@ -88,19 +88,19 @@ export function createAuthRouter(services: CoreServices, deps: AuthRouterDeps): 
       const failures = services.audit.list({ limit: 500 }).filter((entry) => entry.action === 'auth.login.failure' && entry.ts >= Date.now() - globalWindow);
       if (failures.length >= Number(globalLoginRule.config.threshold ?? 5)) {
         deps.policy.ban('global', 'server', 'loginFailure', banMinutes(globalLoginRule, deps.policy.countOf('global', 'server', 'loginFailure')));
-        return banned(req, res, 'global', 'server');
+        return banned(res, 'global', 'server');
       }
     }
     const ipAllowed = deps.policy.isAllowed('ip', ip);
     const accountAllowed = user !== null && (deps.policy.isAllowed('account', String(user.id)) || (user.username !== undefined && deps.policy.isAllowed('account', user.username)));
-    if (!ipAllowed && banned(req, res, 'ip', ip)) return true;
-    if (user !== null && !accountAllowed && banned(req, res, 'account', String(user.id))) return true;
+    if (!ipAllowed && banned(res, 'ip', ip)) return true;
+    if (user !== null && !accountAllowed && banned(res, 'account', String(user.id))) return true;
     const ipReset = deps.policy.resetAt('ip', ip);
     const accountReset = user !== null ? deps.policy.resetAt('account', String(user.id)) : 0;
     const ipSessionRule = deps.policy.rule('concurrentSessions', 'ip');
     if (!ipAllowed && ipSessionRule !== null && services.sessions.countConnectedForIp(ip, Date.now(), onlineWindowMs, ipReset) >= Number(ipSessionRule.config.max ?? 3)) {
       deps.policy.ban('ip', ip, 'concurrentSessions', banMinutes(ipSessionRule));
-      return banned(req, res, 'ip', ip);
+      return banned(res, 'ip', ip);
     }
     const ipRule = deps.policy.rule('loginFailure', 'ip');
     if (!ipAllowed && ipRule !== null) {
@@ -109,29 +109,29 @@ export function createAuthRouter(services: CoreServices, deps: AuthRouterDeps): 
       const failures = services.audit.list({ limit: 500 }).filter((entry) => entry.action === 'auth.login.failure' && entry.ip === ip && entry.ts >= since);
       if (failures.length >= Number(ipRule.config.threshold ?? 5)) {
         deps.policy.ban('ip', ip, 'loginFailure', banMinutes(ipRule, deps.policy.countOf('ip', ip, 'loginFailure')));
-        return banned(req, res, 'ip', ip);
+        return banned(res, 'ip', ip);
       }
     }
     if (user !== null) {
       const accountRule = deps.policy.rule('loginFailure', 'account');
       if (!accountAllowed && accountRule !== null && user.failedAttempts >= Number(accountRule.config.threshold ?? 5)) {
         deps.policy.ban('account', String(user.id), 'loginFailure', banMinutes(accountRule, deps.policy.countOf('account', String(user.id), 'loginFailure')));
-        return banned(req, res, 'account', String(user.id));
+        return banned(res, 'account', String(user.id));
       }
       const sessionsRule = deps.policy.rule('concurrentSessions', 'account');
       if (!accountAllowed && sessionsRule !== null && services.sessions.countConnected(user.id, Date.now(), onlineWindowMs, accountReset) >= Number(sessionsRule.config.max ?? 3)) {
         deps.policy.ban('account', String(user.id), 'concurrentSessions', banMinutes(sessionsRule));
-        return banned(req, res, 'account', String(user.id));
+        return banned(res, 'account', String(user.id));
       }
       const historyRule = deps.policy.rule('historyIpLimit', 'account');
       if (!accountAllowed && historyRule !== null && services.loginIps.listForUser(user.id, accountReset).length >= Number(historyRule.config.max ?? 5)) {
         deps.policy.ban('account', String(user.id), 'historyIpLimit', banMinutes(historyRule));
-        return banned(req, res, 'account', String(user.id));
+        return banned(res, 'account', String(user.id));
       }
       const ipCountRule = deps.policy.rule('concurrentIpLimit', 'account');
       if (!accountAllowed && ipCountRule !== null && services.sessions.listConnectedIps(user.id, Date.now(), onlineWindowMs, accountReset).length >= Number(ipCountRule.config.max ?? 3)) {
         deps.policy.ban('account', String(user.id), 'concurrentIpLimit', banMinutes(ipCountRule));
-        return banned(req, res, 'account', String(user.id));
+        return banned(res, 'account', String(user.id));
       }
     }
     return false;
@@ -140,7 +140,7 @@ export function createAuthRouter(services: CoreServices, deps: AuthRouterDeps): 
   router.post('/register', deps.registerLimiter, async (req, res) => {
     const body = registerSchema.parse(req.body);
     const registerIp = req.ip ?? 'unknown';
-    if (services.settings.get('security.mode') === 'advanced' && banned(req, res, 'ip', registerIp)) return;
+    if (services.settings.get('security.mode') === 'advanced' && banned(res, 'ip', registerIp)) return;
     const registrationRule = services.settings.get('security.mode') === 'advanced' ? deps.policy.rule('registrationLimit', 'ip') : null;
     if (registrationRule !== null) {
       const windowMs = Number(registrationRule.config.windowMinutes ?? 10) * 60_000;
@@ -149,7 +149,7 @@ export function createAuthRouter(services: CoreServices, deps: AuthRouterDeps): 
       const recent = services.audit.list({ limit: 500 }).filter((entry) => entry.action === 'user.register' && entry.ip === registerIp && entry.ts >= since);
       if (recent.length >= Number(registrationRule.config.threshold ?? 2)) {
         deps.policy.ban('ip', registerIp, 'registrationLimit', banMinutes(registrationRule));
-        banned(req, res, 'ip', registerIp);
+        banned(res, 'ip', registerIp);
         return;
       }
     }

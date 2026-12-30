@@ -72,6 +72,8 @@ export function buildAdminSettings(services: CoreServices): AdminSettings {
       allowUserDirectShare: services.settings.get('allow_user_direct_share'),
       allowUserArchivePreview: services.settings.get('allow_user_archive_preview'),
       allowGuestMode: services.settings.get('allow_guest_mode'),
+      allowUserWebdav: services.settings.get('allow_user_webdav'),
+      allowUserCertificate: services.settings.get('allow_user_certificate'),
     },
     download: {
       fileAllocation: services.settings.get('download.fileAllocation'),
@@ -97,6 +99,8 @@ export function buildAdminSettings(services: CoreServices): AdminSettings {
     },
     guestAddressMode: services.settings.get('guest.addressMode'),
     guestBaseUrl: services.settings.get('guest.base_url'),
+    webdavAddressMode: services.settings.get('webdav.addressMode'),
+    webdavBaseUrl: services.settings.get('webdav.base_url'),
     shareAddressMode: services.settings.get('share.addressMode'),
     shareBaseUrl: services.settings.get('share.base_url'),
     hosting: {

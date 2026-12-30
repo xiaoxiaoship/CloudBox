@@ -23,10 +23,6 @@ export function setLogLevel(level: LogLevel): void {
   minLevel = level;
 }
 
-export function isLogLevel(value: string): value is LogLevel {
-  return value in PRIORITY;
-}
-
 type Meta = Record<string, unknown>;
 
 function emit(level: LogLevel, message: string, meta?: Meta): void {

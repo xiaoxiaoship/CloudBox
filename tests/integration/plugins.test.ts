@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, it } from 'node:test';
 import { createTestServer, TestClient, type TestServer } from '../helpers/testServer.ts';
 import { makeZip } from '../helpers/zip.ts';
+import { AdminPersonalizationService } from '../../src/core/services/admin/adminPersonalizationService.ts';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const stagedRoots: string[] = [];
@@ -154,6 +155,17 @@ describe('plugin runtime and web extensions', () => {
     assert.equal(set.status, 200, await set.clone().text());
     assert.equal(t.services.settings.get('allow_public_registration'), !before);
 
+    for (const key of ['allow_user_webdav', 'allow_user_certificate'] as const) {
+      const previous: boolean = t.services.settings.get(key);
+      const toggled = await t.client.request('/api/plugins/astrbot-bridge/settings', {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ key, value: !previous }),
+      });
+      assert.equal(toggled.status, 200, await toggled.clone().text());
+      assert.equal(t.services.settings.get(key), !previous);
+    }
+
     const denied = await t.client.request('/api/plugins/astrbot-bridge/settings', {
       method: 'POST',
       headers: { ...headers, 'content-type': 'application/json' },
@@ -161,6 +173,266 @@ describe('plugin runtime and web extensions', () => {
     });
     assert.equal(denied.status, 400);
     assert.match(await denied.text(), /不允许修改/);
+  });
+
+  it('插件可读取主题字体并接收外观变更事件', async () => {
+    t = await createTestServer();
+    const root = mkdtempSync(path.join(os.tmpdir(), 'cloudbox-appearance-plugin-'));
+    const staged = path.join(root, 'appearance-probe');
+    mkdirSync(staged, { recursive: true });
+    stagedRoots.push(root);
+    writeFileSync(
+      path.join(staged, 'manifest.json'),
+      JSON.stringify({ name: 'appearance-probe', version: '1.0.0' }),
+    );
+    writeFileSync(path.join(staged, 'index.js'), `module.exports = async function activate(ctx) {
+      let count = 0;
+      let last = null;
+      ctx.on('appearance.changed', (payload) => { count += 1; last = payload; });
+      const router = ctx.createRouter();
+      router.get('/appearance', async () => ({ body: await ctx.appearance.get() }));
+      router.get('/events', async () => ({ body: { count, last } }));
+      ctx.registerRouter('', router);
+    };`);
+    await t.services.plugins.importFolder(staged);
+    await t.services.plugins.setEnabled('appearance-probe', true);
+
+    const service = new AdminPersonalizationService(t.services);
+    service.update({ accentColor: '#123456', opacity: 0.76, opacitySecondary: 0.66 }, null);
+    service.importAsset('font', 'demo.ttf', Buffer.from([0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00]), null);
+
+    const appearanceResponse = await t.client.request('/api/plugins/appearance-probe/appearance');
+    assert.equal(appearanceResponse.status, 200, await appearanceResponse.clone().text());
+    const appearance = await appearanceResponse.json() as {
+      enabled: boolean;
+      accentColor: string;
+      opacity: number;
+      opacitySecondary: number;
+      font: { name: string; url: string } | null;
+    };
+    assert.equal(appearance.enabled, true);
+    assert.equal(appearance.accentColor, '#123456');
+    assert.equal(appearance.opacity, 0.76);
+    assert.equal(appearance.opacitySecondary, 0.66);
+    assert.equal(appearance.font?.name, 'demo.ttf');
+    assert.match(appearance.font?.url ?? '', /^\/api\/public\/personalization\/asset\/font\?v=\d+$/);
+
+    interface EventBody {
+      count: number;
+      last: { accentColor?: string; opacitySecondary?: number; font?: { name?: string } | null } | null;
+    }
+    let eventBody: EventBody = { count: 0, last: null };
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const eventResponse = await t.client.request('/api/plugins/appearance-probe/events');
+      if (eventResponse.status !== 200) continue;
+      eventBody = await eventResponse.json() as EventBody;
+      if (eventBody.count >= 2) break;
+    }
+    assert.equal(eventBody.count, 2);
+    assert.equal(eventBody.last?.accentColor, '#123456');
+    assert.equal(eventBody.last?.opacitySecondary, 0.66);
+    assert.equal(eventBody.last?.font?.name, 'demo.ttf');
+  });
+
+  it('获得 appearance.write 后可通过插件接口修改全部外观、导入素材并重置', async () => {
+    t = await createTestServer();
+    const root = mkdtempSync(path.join(os.tmpdir(), 'cloudbox-appearance-writer-'));
+    const staged = path.join(root, 'appearance-writer');
+    mkdirSync(staged, { recursive: true });
+    stagedRoots.push(root);
+    writeFileSync(
+      path.join(staged, 'manifest.json'),
+      JSON.stringify({
+        name: 'appearance-writer',
+        version: '1.0.0',
+        scopes: ['appearance.write'],
+      }),
+    );
+    writeFileSync(path.join(staged, 'index.js'), `module.exports = async function activate(ctx) {
+      let count = 0;
+      let last = null;
+      ctx.on('appearance.changed', (payload) => { count += 1; last = payload; });
+      const router = ctx.createRouter();
+      const fail = (error) => ({
+        status: 400,
+        body: { message: error && error.message ? error.message : String(error) },
+      });
+      router.get('/appearance', async () => ({ body: await ctx.appearance.get() }));
+      router.get('/events', async () => ({ body: { count, last } }));
+      router.post('/update', async (req) => {
+        try { return { body: await ctx.appearance.update(req.body) }; } catch (error) { return fail(error); }
+      });
+      router.post('/preset', async () => {
+        try { return { body: await ctx.appearance.applyPreset() }; } catch (error) { return fail(error); }
+      });
+      router.post('/reset', async () => {
+        try { return { body: await ctx.appearance.reset() }; } catch (error) { return fail(error); }
+      });
+      router.post('/import', async (req) => {
+        try {
+          const bytes = Buffer.from(String(req.body && req.body.base64 || ''), 'base64');
+          return { body: await ctx.appearance.importAsset(req.body.kind, req.body.name, bytes) };
+        } catch (error) { return fail(error); }
+      });
+      router.post('/remove', async (req) => {
+        try { return { body: await ctx.appearance.removeAsset(req.body.kind) }; } catch (error) { return fail(error); }
+      });
+      ctx.registerRouter('', router);
+    };`);
+    await t.services.plugins.importFolder(staged);
+    await t.services.plugins.setEnabled('appearance-writer', true);
+    const importedStatus = t.services.plugins.list().find((plugin) => plugin.name === 'appearance-writer');
+    assert.deepEqual(importedStatus?.scopes, ['appearance.write']);
+    assert.deepEqual(importedStatus?.grantedScopes, []);
+
+    const post = (action: string, body: unknown = {}) => t!.client.request(`/api/plugins/appearance-writer/${action}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    const denied = await post('update', { opacity: 0.8 });
+    assert.equal(denied.status, 400);
+    assert.match(((await denied.json()) as { message?: string }).message ?? '', /appearance\.write/);
+
+    t.services.plugins.setGrantedScopes('appearance-writer', ['appearance.write']);
+    const updated = await post('update', {
+      enabled: true,
+      accentColorDark: '#123456',
+      accentColorLight: '#abcdef',
+      accentColorAuto: false,
+      opacity: 0.78,
+      opacitySecondary: 0.88,
+      uiColorDark: '#0a0a0a',
+      uiColorLight: '#f8fafc',
+      uiColorAuto: false,
+      gradients: { auto: true, colorDark: '#112233', colorLight: '#445566' },
+      maskEnabled: true,
+      maskOpacity: 0.4,
+      maskBlur: 1,
+    });
+    assert.equal(updated.status, 200, await updated.clone().text());
+    interface AppearanceView {
+      enabled: boolean;
+      accentColorDark: string;
+      accentColorLight: string;
+      accentColorAuto: boolean;
+      opacity: number;
+      opacitySecondary: number;
+      uiColorDark: string;
+      uiColorLight: string;
+      uiColorAuto: boolean;
+      gradients: { auto: boolean; colorDark: string; colorLight: string };
+      maskEnabled: boolean;
+      maskOpacity: number;
+      maskBlur: number;
+      backgroundDark: { name: string } | null;
+      backgroundLight: { name: string } | null;
+      font: { name: string } | null;
+    }
+    const written = await updated.json() as AppearanceView;
+    assert.equal(written.enabled, true);
+    assert.equal(written.accentColorDark, '#123456');
+    assert.equal(written.accentColorLight, '#abcdef');
+    assert.equal(written.uiColorDark, '#0a0a0a');
+    assert.equal(written.uiColorLight, '#f8fafc');
+    assert.equal(written.opacity, 0.78);
+    assert.equal(written.opacitySecondary, 0.88);
+    assert.deepEqual(written.gradients, { auto: true, colorDark: '#112233', colorLight: '#445566' });
+    assert.equal(written.maskEnabled, true);
+    assert.equal(written.maskOpacity, 0.4);
+    assert.equal(written.maskBlur, 1);
+
+    const partial = await post('update', { maskOpacity: 0.66 });
+    assert.equal(partial.status, 200, await partial.clone().text());
+    const partialView = await partial.json() as AppearanceView;
+    assert.equal(partialView.maskOpacity, 0.66);
+    assert.equal(partialView.accentColorDark, '#123456');
+    assert.equal(partialView.opacity, 0.78);
+    const readBack = await t.client.request('/api/plugins/appearance-writer/appearance');
+    assert.equal(readBack.status, 200);
+    const readBackView = await readBack.json() as AppearanceView;
+    assert.equal(readBackView.maskOpacity, 0.66);
+    assert.deepEqual(readBackView.gradients, { auto: true, colorDark: '#112233', colorLight: '#445566' });
+
+    const invalid = await post('update', { backgroundDark: null });
+    assert.equal(invalid.status, 400);
+    assert.match(((await invalid.json()) as { message?: string }).message ?? '', /不允许/);
+
+    const PNG = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    ]);
+    const FONT = Buffer.from([0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00]);
+    const importedDark = await post('import', {
+      kind: 'background-dark',
+      name: 'suite-dark.png',
+      base64: PNG.toString('base64'),
+    });
+    assert.equal(importedDark.status, 200, await importedDark.clone().text());
+    assert.equal((await importedDark.json() as AppearanceView).backgroundDark?.name, 'suite-dark.png');
+    const importedLight = await post('import', {
+      kind: 'background-light',
+      name: 'suite-light.png',
+      base64: PNG.toString('base64'),
+    });
+    assert.equal(importedLight.status, 200, await importedLight.clone().text());
+    const importedFont = await post('import', {
+      kind: 'font',
+      name: 'suite.ttf',
+      base64: FONT.toString('base64'),
+    });
+    assert.equal(importedFont.status, 200, await importedFont.clone().text());
+    const importedView = await importedFont.json() as AppearanceView;
+    assert.equal(importedView.font?.name, 'suite.ttf');
+
+    const service = new AdminPersonalizationService(t.services);
+    assert.deepEqual(service.readAssetBinary('background-dark')?.bytes, PNG);
+    const removed = await post('remove', { kind: 'background-light' });
+    assert.equal(removed.status, 200, await removed.clone().text());
+    assert.equal((await removed.json() as AppearanceView).backgroundLight, null);
+
+    const reset = await post('reset');
+    assert.equal(reset.status, 200, await reset.clone().text());
+    const resetView = await reset.json() as AppearanceView;
+    assert.equal(resetView.enabled, true);
+    assert.equal(resetView.opacity, 1);
+    assert.equal(resetView.maskEnabled, false);
+    assert.equal(resetView.backgroundDark, null);
+    assert.equal(resetView.font, null);
+
+    const preset = await post('preset');
+    assert.equal(preset.status, 200, await preset.clone().text());
+    const presetView = await preset.json() as AppearanceView;
+    assert.equal(presetView.enabled, true);
+    assert.equal(presetView.accentColorDark, '#16a394');
+    assert.equal(presetView.accentColorAuto, true);
+    assert.equal(presetView.opacitySecondary, 0.96);
+    assert.equal(presetView.maskEnabled, true);
+    assert.equal(presetView.backgroundDark?.name, '142839288_p4.jpg');
+    assert.equal(presetView.backgroundLight?.name, '142839288_p2.jpg');
+    assert.equal(presetView.font?.name, '荆南波波黑-Bold.ttf');
+
+    interface EventBody {
+      count: number;
+      last: { backgroundDark?: { name?: string } | null } | null;
+    }
+    let eventBody: EventBody = { count: 0, last: null };
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const eventResponse = await t.client.request('/api/plugins/appearance-writer/events');
+      if (eventResponse.status !== 200) continue;
+      eventBody = await eventResponse.json() as EventBody;
+      if (eventBody.count >= 4) break;
+    }
+    assert.ok(eventBody.count >= 4, `expected appearance.changed events, got ${eventBody.count}`);
+    const audit = t.services.audit.list({ limit: 100 });
+    const updateAudit = audit.find((entry) => entry.action === 'plugin.personalization.update');
+    assert.ok(updateAudit, 'plugin appearance write should be audited');
+    assert.equal(updateAudit.actorType, 'system');
+    assert.equal(updateAudit.actorId, null);
+    assert.match(updateAudit.detail ?? '', /appearance-writer/);
   });
 
   it('CSS 主题注入和 Web 接管', async () => {
@@ -214,6 +486,8 @@ describe('plugin runtime and web extensions', () => {
     const pageHtml = await page.text();
     assert.match(pageHtml, /<iframe[^>]+sandbox="allow-scripts allow-forms"/);
     assert.match(pageHtml, /plugin-web\/override-demo\/web-override\/index\.html/);
+    assert.match(pageHtml, /"opacitySecondary":1/);
+    assert.match(pageHtml, /cloudbox:appearance/);
     const framePage = await t.client.request('/plugin-web/override-demo/web-override/index.html');
     assert.match(await framePage.text(), /OVERRIDE_BY_PLUGIN/);
 

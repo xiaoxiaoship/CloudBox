@@ -1,11 +1,13 @@
 import { readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { CoreServices } from '../container.ts';
+import { AdminPersonalizationService } from './admin/adminPersonalizationService.ts';
 import { normalizeRelativePath, resolveUserPath } from '../security/safePath.ts';
 
 export interface CacheCleanupResult {
   removedFiles: number;
   removedLogs: number;
+  removedTrafficRows: number;
 }
 
 /**
@@ -19,6 +21,8 @@ function shortTaskId(taskId: string): string {
 export async function clearResourceCache(services: CoreServices): Promise<CacheCleanupResult> {
   await services.downloader.cleanupPeerBlocklistCache().catch(() => {});
   let removedFiles = 0;
+  removedFiles += await services.plugins.cleanupPreviewCache().catch(() => 0);
+  removedFiles += await new AdminPersonalizationService(services).cleanupOrphanAssets().catch(() => 0);
   const cutoff = Date.now() - 60 * 60_000;
   const tempDir = services.files.getTempDir();
   try {
@@ -110,7 +114,15 @@ export async function clearResourceCache(services: CoreServices): Promise<CacheC
     }
   }
 
-  services.audit.pruneBefore(Date.now() - 30 * 24 * 60 * 60_000);
+  const lowLevel = services.settings.getLowLevel();
+  const auditRetentionDays = lowLevel.auditRetentionDays;
+  if (auditRetentionDays > 0) {
+    services.audit.pruneBefore(Date.now() - auditRetentionDays * 24 * 60 * 60_000);
+  }
+  const trafficRetentionDays = lowLevel.trafficRetentionDays;
+  const removedTrafficRows = trafficRetentionDays > 0
+    ? services.traffic.pruneBefore(Date.now() - trafficRetentionDays * 24 * 60 * 60_000)
+    : 0;
   const removedLogs = services.audit.trimToBytes(
     services.settings.get('maxLogSizeMB') * 1024 * 1024,
   );
@@ -124,7 +136,7 @@ export async function clearResourceCache(services: CoreServices): Promise<CacheC
     ip: null,
     userAgent: null,
     requestId: null,
-    detail: { removedFiles, removedLogs, residualTasks: residualTasks.length },
+    detail: { removedFiles, removedLogs, removedTrafficRows, residualTasks: residualTasks.length },
   });
-  return { removedFiles, removedLogs };
+  return { removedFiles, removedLogs, removedTrafficRows };
 }

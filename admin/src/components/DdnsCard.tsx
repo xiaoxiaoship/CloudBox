@@ -117,27 +117,27 @@ export function DdnsCard({
         <div className="flex items-center gap-2">
           <WifiIcon className="h-4 w-4 text-indigo-400" />
           <h2 className="text-sm font-semibold text-slate-100">动态域名解析 (DDNS)</h2>
-          <span className={`rounded-full px-2 py-0.5 text-[10px] ${running ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+          <span className={`rounded-full px-2 py-0.5 text-[10px] ${running ? 'bg-emerald-500/15 text-emerald-300' : 'bg-neutral-800 text-slate-400'}`}>
             {running ? '运行中' : status?.available ? '已停止' : '引擎缺失'}
           </span>
         </div>
         <div className="flex gap-2">
-          <button type="button" onClick={() => void control('start')} disabled={!status?.available || running || pending !== null} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">
+          <button type="button" onClick={() => void control('start')} disabled={!status?.available || running || pending !== null} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-neutral-800 disabled:opacity-50">
             {pending === 'start' ? <Spinner className="h-3.5 w-3.5" /> : null}
             启动
           </button>
-          <button type="button" onClick={() => void control('stop')} disabled={!running || pending !== null} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">
+          <button type="button" onClick={() => void control('stop')} disabled={!running || pending !== null} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-neutral-800 disabled:opacity-50">
             {pending === 'stop' ? <Spinner className="h-3.5 w-3.5" /> : null}
             停止
           </button>
-          <button type="button" onClick={() => void control('restart')} disabled={!running || pending !== null} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">
+          <button type="button" onClick={() => void control('restart')} disabled={!running || pending !== null} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-neutral-800 disabled:opacity-50">
             {pending === 'restart' ? <Spinner className="h-3.5 w-3.5" /> : null}
             重启
           </button>
         </div>
       </div>
       <p className="mt-1 text-xs text-slate-500">通过 ddns-go 自动更新公网 IPv4/IPv6 的 DNS 记录。</p>
-      <label className="mt-4 flex w-fit items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-xs text-slate-300">
+      <label className="mt-4 flex w-fit items-center gap-2 rounded-lg border border-slate-800 bg-neutral-950/40 px-3 py-2 text-xs text-slate-300">
         <input type="checkbox" checked={sync} disabled={pending !== null} onChange={() => void toggleSync()} className="h-4 w-4 accent-indigo-500" />
         DDNS 启停与 Web 服务启停同步
       </label>
@@ -152,7 +152,7 @@ export function DdnsCard({
           <select
             value={config.provider}
             onChange={(event) => setConfig((current) => ({ ...current, provider: event.target.value as DdnsProvider }))}
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200"
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200"
           >
             {PROVIDERS.map((provider) => <option key={provider.value} value={provider.value}>{provider.label}</option>)}
           </select>
@@ -163,7 +163,7 @@ export function DdnsCard({
             value={config.domain}
             onChange={(event) => setConfig((current) => ({ ...current, domain: event.target.value }))}
             placeholder="pan.example.com"
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200"
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200"
           />
         </label>
         <label className="text-[11px] text-slate-500">
@@ -172,7 +172,7 @@ export function DdnsCard({
             value={config.secretId ?? ''}
             onChange={(event) => setConfig((current) => ({ ...current, secretId: event.target.value }))}
             placeholder={status?.config.hasSecretId ? `已保存 ${status.config.secretIdMasked}，留空保持不变` : '填写凭证'}
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200"
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200"
           />
         </label>
         {!cloudflare ? (
@@ -183,7 +183,7 @@ export function DdnsCard({
               value={config.secretKey ?? ''}
               onChange={(event) => setConfig((current) => ({ ...current, secretKey: event.target.value }))}
               placeholder={status?.config.hasSecretKey ? `已保存 ${status.config.secretKeyMasked}，留空保持不变` : '填写 Secret'}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200"
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200"
             />
           </label>
         ) : <div />}
@@ -192,7 +192,7 @@ export function DdnsCard({
           <input
             value={config.ttl}
             onChange={(event) => setConfig((current) => ({ ...current, ttl: event.target.value }))}
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200"
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200"
           />
         </label>
         <div className="flex flex-wrap items-center gap-4 pb-2 text-xs text-slate-300">
@@ -207,14 +207,14 @@ export function DdnsCard({
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {running && status?.port ? (
-          <a href="/api/admin/ddns/engine/" target="_blank" rel="noreferrer" className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">打开 ddns-go 引擎页面</a>
+          <a href="/api/admin/ddns/engine/" target="_blank" rel="noreferrer" className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-neutral-800">打开 ddns-go 引擎页面</a>
         ) : null}
         {status?.error ? <span className="text-xs text-rose-300">{status.error}</span> : null}
       </div>
 
       <div className="mt-4">
         <p className="mb-1 text-[11px] text-slate-500">运行日志</p>
-        <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-slate-950 p-3 text-[11px] leading-5 text-slate-400">
+        <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-neutral-950 p-3 text-[11px] leading-5 text-slate-400">
           {status?.logs.length ? status.logs.join('\n') : '暂无日志'}
         </pre>
         <p className="mt-1 text-[10px] text-slate-600">配置：{status?.configPath ?? '—'}{status?.port ? ` · 本地端口：${status.port}` : ''}</p>

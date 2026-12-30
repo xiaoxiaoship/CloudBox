@@ -7,6 +7,7 @@ import { useAdminApi } from '../api/AdminApiContext.tsx';
 import { ConfirmDialog, Modal, type ToastState } from './Dialog.tsx';
 import { SecurityPolicyPanel } from './SecurityPolicyPanel.tsx';
 import { LowLevelSecurityPanel } from './LowLevelSecurityPanel.tsx';
+import { PersonalizationPanel } from './PersonalizationPanel.tsx';
 import { DEFAULT_LOW_LEVEL_SECURITY } from '../../../src/shared/lowLevelSecurity.ts';
 import { SimpleSecurityPanel } from './SimpleSecurityPanel.tsx';
 import { LanguageSwitcher } from './LanguageSwitcher.tsx';
@@ -21,7 +22,7 @@ interface SettingsPageProps {
 }
 
 const INPUT_CLASS =
-  'mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-950';
+  'mt-1.5 w-full rounded-xl border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-950';
 
 export function SettingsPage({
   dataDir,
@@ -70,6 +71,8 @@ export function SettingsPage({
     allowUserDirectShare: true,
     allowUserArchivePreview: true,
     allowGuestMode: false,
+    allowUserWebdav: false,
+    allowUserCertificate: true,
   });
   const [permissionsPending, setPermissionsPending] = useState(false);
   const [defaultQuotaBytes, setDefaultQuotaBytes] = useState(5 * 1024 ** 3);
@@ -78,6 +81,8 @@ export function SettingsPage({
   const [guestBaseUrl, setGuestBaseUrl] = useState('');
   const [shareAddressMode, setShareAddressMode] = useState<'auto' | 'public'>('auto');
   const [shareBaseUrl, setShareBaseUrl] = useState('');
+  const [webdavAddressMode, setWebdavAddressMode] = useState<'auto' | 'public'>('auto');
+  const [webdavBaseUrl, setWebdavBaseUrl] = useState('');
   const [addressModePending, setAddressModePending] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
   const [usageData, setUsageData] = useState<Record<string, { users?: number; running: number; queued: number; paused: number }> | null>(null);
@@ -197,6 +202,8 @@ export function SettingsPage({
         setGuestBaseUrl(settings.guestBaseUrl ?? '');
         setShareAddressMode(settings.shareAddressMode);
         setShareBaseUrl(settings.shareBaseUrl ?? '');
+        setWebdavAddressMode(settings.webdavAddressMode);
+        setWebdavBaseUrl(settings.webdavBaseUrl ?? '');
         setSecurity(settings.security);
         setSecurityModeSnapshot(settings.security.mode);
         setScan(settings.scan);
@@ -349,7 +356,7 @@ export function SettingsPage({
   };
 
   const setAddressMode = async (
-    target: 'guest' | 'share',
+    target: 'guest' | 'share' | 'webdav',
     mode: 'auto' | 'public',
     baseUrl?: string,
   ): Promise<void> => {
@@ -360,6 +367,8 @@ export function SettingsPage({
       setGuestBaseUrl(next.guestBaseUrl ?? '');
       setShareAddressMode(next.shareAddressMode);
       setShareBaseUrl(next.shareBaseUrl ?? '');
+      setWebdavAddressMode(next.webdavAddressMode);
+      setWebdavBaseUrl(next.webdavBaseUrl ?? '');
       notify('success', t('admin.settings.address-mode-saved'));
     } catch (cause) { notify('error', errorMessage(cause)); } finally { setAddressModePending(false); }
   };
@@ -750,8 +759,8 @@ export function SettingsPage({
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setResetConfirm(true)} className="rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-1.5 text-xs text-amber-300 hover:bg-amber-950/40">{t('admin.settings.restore-defaults')}</button>
-          <button type="button" onClick={() => void exportConfig()} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800">{t('admin.settings.export-configuration')}</button>
-          <button type="button" onClick={() => importInputRef.current?.click()} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800">{t('admin.settings.import-configuration')}</button>
+          <button type="button" onClick={() => void exportConfig()} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-neutral-800">{t('admin.settings.export-configuration')}</button>
+          <button type="button" onClick={() => importInputRef.current?.click()} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-neutral-800">{t('admin.settings.import-configuration')}</button>
           <input ref={importInputRef} type="file" accept="application/json,.json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void importConfig(file); event.target.value = ''; }} />
         </div>
         <LanguageSwitcher />
@@ -766,6 +775,13 @@ export function SettingsPage({
           <li>4. {t('admin.settings.quickStartBackup')}</li>
         </ol>
       </section>
+
+      <div className="pt-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-indigo-400">外观与个性化</p>
+        <p className="mt-1 text-[11px] text-slate-500">管理端界面的主题色、背景图片、不透明度与字体。</p>
+      </div>
+
+      <PersonalizationPanel notify={notify} />
 
             <div className="pt-2">
         <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-indigo-400">{t('admin.settings.administrator-account')}</p>
@@ -850,20 +866,20 @@ export function SettingsPage({
         <p className="mt-1 text-xs text-slate-500">{t('admin.settings.the-administrator-can-change-the-username-here-p')}</p>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="text-[11px] text-slate-500">{t('admin.settings.admin-username')}
-            <input value={adminUsername} onChange={(event) => setAdminUsername(event.target.value)} className={`${'mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-indigo-500'} min-w-64`} />
+            <input value={adminUsername} onChange={(event) => setAdminUsername(event.target.value)} className={`${'mt-1.5 w-full rounded-xl border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-indigo-500'} min-w-64`} />
           </label>
           <button type="button" onClick={() => void saveAdminUsername()} disabled={adminRenamePending || !adminUsername.trim()} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">
             {adminRenamePending ? <Spinner className="h-4 w-4" /> : null}
             {t('admin.settings.saveUsername')}
           </button>
         </div>
-        <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+        <div className="mt-5 rounded-xl border border-slate-800 bg-neutral-950/50 p-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-slate-200">{t('admin.settings.administrator-gui-idle-lock')}</p>
               <p className="mt-1 text-xs text-slate-500">{t('admin.settings.sign-out-automatically-after-inactivity-saved-wi')}</p>
             </div>
-            <button type="button" role="switch" aria-checked={security.adminIdleEnabled} onClick={() => setSecurity((current) => ({ ...current, adminIdleEnabled: !current.adminIdleEnabled }))} className={`relative h-7 w-12 shrink-0 rounded-full transition ${security.adminIdleEnabled ? 'bg-emerald-500' : 'bg-slate-700'}`}>
+            <button type="button" role="switch" aria-checked={security.adminIdleEnabled} onClick={() => setSecurity((current) => ({ ...current, adminIdleEnabled: !current.adminIdleEnabled }))} className={`relative h-7 w-12 shrink-0 rounded-full transition ${security.adminIdleEnabled ? 'bg-indigo-500' : 'bg-neutral-700'}`}>
               <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${security.adminIdleEnabled ? 'left-6' : 'left-1'}`} />
             </button>
           </div>
@@ -872,14 +888,14 @@ export function SettingsPage({
           </label>
         </div>
         {api.auth.sessions ? (
-          <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+          <div className="mt-5 rounded-xl border border-slate-800 bg-neutral-950/50 p-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-medium text-slate-200">{t('admin.sessions.title')}</p>
                 <p className="mt-1 text-xs text-slate-500">{t('admin.sessions.description')}</p>
               </div>
               <div className="flex gap-2">
-                <button type="button" onClick={() => void refreshAdminSessions()} disabled={sessionsPending} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-60">
+                <button type="button" onClick={() => void refreshAdminSessions()} disabled={sessionsPending} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-neutral-800 disabled:opacity-60">
                   {sessionsPending ? <Spinner className="h-3.5 w-3.5" /> : null}
                   {t('admin.sessions.refresh')}
                 </button>
@@ -923,7 +939,7 @@ export function SettingsPage({
               <KeyIcon className="h-4 w-4 text-rose-400" />
               <h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.text-24')}</h2>
               <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300">Beta</span>
-              <span className={`rounded-full px-2 py-0.5 text-[10px] ${security.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>{security.enabled ? t('admin.settings.enabled') : t('admin.settings.disabled')}</span>
+              <span className={`rounded-full px-2 py-0.5 text-[10px] ${security.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-neutral-800 text-slate-400'}`}>{security.enabled ? t('admin.settings.enabled') : t('admin.settings.disabled')}</span>
             </div>
             <p className="mt-1 text-xs text-slate-500">
               {security.mode === 'simple'
@@ -931,13 +947,13 @@ export function SettingsPage({
                 : t('admin.settings.uses-drag-and-drop-policy-global-bans-ips-and-ac')}
             </p>
           </div>
-          <button type="button" role="switch" aria-checked={security.enabled} onClick={() => setSecurity((current) => ({ ...current, enabled: !current.enabled }))} className={`relative h-7 w-12 shrink-0 rounded-full transition ${security.enabled ? 'bg-emerald-500' : 'bg-slate-700'}`}>
+          <button type="button" role="switch" aria-checked={security.enabled} onClick={() => setSecurity((current) => ({ ...current, enabled: !current.enabled }))} className={`relative h-7 w-12 shrink-0 rounded-full transition ${security.enabled ? 'bg-indigo-500' : 'bg-neutral-700'}`}>
             <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${security.enabled ? 'left-6' : 'left-1'}`} />
           </button>
         </div>
         <div className="mt-4 flex gap-2 border-b border-slate-800 pb-2">
-          <button type="button" onClick={() => setSecurity((current) => ({ ...current, mode: 'simple' }))} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${security.mode === 'simple' ? 'bg-indigo-600 text-white' : 'border border-slate-700 text-slate-300 hover:bg-slate-800'}`}>{t('admin.settings.simple-mode')}</button>
-          <button type="button" onClick={() => setSecurity((current) => ({ ...current, mode: 'advanced' }))} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${security.mode === 'advanced' ? 'bg-indigo-600 text-white' : 'border border-slate-700 text-slate-300 hover:bg-slate-800'}`}>{t('admin.settings.advanced-mode')}</button>
+          <button type="button" onClick={() => setSecurity((current) => ({ ...current, mode: 'simple' }))} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${security.mode === 'simple' ? 'bg-indigo-600 text-white' : 'border border-slate-700 text-slate-300 hover:bg-neutral-800'}`}>{t('admin.settings.simple-mode')}</button>
+          <button type="button" onClick={() => setSecurity((current) => ({ ...current, mode: 'advanced' }))} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${security.mode === 'advanced' ? 'bg-indigo-600 text-white' : 'border border-slate-700 text-slate-300 hover:bg-neutral-800'}`}>{t('admin.settings.advanced-mode')}</button>
         </div>
 
         <div className="mt-4">
@@ -959,7 +975,6 @@ export function SettingsPage({
             onChange={(policy) => setSecurity((current) => ({ ...current, policy }))}
             notify={notify}
             accounts={securityUsers}
-            rateLimits={rateLimits}
             bans={securityBans}
             onClearBan={async (id) => {
               try {
@@ -987,7 +1002,6 @@ export function SettingsPage({
               } catch (cause) { notify('error', errorMessage(cause)); }
             }}
             onClearAccount={(userId) => void clearAccountRestriction(userId)}
-            onClearIp={(ip) => void clearRateLimit(ip)}
             onRefresh={refreshSecurityUsers}
             onClearAll={async () => {
               try {
@@ -1026,7 +1040,7 @@ export function SettingsPage({
       </CollapsibleSection>
 
       
-<section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+<section className="rounded-2xl border border-slate-800 bg-neutral-900/60 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -1036,21 +1050,21 @@ export function SettingsPage({
             <p className="mt-1 text-xs text-slate-500">{t('admin.settings.view-recent-process-logs-or-audit-records-from-t')}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => void exportLogs()} disabled={logsPending} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">{t('admin.settings.export-logs')}</button>
+            <button type="button" onClick={() => void exportLogs()} disabled={logsPending} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-neutral-800 disabled:opacity-50">{t('admin.settings.export-logs')}</button>
             <button type="button" onClick={() => setDeleteLogsConfirm(true)} disabled={logsPending} className="rounded-lg border border-rose-800/60 px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-950/40 disabled:opacity-50">{t('admin.settings.delete-logs')}</button>
-            <button type="button" onClick={() => void loadLogs()} disabled={logsPending} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">
+            <button type="button" onClick={() => void loadLogs()} disabled={logsPending} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-neutral-800 disabled:opacity-50">
               {logsPending ? t('common.loading') : t('admin.logs.refresh')}
             </button>
           </div>
         </div>
         <div className="mt-3 flex gap-2">
           {(['runtime', 'audit'] as const).map((kind) => (
-            <button key={kind} type="button" onClick={() => setLogsKind(kind)} className={`rounded-lg px-3 py-1 text-xs ${logsKind === kind ? 'bg-indigo-600 text-white' : 'bg-slate-950 text-slate-400'}`}>
+            <button key={kind} type="button" onClick={() => setLogsKind(kind)} className={`rounded-lg px-3 py-1 text-xs ${logsKind === kind ? 'bg-indigo-600 text-white' : 'bg-neutral-950 text-slate-400'}`}>
               {kind === 'runtime' ? t('admin.settings.runtime-logs') : t('admin.settings.audit-logs')}
             </button>
           ))}
         </div>
-        <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-slate-950 p-3 text-[11px] leading-5 text-slate-400">
+        <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-neutral-950 p-3 text-[11px] leading-5 text-slate-400">
           {logs
             ? logsKind === 'runtime'
               ? logs.runtime.join('\n') || t('admin.settings.no-runtime-logs')
@@ -1073,7 +1087,7 @@ export function SettingsPage({
         <p className="mt-1 text-xs text-slate-500">{t('admin.settings.text-30')}</p>
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <label className="text-[11px] text-slate-500">{t('admin.settings.gb')}
-            <input type="number" min={0} step="0.5" value={defaultQuotaBytes / 1024 ** 3} onChange={(event) => setDefaultQuotaBytes(Math.max(0, Number(event.target.value) || 0) * 1024 ** 3)} className="mt-1 block w-32 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100" />
+            <input type="number" min={0} step="0.5" value={defaultQuotaBytes / 1024 ** 3} onChange={(event) => setDefaultQuotaBytes(Math.max(0, Number(event.target.value) || 0) * 1024 ** 3)} className="mt-1 block w-32 rounded-lg border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-100" />
           </label>
           <button type="button" onClick={() => void saveDefaultQuota()} disabled={defaultQuotaPending} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-60">{defaultQuotaPending ? t('admin.settings.saving') : t('admin.settings.text-12')}</button>
         </div>
@@ -1113,7 +1127,7 @@ export function SettingsPage({
                   disabled={permissionsPending}
                   onClick={() => void togglePermission(key, !checked)}
                   className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-                    checked ? 'bg-emerald-500' : 'bg-slate-700'
+                    checked ? 'bg-indigo-500' : 'bg-neutral-700'
                   } disabled:opacity-50`}
                 >
                   <span
@@ -1134,7 +1148,7 @@ export function SettingsPage({
           <h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.text-17')}</h2>
         </div>
         <p className="mt-1 text-xs text-slate-500">查看解压、压缩、查杀的当前用户、运行、排队与暂停数量。</p>
-        <button type="button" onClick={() => void openUsage()} className="mt-3 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">查看功能使用状态</button>
+        <button type="button" onClick={() => void openUsage()} className="mt-3 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-neutral-800">查看功能使用状态</button>
       </CollapsibleSection>
 
       <CollapsibleSection>
@@ -1148,7 +1162,7 @@ export function SettingsPage({
                   ? 'bg-emerald-500/15 text-emerald-300'
                   : permissions.allowUserDownload || permissions.allowUserBt
                     ? 'bg-amber-500/15 text-amber-300'
-                    : 'bg-slate-800 text-slate-400'
+                    : 'bg-neutral-800 text-slate-400'
               }`}>
                 {permissions.allowUserDownload && permissions.allowUserBt
                   ? t('admin.settings.enabled')
@@ -1178,7 +1192,7 @@ export function SettingsPage({
                 aria-label={title}
                 disabled={permissionsPending}
                 onClick={() => void togglePermission(key, !permissions[key])}
-                className={`relative h-6 w-11 shrink-0 rounded-full transition ${permissions[key] ? 'bg-emerald-500' : 'bg-slate-700'} disabled:opacity-50`}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition ${permissions[key] ? 'bg-indigo-500' : 'bg-neutral-700'} disabled:opacity-50`}
               >
                 <span className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all ${permissions[key] ? 'left-6' : 'left-1'}`} />
               </button>
@@ -1188,18 +1202,18 @@ export function SettingsPage({
 
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="text-xs text-slate-400">文件预分配
-            <select value={download.fileAllocation} onChange={(event) => setDownload((current) => ({ ...current, fileAllocation: event.target.value as AdminSettings['download']['fileAllocation'] }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-200">
+            <select value={download.fileAllocation} onChange={(event) => setDownload((current) => ({ ...current, fileAllocation: event.target.value as AdminSettings['download']['fileAllocation'] }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-1.5 text-sm text-slate-200">
               <option value="none">none（推荐）</option>
               <option value="trunc">trunc</option>
             </select>
           </label>
-          <label className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/40 px-3 py-2 text-xs text-slate-400">
+          <label className="flex items-center gap-2 rounded-xl border border-slate-800 bg-neutral-950/40 px-3 py-2 text-xs text-slate-400">
             <input type="checkbox" checked={download.btLpd} onChange={(event) => setDownload((current) => ({ ...current, btLpd: event.target.checked }))} />
             BT 局域网发现（LPD）
           </label>
         </div>
 
-        <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/30 p-3">
+        <div className="mt-3 rounded-xl border border-slate-800 bg-neutral-950/30 p-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <label className="flex items-center gap-2 text-xs font-medium text-slate-200">
@@ -1208,12 +1222,12 @@ export function SettingsPage({
               </label>
               <p className="mt-1 text-[11px] text-slate-500">引擎已启动时，加密/限速参数在下次下载引擎启动后完全生效。</p>
             </div>
-            <span className={`rounded-full px-2 py-0.5 text-[10px] ${download.antiLeech ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] ${download.antiLeech ? 'bg-emerald-500/15 text-emerald-300' : 'bg-neutral-800 text-slate-400'}`}>
               {download.antiLeech ? '已启用' : '已关闭'}
             </span>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
-            <label className={`inline-flex cursor-pointer items-center rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 transition hover:border-slate-500 ${blocklistPending ? 'pointer-events-none opacity-50' : ''}`}>
+            <label className={`inline-flex cursor-pointer items-center rounded-lg border border-slate-700 bg-neutral-900 px-3 py-1.5 text-xs text-slate-200 transition hover:border-slate-500 ${blocklistPending ? 'pointer-events-none opacity-50' : ''}`}>
               <input
                 type="file"
                 accept=".dat,.txt"
@@ -1239,7 +1253,7 @@ export function SettingsPage({
             </button>
           </div>
           {blocklistRulesOpen ? (
-            <div className="mt-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2">
+            <div className="mt-2 rounded-lg border border-slate-800 bg-neutral-950/60 p-2">
               <div className="max-h-48 overflow-auto font-mono text-[10px] leading-5 text-slate-400">
                 {blocklistRules && blocklistRules.rules.length > 0
                   ? blocklistRules.rules.map((rule) => <div key={rule}>{rule}</div>)
@@ -1271,7 +1285,7 @@ export function SettingsPage({
             onChange={(event) => setDownload((current) => ({ ...current, extraTrackers: event.target.value }))}
             rows={3}
             placeholder={'udp://tracker.example:6969/announce\nhttps://tracker.example/announce'}
-            className="mt-1 w-full resize-y rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-200"
+            className="mt-1 w-full resize-y rounded-lg border border-slate-700 bg-neutral-950 px-3 py-2 font-mono text-xs text-slate-200"
           />
           <span className="mt-1 block text-[11px] text-slate-500">仅当磁力链接没有可用 tracker 时追加；最多 10 个，仅支持 http/https/udp，保存后对新任务生效。普通用户不可见。</span>
         </label>
@@ -1281,7 +1295,7 @@ export function SettingsPage({
             value={download.proxyUrl}
             onChange={(event) => setDownload((current) => ({ ...current, proxyUrl: event.target.value }))}
             placeholder="http://127.0.0.1:7890（留空直连）"
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-200"
           />
           <span className="mt-1 block text-[11px] text-slate-500">仅支持 HTTP 代理；aria2 仍先经过 CloudBox 的 SSRF 防护代理，再由该地址转发。</span>
         </label>
@@ -1297,7 +1311,7 @@ export function SettingsPage({
               className={`rounded-full px-2 py-0.5 text-[10px] ${
                 allowRegistration
                   ? 'bg-emerald-500/15 text-emerald-300'
-                  : 'bg-slate-800 text-slate-400'
+                  : 'bg-neutral-800 text-slate-400'
               }`}
             >
               {allowRegistration ? t('admin.settings.enabled') : t('admin.settings.disabled')}
@@ -1312,7 +1326,7 @@ export function SettingsPage({
             disabled={!registrationLoaded || registrationPending}
             onClick={() => void toggleRegistration(!allowRegistration)}
             className={`relative h-7 w-12 rounded-full transition ${
-              allowRegistration ? 'bg-emerald-500' : 'bg-slate-700'
+              allowRegistration ? 'bg-indigo-500' : 'bg-neutral-700'
             } disabled:opacity-50`}
           >
             <span
@@ -1341,13 +1355,17 @@ export function SettingsPage({
         ['allowUserCompress', t('admin.settings.text-6'), t('admin.settings.zip')],
         ['allowUserDirectShare', t('admin.settings.text-7'), t('admin.settings.text-8')],
         ['allowGuestMode', t('admin.settings.text-9'), t('admin.settings.text-10')],
+        ['allowUserWebdav', 'WebDAV 访问', '允许用户在用户设置中启用个人 WebDAV 令牌；默认关闭，启用后用户可自行生成/重置令牌。'],
+        ['allowUserCertificate', '证书下载安装', '允许用户在登录页手动下载并安装根证书，以消除 HTTPS 自签证书警告；默认开启。关闭后隐藏入口并拒绝证书下载接口。'],
       ] as const).map(([key, title, description]) => {
         const checked = permissions[key];
-        const Icon = key === 'allowUserExtract' ? ArchiveIcon : key === 'allowUserCompress' ? CompressIcon : key === 'allowUserDirectShare' ? ShareIcon : UsersIcon;
-        const addressMode = key === 'allowGuestMode' ? guestAddressMode : shareAddressMode;
-        const baseUrl = key === 'allowGuestMode' ? guestBaseUrl : shareBaseUrl;
+        const Icon = key === 'allowUserExtract' ? ArchiveIcon : key === 'allowUserCompress' ? CompressIcon : key === 'allowUserDirectShare' ? ShareIcon : key === 'allowUserCertificate' ? KeyIcon : UsersIcon;
+        const addressMode = key === 'allowGuestMode' ? guestAddressMode : key === 'allowUserWebdav' ? webdavAddressMode : shareAddressMode;
+        const baseUrl = key === 'allowGuestMode' ? guestBaseUrl : key === 'allowUserWebdav' ? webdavBaseUrl : shareBaseUrl;
+        const addressTarget: 'guest' | 'share' | 'webdav' = key === 'allowGuestMode' ? 'guest' : key === 'allowUserWebdav' ? 'webdav' : 'share';
         const updateBaseUrl = (value: string): void => {
           if (key === 'allowGuestMode') setGuestBaseUrl(value);
+          else if (key === 'allowUserWebdav') setWebdavBaseUrl(value);
           else setShareBaseUrl(value);
         };
         return (
@@ -1357,23 +1375,26 @@ export function SettingsPage({
                 <div className="flex items-center gap-2">
                   <Icon className="h-4 w-4 text-indigo-400" />
                   <h2 className="text-sm font-semibold text-slate-100">{title}</h2>
-                  <span className={`rounded-full px-2 py-0.5 text-[10px] ${checked ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>{checked ? t('admin.settings.enabled') : t('admin.settings.disabled')}</span>
+                  {key === 'allowUserWebdav' ? (
+                    <span className="rounded-full border border-indigo-400/40 bg-indigo-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-indigo-300">BETA</span>
+                  ) : null}
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] ${checked ? 'bg-emerald-500/15 text-emerald-300' : 'bg-neutral-800 text-slate-400'}`}>{checked ? t('admin.settings.enabled') : t('admin.settings.disabled')}</span>
                 </div>
                 <p className="mt-1 text-xs text-slate-500">{description}；关闭后 Web 隐藏入口，后端接口同时拒绝。</p>
               </div>
-              <button type="button" role="switch" aria-checked={checked} aria-label={title} disabled={permissionsPending} onClick={() => void togglePermission(key, !checked)} className={`relative h-7 w-12 shrink-0 rounded-full transition ${checked ? 'bg-emerald-500' : 'bg-slate-700'} disabled:opacity-50`}>
+              <button type="button" role="switch" aria-checked={checked} aria-label={title} disabled={permissionsPending} onClick={() => void togglePermission(key, !checked)} className={`relative h-7 w-12 shrink-0 rounded-full transition ${checked ? 'bg-indigo-500' : 'bg-neutral-700'} disabled:opacity-50`}>
                 <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? 'left-6' : 'left-1'}`} />
               </button>
             </div>
-            {(key === 'allowGuestMode' || key === 'allowUserDirectShare') ? (
+            {(key === 'allowGuestMode' || key === 'allowUserDirectShare' || key === 'allowUserWebdav') ? (
             <div className="mt-3 rounded-lg border border-slate-800 p-2.5 text-[11px] text-slate-400">
             <p className="mb-2 text-slate-300">{t('admin.settings.text-26')}</p>
             <label className="flex items-start gap-2 py-1">
-            <input type="radio" name={`address-mode-${key}`} checked={(key === 'allowGuestMode' ? guestAddressMode : shareAddressMode) === 'auto'} disabled={addressModePending} onChange={() => void setAddressMode(key === 'allowGuestMode' ? 'guest' : 'share', 'auto')} />
+            <input type="radio" name={`address-mode-${key}`} checked={addressMode === 'auto'} disabled={addressModePending} onChange={() => void setAddressMode(addressTarget, 'auto')} />
             <span><strong className="text-slate-300">{t('admin.settings.text-27')}</strong>{t('admin.settings.ip-2')}</span>
             </label>
             <label className="flex items-start gap-2 py-1">
-            <input type="radio" name={`address-mode-${key}`} checked={(key === 'allowGuestMode' ? guestAddressMode : shareAddressMode) === 'public'} disabled={addressModePending} onChange={() => void setAddressMode(key === 'allowGuestMode' ? 'guest' : 'share', 'public')} />
+            <input type="radio" name={`address-mode-${key}`} checked={addressMode === 'public'} disabled={addressModePending} onChange={() => void setAddressMode(addressTarget, 'public')} />
             <span><strong className="text-slate-300">{t('admin.settings.text-28')}</strong>{t('admin.settings.ip-3')}</span>
             </label>
           {addressMode === 'public' ? (
@@ -1382,7 +1403,7 @@ export function SettingsPage({
               <input
                 value={baseUrl}
                 onChange={(event) => updateBaseUrl(event.target.value)}
-                onBlur={() => void setAddressMode(key === 'allowGuestMode' ? 'guest' : 'share', addressMode, baseUrl)}
+                onBlur={() => void setAddressMode(addressTarget, addressMode, baseUrl)}
                 className={INPUT_CLASS}
                 placeholder="https://pan.example.com"
               />
@@ -1408,7 +1429,7 @@ export function SettingsPage({
                 className={`rounded-full px-2 py-0.5 text-[10px] ${
                   scan.enabled
                     ? 'bg-emerald-500/15 text-emerald-300'
-                    : 'bg-slate-800 text-slate-400'
+                    : 'bg-neutral-800 text-slate-400'
                 }`}
               >
                 {scan.enabled ? t('admin.settings.enabled-2') : t('admin.settings.disabled')}
@@ -1424,7 +1445,7 @@ export function SettingsPage({
             aria-label={t('admin.settings.security-scanning-master-switch')}
             onClick={() => setScan((current) => ({ ...current, enabled: !current.enabled }))}
             className={`relative h-7 w-12 shrink-0 rounded-full transition ${
-              scan.enabled ? 'bg-emerald-500' : 'bg-slate-700'
+              scan.enabled ? 'bg-indigo-500' : 'bg-neutral-700'
             }`}
           >
             <span
@@ -1507,7 +1528,7 @@ export function SettingsPage({
             <div className="flex items-center gap-2">
               <SettingsIcon className="h-4 w-4 text-violet-400" />
               <h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.ai-service')}</h2>
-              <span className={`rounded-full px-2 py-0.5 text-[10px] ${ai.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+              <span className={`rounded-full px-2 py-0.5 text-[10px] ${ai.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-neutral-800 text-slate-400'}`}>
                 {ai.enabled ? t('admin.settings.ai-enabled') : t('admin.settings.ai-disabled')}
               </span>
             </div>
@@ -1521,7 +1542,7 @@ export function SettingsPage({
             aria-checked={ai.enabled}
             aria-label={t('admin.settings.ai-master-switch')}
             onClick={() => setAi((current) => ({ ...current, enabled: !current.enabled }))}
-            className={`relative h-7 w-12 shrink-0 rounded-full transition ${ai.enabled ? 'bg-emerald-500' : 'bg-slate-700'}`}
+            className={`relative h-7 w-12 shrink-0 rounded-full transition ${ai.enabled ? 'bg-indigo-500' : 'bg-neutral-700'}`}
           >
             <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${ai.enabled ? 'left-6' : 'left-1'}`} />
           </button>
@@ -1573,14 +1594,14 @@ export function SettingsPage({
             <div className="flex items-center gap-2">
               <FolderIcon className="h-4 w-4 text-sky-400" />
               <h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.static-hosting')}</h2>
-              <span className={`rounded-full px-2 py-0.5 text-[10px] ${hosting.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+              <span className={`rounded-full px-2 py-0.5 text-[10px] ${hosting.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-neutral-800 text-slate-400'}`}>
                 {hosting.enabled ? t('admin.settings.enabled') : t('admin.settings.disabled')}
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-500">
               {t('admin.settings.sites-are-served-under')} <code>/host/</code> 下，不额外监听端口。自动模式按访问请求的协议与 Host 生成链接，无需手填内网地址。</p>
           </div>
-          <button type="button" role="switch" aria-checked={hosting.enabled} aria-label={t('admin.settings.static-hosting-master-switch')} onClick={() => setHosting((current) => ({ ...current, enabled: !current.enabled }))} className={`relative h-7 w-12 shrink-0 rounded-full transition ${hosting.enabled ? 'bg-emerald-500' : 'bg-slate-700'}`}>
+          <button type="button" role="switch" aria-checked={hosting.enabled} aria-label={t('admin.settings.static-hosting-master-switch')} onClick={() => setHosting((current) => ({ ...current, enabled: !current.enabled }))} className={`relative h-7 w-12 shrink-0 rounded-full transition ${hosting.enabled ? 'bg-indigo-500' : 'bg-neutral-700'}`}>
             <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${hosting.enabled ? 'left-6' : 'left-1'}`} />
           </button>
         </div>
@@ -1600,7 +1621,7 @@ export function SettingsPage({
             自动模式使用当前访问的协议与 Host（含端口）生成绝对地址；公网模式优先使用下方固定地址，未填写时同样回退到当前请求地址。
           </p>
           {hosting.mode === 'auto' ? (
-            <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+            <div className="mt-3 rounded-xl border border-slate-800 bg-neutral-950/40 p-3">
               <label className="block text-[11px] text-slate-500" htmlFor="hosting-base-domain">
                 自定义泛域名（可选）
               </label>
@@ -1615,7 +1636,7 @@ export function SettingsPage({
                 留空时保持旧版 <code className="text-slate-300">/host/&lt;用户名&gt;/</code> 路径；填写后使用
                 <code className="ml-1 text-slate-300">&lt;用户名&gt;.&lt;泛域名&gt;</code> 访问。
               </p>
-              <div className="mt-2 rounded-lg bg-slate-900/60 p-2 font-mono text-[10px] leading-5 text-slate-400">
+              <div className="mt-2 rounded-lg bg-neutral-900/60 p-2 font-mono text-[10px] leading-5 text-slate-400">
                 <p>留空：http://192.168.3.178:8686/host/zhangsan/</p>
                 <p>填写 pan.example.com：http://zhangsan.pan.example.com/</p>
               </div>
@@ -1645,10 +1666,10 @@ export function SettingsPage({
       <CollapsibleSection>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2"><MailIcon className="h-4 w-4 text-emerald-400" /><h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.email-notifications')}</h2><span className={`rounded-full px-2 py-0.5 text-[10px] ${mail.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>{mail.enabled ? t('admin.settings.enabled') : t('admin.settings.disabled')}</span></div>
+            <div className="flex items-center gap-2"><MailIcon className="h-4 w-4 text-emerald-400" /><h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.email-notifications')}</h2><span className={`rounded-full px-2 py-0.5 text-[10px] ${mail.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-neutral-800 text-slate-400'}`}>{mail.enabled ? t('admin.settings.enabled') : t('admin.settings.disabled')}</span></div>
             <p className="mt-1 text-xs text-slate-500">{t('admin.settings.smtp-alerts-are-sent-asynchronously-passwords-ar')}</p>
           </div>
-          <button type="button" role="switch" aria-checked={mail.enabled} aria-label={t('admin.settings.email-master-switch')} onClick={() => setMail((current) => ({ ...current, enabled: !current.enabled }))} className={`relative h-7 w-12 rounded-full transition ${mail.enabled ? 'bg-emerald-500' : 'bg-slate-700'}`}>
+          <button type="button" role="switch" aria-checked={mail.enabled} aria-label={t('admin.settings.email-master-switch')} onClick={() => setMail((current) => ({ ...current, enabled: !current.enabled }))} className={`relative h-7 w-12 rounded-full transition ${mail.enabled ? 'bg-indigo-500' : 'bg-neutral-700'}`}>
             <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${mail.enabled ? 'left-6' : 'left-1'}`} />
           </button>
         </div>
@@ -1670,7 +1691,7 @@ export function SettingsPage({
         </div>
         <div className="mt-4 flex gap-2">
           <button type="button" onClick={() => void saveMail()} disabled={mailPending} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{mailPending ? t('admin.settings.saving') : t('admin.settings.save-email-settings')}</button>
-          <button type="button" onClick={() => void testMail()} className="rounded-xl border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800">{t('admin.settings.send-test-email')}</button>
+          <button type="button" onClick={() => void testMail()} className="rounded-xl border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-neutral-800">{t('admin.settings.send-test-email')}</button>
         </div>
       </CollapsibleSection>
 
@@ -1696,7 +1717,7 @@ export function SettingsPage({
             <input type="checkbox" checked={cacheCleanup.autoEnabled} onChange={(e) => setCacheCleanup((c) => ({ ...c, autoEnabled: e.target.checked }))} className="h-4 w-4 accent-indigo-500" />
           </label>
           <label className="text-[11px] text-slate-500">{t('admin.settings.cleanup-interval-hours')}
-            <input type="number" min={1} max={720} value={cacheCleanup.intervalHours} onChange={(e) => setCacheCleanup((c) => ({ ...c, intervalHours: Number(e.target.value) || 1 }))} className="mt-1 block w-28 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100" />
+            <input type="number" min={1} max={720} value={cacheCleanup.intervalHours} onChange={(e) => setCacheCleanup((c) => ({ ...c, intervalHours: Number(e.target.value) || 1 }))} className="mt-1 block w-28 rounded-lg border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-100" />
           </label>
           <button
                       type="button"
@@ -1708,7 +1729,7 @@ export function SettingsPage({
                         } catch (cause) { notify('error', errorMessage(cause)); } finally { setCachePending(false); }
                       }}
                       disabled={cachePending}
-                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-neutral-800 disabled:opacity-50"
                     >
                       {cachePending ? <Spinner className="h-3.5 w-3.5" /> : null}
                       {t('admin.settings.clean-now')}
@@ -1741,7 +1762,7 @@ export function SettingsPage({
       </CollapsibleSection> : null}
 
 
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+      <section className="rounded-2xl border border-slate-800 bg-neutral-900/60 p-5">
         <div className="flex items-center gap-2">
           <DatabaseIcon className="h-4 w-4 text-emerald-400" />
           <h2 className="text-sm font-semibold text-slate-100">{t('admin.settings.database-backup')}</h2>
@@ -1753,14 +1774,14 @@ export function SettingsPage({
           type="button"
           onClick={() => void backupDatabase()}
           disabled={backupPending}
-          className="mt-4 inline-flex items-center gap-2 rounded-xl border border-slate-700 px-4 py-2 text-sm text-slate-200 transition hover:bg-slate-800 disabled:opacity-50"
+          className="mt-4 inline-flex items-center gap-2 rounded-xl border border-slate-700 px-4 py-2 text-sm text-slate-200 transition hover:bg-neutral-800 disabled:opacity-50"
         >
           {backupPending ? <Spinner className="h-4 w-4" /> : <DatabaseIcon className="h-4 w-4" />}
           选择位置并备份
         </button>
       </section>
 
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+      <section className="rounded-2xl border border-slate-800 bg-neutral-900/60 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-2">
             <HardDriveIcon className="h-4 w-4 text-sky-400" />
@@ -1769,7 +1790,7 @@ export function SettingsPage({
           <button
             type="button"
             onClick={() => void chooseDirectory('data')}
-            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 transition hover:bg-slate-800"
+            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 transition hover:bg-neutral-800"
           >
             {t('admin.settings.change-directory')}
           </button>
@@ -1777,7 +1798,7 @@ export function SettingsPage({
         <p className="mt-1 text-xs text-slate-500">
           {t('admin.settings.stores-cloudbox-db-ssl-certificates-ca-and-frp-c')}
         </p>
-        <p className="mt-2 select-all break-all rounded-lg bg-slate-950/60 px-3 py-2 font-mono text-[11px] text-slate-400">
+        <p className="mt-2 select-all break-all rounded-lg bg-neutral-950/60 px-3 py-2 font-mono text-[11px] text-slate-400">
           {dataDir}
         </p>
         {!isWebAdmin ? (
@@ -1795,7 +1816,7 @@ export function SettingsPage({
           ) : null}
       </section>
 
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+      <section className="rounded-2xl border border-slate-800 bg-neutral-900/60 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-2">
             <HardDriveIcon className="h-4 w-4 text-emerald-400" />
@@ -1804,7 +1825,7 @@ export function SettingsPage({
           <button
             type="button"
             onClick={() => void chooseDirectory('storage')}
-            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 transition hover:bg-slate-800"
+            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 transition hover:bg-neutral-800"
           >
             {t('admin.settings.change-directory')}
           </button>
@@ -1812,7 +1833,7 @@ export function SettingsPage({
         <p className="mt-1 text-xs text-slate-500">
           {t('admin.settings.stores-user-uploaded-files-storage-the-app-resta')}
         </p>
-        <p className="mt-2 select-all break-all rounded-lg bg-slate-950/60 px-3 py-2 font-mono text-[11px] text-slate-400">
+        <p className="mt-2 select-all break-all rounded-lg bg-neutral-950/60 px-3 py-2 font-mono text-[11px] text-slate-400">
           {storageDir}
         </p>
         {!isWebAdmin ? (
@@ -1830,7 +1851,7 @@ export function SettingsPage({
           ) : null}
       </section>
 
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+      <section className="rounded-2xl border border-slate-800 bg-neutral-900/60 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-2">
             <HardDriveIcon className="h-4 w-4 text-amber-400" />
@@ -1839,7 +1860,7 @@ export function SettingsPage({
           <button
             type="button"
             onClick={() => void chooseDirectory('plugins')}
-            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 transition hover:bg-slate-800"
+            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 transition hover:bg-neutral-800"
           >
             {t('admin.settings.change-directory')}
           </button>
@@ -1847,7 +1868,7 @@ export function SettingsPage({
         <p className="mt-1 text-xs text-slate-500">
           {t('admin.settings.stores-installed-plugins-and-plugin-data-default')}
         </p>
-        <p className="mt-2 select-all break-all rounded-lg bg-slate-950/60 px-3 py-2 font-mono text-[11px] text-slate-400">
+        <p className="mt-2 select-all break-all rounded-lg bg-neutral-950/60 px-3 py-2 font-mono text-[11px] text-slate-400">
           {pluginsDir}
         </p>
         {!isWebAdmin ? (
@@ -1925,7 +1946,7 @@ export function SettingsPage({
                 type="button"
                 onClick={() => setDirectoryChange(null)}
                 disabled={directoryPending}
-                className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-slate-800 disabled:opacity-50"
+                className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-neutral-800 disabled:opacity-50"
               >
                 {t('admin.settings.cancel')}
               </button>

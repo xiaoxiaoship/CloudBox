@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream, readFileSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -16,27 +16,27 @@ import { clampLowLevelSecurity, type LowLevelSecurity } from '../shared/lowLevel
 import { PathSecurityError } from '../core/security/safePath.ts';
 import { ADMIN_ERROR, AdminError, type ManagedUser } from '../core/services/admin/adminUserService.ts';
 import { buildAdminSettings } from '../core/services/admin/adminSettingsService.ts';
+import { AdminPersonalizationService } from '../core/services/admin/adminPersonalizationService.ts';
 import { isValidBaseDomain, normalizeBaseDomain } from '../core/services/hostingService.ts';
-import { AUTH_ERROR, AuthError } from '../core/services/authService.ts';
+import { AuthError } from '../core/services/authService.ts';
 import { FileServiceError } from '../core/services/fileService.ts';
-import { toPublicUser, toSessionUser, type PublicUser } from '../core/types/models.ts';
+import { toSessionUser, type PublicUser } from '../core/types/models.ts';
 import {
   IPC,
   type AdminStatus,
-  type AdminSettings,
   type FrpStatus,
   type Result,
   type ServerStatus,
 } from '../shared/ipcTypes.ts';
 import type { MainContext } from './context.ts';
-import { CA_ERROR, CaError } from './caManager.ts';
+import { CaError } from './caManager.ts';
 import { changeDirectory } from './directoryMigration.ts';
-import { FRP_ERROR, FrpError } from './frpService.ts';
+import { FrpError } from './frpService.ts';
 import { DdnsError } from '../core/services/ddnsService.ts';
 import { AdminDdnsService } from '../core/services/admin/adminDdnsService.ts';
 import type { DdnsConfigInput, DdnsStatus } from '../shared/ipcTypes.ts';
 import { SERVER_ERROR, ServerError, isPortAvailable } from './serverController.ts';
-import { TLS_ERROR, TlsError } from './tlsManager.ts';
+import { TlsError } from './tlsManager.ts';
 import { getRecentLogs } from '../shared/logger.ts';
 import { clearAdminLogs } from '../core/services/admin/adminLogService.ts';
 import { applyLoginItem, isInstalledBuild } from './loginItem.ts';
@@ -72,8 +72,6 @@ const createUserSchema = z.object({
     .max(1024 ** 5)
     .nullable(),
 });
-
-const userIdSchema = z.object({ userId: z.number().int().positive() });
 
 const setQuotaSchema = z.object({
   userId: z.number().int().positive(),
@@ -129,6 +127,8 @@ const featurePermissionsSchema = z.object({
   allowUserDirectShare: z.boolean(),
   allowUserArchivePreview: z.boolean(),
   allowGuestMode: z.boolean(),
+  allowUserWebdav: z.boolean(),
+  allowUserCertificate: z.boolean(),
 });
 const scanConfigSchema = z.object({
   enabled: z.boolean(),
@@ -409,6 +409,20 @@ export function registerIpc(context: IpcContext): void {
 
   register(IPC.usersIpHistory, z.object({ userId: z.number().int().positive() }), (input) => {
     return context.adminUsers.ipHistory(input.userId);
+  });
+
+  register(IPC.usersOnlineSessions, z.object({ userId: z.number().int().positive() }), (input) => {
+    return context.adminUsers.onlineSessions(input.userId);
+  });
+
+  register(IPC.usersRevokeSession, z.object({
+    userId: z.number().int().positive(),
+    sessionId: z.string().regex(/^[a-f0-9]{16,128}$/i),
+  }), (input) => {
+    if (!context.adminUsers.revokeSession(input.userId, input.sessionId, actor())) {
+      throw new Error('会话不存在或已失效');
+    }
+    return null;
   });
 
   register(IPC.usersRemove, removeUserSchema, async (input) => {
@@ -711,6 +725,82 @@ export function registerIpc(context: IpcContext): void {
 
   register(IPC.settingsGet, z.undefined(), () => adminSettings());
 
+  register(
+    IPC.settingsPersonalizationGet,
+    z.undefined(),
+    () => new AdminPersonalizationService(context.services).get(),
+    { requireAdmin: false },
+  );
+
+  register(IPC.settingsPersonalizationSet, z.object({
+    enabled: z.boolean().optional(),
+    accentColor: z.string().max(16).optional(),
+    accentColorDark: z.string().max(16).optional(),
+    accentColorLight: z.string().max(16).optional(),
+    accentColorAuto: z.boolean().optional(),
+    opacity: z.number().min(0.4).max(1),
+    opacitySecondary: z.number().min(0.4).max(1).optional(),
+    uiColorDark: z.string().max(16).optional(),
+    uiColorLight: z.string().max(16).optional(),
+    uiColorAuto: z.boolean().optional(),
+    gradients: z.object({
+      auto: z.boolean().optional(),
+      colorDark: z.string().max(16).optional(),
+      colorLight: z.string().max(16).optional(),
+    }).optional(),
+    maskEnabled: z.boolean().optional(),
+    maskOpacity: z.number().min(0).max(1).optional(),
+    maskBlur: z.number().min(0).max(40).optional(),
+  }), (input) => {
+    return new AdminPersonalizationService(context.services).update(input, actor().id);
+  });
+
+  register(IPC.settingsPersonalizationApplyPreset, z.undefined(), () => {
+    return new AdminPersonalizationService(context.services).applyPreset(actor().id);
+  });
+
+  register(IPC.settingsPersonalizationReset, z.undefined(), () => {
+    return new AdminPersonalizationService(context.services).reset(actor().id);
+  });
+
+  register(IPC.settingsPersonalizationImportAsset, z.object({
+    kind: z.enum(['background-dark', 'background-light', 'font']),
+    fileName: z.string().max(300).optional(),
+    contentBase64: z.string().optional(),
+  }), async (input) => {
+    const service = new AdminPersonalizationService(context.services);
+    const isBackground = input.kind !== 'font';
+    let fileName = input.fileName;
+    let bytes: Buffer;
+    if (fileName && input.contentBase64 !== undefined) {
+      bytes = Buffer.from(input.contentBase64, 'base64');
+    } else {
+      const window = context.getWindow();
+      if (window === null) throw new Error('主窗口不可用');
+      const selection = await dialog.showOpenDialog(window, {
+        title: isBackground ? '选择管理端背景图片' : '选择管理端字体文件',
+        properties: ['openFile'],
+        filters: isBackground
+          ? [{ name: '背景图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }]
+          : [{ name: '字体文件', extensions: ['woff2', 'woff', 'ttf', 'otf'] }],
+      });
+      if (selection.canceled || selection.filePaths.length === 0) return null;
+      const selected = selection.filePaths[0]!;
+      fileName = path.basename(selected);
+      const lowLevel = context.services.settings.getLowLevel();
+      const limit = isBackground ? lowLevel.maxAdminBackgroundBytes : lowLevel.maxAdminFontBytes;
+      if (statSync(selected).size > limit) {
+        throw new Error(`${isBackground ? '背景图片' : '字体文件'}超过底层安全控制设置的大小上限`);
+      }
+      bytes = readFileSync(selected);
+    }
+    return service.importAsset(input.kind, fileName, bytes, actor().id);
+  });
+
+  register(IPC.settingsPersonalizationRemoveAsset, z.object({
+    kind: z.enum(['background-dark', 'background-light', 'font']),
+  }), (input) => new AdminPersonalizationService(context.services).removeAsset(input.kind, actor().id));
+
   register(IPC.settingsSetPublicRegistration, publicRegistrationSchema, (input) => {
     const admin = actor();
     context.services.settings.set('allow_public_registration', input.enabled, admin.id);
@@ -880,10 +970,12 @@ export function registerIpc(context: IpcContext): void {
     return result;
   });
 
-  register(IPC.settingsSetAddressMode, z.object({ target: z.enum(['guest', 'share']), mode: z.enum(['auto', 'public']), baseUrl: z.string().max(500).optional() }), (input) => {
+  register(IPC.settingsSetAddressMode, z.object({ target: z.enum(['guest', 'share', 'webdav']), mode: z.enum(['auto', 'public']), baseUrl: z.string().max(500).optional() }), (input) => {
     const admin = actor();
-    context.services.settings.set(input.target === 'guest' ? 'guest.addressMode' : 'share.addressMode', input.mode, admin.id);
-    if (input.baseUrl !== undefined) context.services.settings.set(input.target === 'guest' ? 'guest.base_url' : 'share.base_url', input.baseUrl.trim(), admin.id);
+    const modeKey = input.target === 'guest' ? 'guest.addressMode' : input.target === 'share' ? 'share.addressMode' : 'webdav.addressMode';
+    const baseKey = input.target === 'guest' ? 'guest.base_url' : input.target === 'share' ? 'share.base_url' : 'webdav.base_url';
+    context.services.settings.set(modeKey, input.mode, admin.id);
+    if (input.baseUrl !== undefined) context.services.settings.set(baseKey, input.baseUrl.trim(), admin.id);
     return adminSettings();
   });
 
@@ -958,6 +1050,8 @@ export function registerIpc(context: IpcContext): void {
     settings.set('allow_user_direct_share', input.allowUserDirectShare, admin.id);
     settings.set('allow_user_archive_preview', input.allowUserArchivePreview, admin.id);
     settings.set('allow_guest_mode', input.allowGuestMode, admin.id);
+    settings.set('allow_user_webdav', input.allowUserWebdav, admin.id);
+    settings.set('allow_user_certificate', input.allowUserCertificate, admin.id);
     context.services.audit.record({
       actorType: 'admin',
       actorId: admin.id,
@@ -1422,6 +1516,8 @@ export function registerIpc(context: IpcContext): void {
   });
 
   register(IPC.systemTaskUsage, z.undefined(), () => ({ ...context.services.tasks.featureUsage(), overall: context.services.tasks.stats() }));
+  register(IPC.systemDailyTraffic, z.object({ date: z.string().optional() }).optional(), (input) =>
+    context.services.traffic.getDaily(input?.date));
 
   register(IPC.systemClearAllSecurityBans, z.undefined(), () => ({
     removed: context.services.securityPolicy.clearAll(),

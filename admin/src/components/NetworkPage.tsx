@@ -30,13 +30,13 @@ interface NetworkPageProps {
 }
 
 const INPUT_CLASS =
-  'mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-950';
+  'mt-1.5 w-full rounded-xl border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-950';
 
 const PRIMARY_BUTTON =
   'inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50';
 
 const SECONDARY_BUTTON =
-  'inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-800 disabled:opacity-50';
+  'inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 transition hover:bg-neutral-800 disabled:opacity-50';
 
 export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps) {
   const api = useAdminApi();
@@ -117,10 +117,10 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
     };
   }, []);
 
-  const saveSchedule = async (): Promise<void> => {
+  const saveSchedule = async (next: typeof schedule = schedule): Promise<void> => {
     setSchedulePending(true);
     try {
-      setSchedule(await call(api.server.setSchedule(schedule)));
+      setSchedule(await call(api.server.setSchedule(next)));
       notify('success', 'Web 服务定时设置已保存');
     } catch (error) {
       notify('error', errorMessage(error));
@@ -457,7 +457,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
               className={`flex h-10 w-10 items-center justify-center rounded-xl ${
                 server?.running
                   ? 'bg-emerald-500/15 text-emerald-300'
-                  : 'bg-slate-800 text-slate-400'
+                  : 'bg-neutral-800 text-slate-400'
               }`}
             >
               <ServerIcon className="h-5 w-5" />
@@ -480,7 +480,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
             disabled={toggling || !server}
             onClick={() => void toggleOnline()}
             className={`relative h-7 w-12 rounded-full transition ${
-              server?.running ? 'bg-emerald-500' : 'bg-slate-700'
+              server?.running ? 'bg-indigo-500' : 'bg-neutral-700'
             } disabled:opacity-50`}
           >
             <span
@@ -498,13 +498,13 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
           </div>
         ) : null}
 
-        <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+        <div className="mt-5 rounded-xl border border-slate-800 bg-neutral-950/50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-medium text-slate-200">Web 服务定时开关 <span className={`ml-1 rounded-full px-2 py-0.5 text-[10px] ${schedule.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>{schedule.enabled ? '已开启' : '已关闭'}</span></p>
-              <p className="mt-1 text-[11px] text-slate-500">启用后每天在指定时间窗口自动启停 Web 服务；跨午夜会自动识别。</p>
+              <p className="text-xs font-medium text-slate-200">Web 服务定时开关 <span className={`ml-1 rounded-full px-2 py-0.5 text-[10px] ${schedule.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-neutral-800 text-slate-400'}`}>{schedule.enabled ? '已开启' : '已关闭'}</span></p>
+              <p className="mt-1 text-[11px] text-slate-500">启用后每天在指定时间窗口自动启停 Web 服务；跨午夜会自动识别。开关切换立即保存，手动切换在线模式后在下一次窗口切换前不会被自动覆盖。</p>
             </div>
-            <button type="button" role="switch" aria-checked={schedule.enabled} aria-label="Web 服务定时开关" onClick={() => setSchedule((current) => ({ ...current, enabled: !current.enabled }))} className={`relative h-7 w-12 shrink-0 rounded-full transition ${schedule.enabled ? 'bg-emerald-500' : 'bg-slate-700'}`}>
+            <button type="button" role="switch" aria-checked={schedule.enabled} aria-label="Web 服务定时开关" disabled={schedulePending} onClick={() => void saveSchedule({ ...schedule, enabled: !schedule.enabled })} className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50 ${schedule.enabled ? 'bg-indigo-500' : 'bg-neutral-700'}`}>
               <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${schedule.enabled ? 'left-6' : 'left-1'}`} />
             </button>
           </div>
@@ -517,7 +517,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
           ) : null}
         </div>
 
-        {isWebAdmin ? <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+        {isWebAdmin ? <div className="mt-4 rounded-xl border border-slate-800 bg-neutral-950/50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-slate-200">管理 Web 仅限内网访问</p>
@@ -526,13 +526,13 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
             <button type="button" role="switch" aria-checked={adminWeb.intranetOnly} onClick={() => {
               if (adminWeb.intranetOnly) { setAdminWebConfirmOpen(true); return; }
               void setAdminWebIntranet(true);
-            }} className={`relative h-7 w-12 shrink-0 rounded-full transition ${adminWeb.intranetOnly ? 'bg-emerald-500' : 'bg-rose-500'}`}>
+            }} className={`relative h-7 w-12 shrink-0 rounded-full transition ${adminWeb.intranetOnly ? 'bg-indigo-500' : 'bg-rose-500'}`}>
               <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${adminWeb.intranetOnly ? 'left-6' : 'left-1'}`} />
             </button>
           </div>
         </div> : null}
 
-        <label className="mt-4 flex w-fit items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-xs text-slate-300">
+        <label className="mt-4 flex w-fit items-center gap-2 rounded-lg border border-slate-800 bg-neutral-950/40 px-3 py-2 text-xs text-slate-300">
           <input type="checkbox" checked={server?.autoStart ?? false} onChange={(event) => void toggleAutoStart(event.target.checked)} className="h-4 w-4 accent-indigo-500" />
           程序启动后自动开启在线模式
         </label>
@@ -542,7 +542,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
             <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
               传输协议
             </p>
-            <div className="mt-2 inline-flex rounded-xl border border-slate-700 bg-slate-950 p-1">
+            <div className="mt-2 inline-flex rounded-xl border border-slate-700 bg-neutral-950 p-1">
               {(['http', 'https'] as const).map((value) => (
                 <button
                   key={value}
@@ -609,7 +609,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
               已配置
             </span>
           ) : (
-            <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] text-slate-400">
+            <span className="rounded-full bg-neutral-800 px-2 py-0.5 text-[10px] text-slate-400">
               未配置
             </span>
           )}
@@ -621,7 +621,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
         </p>
 
         <div className="mt-4 grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+          <div className="rounded-xl border border-slate-800 bg-neutral-950/50 p-3">
             {certificate?.configured ? (
               <div className="space-y-1 text-[11px] text-slate-400">
                 <p>
@@ -672,7 +672,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
         </div>
       </CollapsibleSection>
 
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+      <section className="rounded-2xl border border-slate-800 bg-neutral-900/60 p-5">
         <button
           type="button"
           onClick={() => setCaOpen((open) => !open)}
@@ -686,7 +686,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
               className={`rounded-full px-2 py-0.5 text-[10px] ${
                 ca?.exists
                   ? 'bg-indigo-500/15 text-indigo-300'
-                  : 'bg-slate-800 text-slate-400'
+                  : 'bg-neutral-800 text-slate-400'
               }`}
             >
               {ca?.exists ? '已生成' : '未生成'}
@@ -714,7 +714,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
             </p>
 
             {ca?.exists ? (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3 text-[11px] text-slate-400">
+              <div className="rounded-xl border border-slate-800 bg-neutral-950/50 p-3 text-[11px] text-slate-400">
                 <p>
                   <span className="text-slate-500">CA 主题：</span>
                   {ca.subject ?? '—'}
@@ -808,7 +808,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
             </div>
 
             {ca?.exists ? (
-              <label className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-3 text-[11px] leading-5 text-slate-400">
+              <label className="flex items-start gap-3 rounded-xl border border-slate-800 bg-neutral-950/40 p-3 text-[11px] leading-5 text-slate-400">
                 <input
                   type="checkbox"
                   checked={mtls}
@@ -850,7 +850,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
                   className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs transition ${
                     selectedUrl === url
                       ? 'border border-indigo-500/40 bg-indigo-500/10 text-indigo-200'
-                      : 'border border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
+                      : 'border border-slate-800 bg-neutral-950/60 text-slate-300 hover:border-slate-700'
                   }`}
                 >
                   {url}
@@ -869,7 +869,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
                   className="h-[180px] w-[180px] rounded-xl bg-white p-2 shadow"
                 />
               ) : (
-                <div className="flex h-[180px] w-[180px] items-center justify-center rounded-xl bg-slate-950 text-slate-600">
+                <div className="flex h-[180px] w-[180px] items-center justify-center rounded-xl bg-neutral-950 text-slate-600">
                   <HardDriveIcon className="h-8 w-8" />
                 </div>
               )}
@@ -892,7 +892,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
                 className={`rounded-full px-2 py-0.5 text-[10px] ${
                   frp?.running
                     ? 'bg-emerald-500/15 text-emerald-300'
-                    : 'bg-slate-800 text-slate-400'
+                    : 'bg-neutral-800 text-slate-400'
                 }`}
               >
                 {frp?.running ? `运行中 · PID ${frp.pid}` : '未运行'}
@@ -931,7 +931,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
           </div>
         </div>
 
-        <label className="mt-4 flex w-fit items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-xs text-slate-300">
+        <label className="mt-4 flex w-fit items-center gap-2 rounded-lg border border-slate-800 bg-neutral-950/40 px-3 py-2 text-xs text-slate-300">
           <input type="checkbox" checked={frpSync} disabled={frpSyncPending} onChange={(event) => void toggleFrpSync(event.target.checked)} className="h-4 w-4 accent-indigo-500" />
           frp 启停与 Web 服务启停同步
         </label>
@@ -990,7 +990,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
             </select>
           </div>
           {frpConfig.tunnelType === 'tcp' ? (
-            <label className="mt-3 flex items-start gap-2 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-xs text-slate-300">
+            <label className="mt-3 flex items-start gap-2 rounded-lg border border-slate-800 bg-neutral-950/40 px-3 py-2 text-xs text-slate-300">
               <input type="checkbox" checked={frpConfig.healthCheckMux} onChange={(event) => updateFrpConfig('healthCheckMux', event.target.checked)} className="mt-0.5 h-4 w-4 accent-indigo-500" />
               <span>健康检查与业务流量共用一条 TCP<span className="mt-0.5 block text-[11px] text-slate-500">启用 tcpMux 与 TCP healthCheck，减少额外连接。</span></span>
             </label>
@@ -998,7 +998,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
 
 
           {frpConfig.tunnelType === 'tcp' || frpConfig.tunnelType === 'https' ? (
-            <label className="mt-3 flex items-start gap-2 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-xs text-slate-300">
+            <label className="mt-3 flex items-start gap-2 rounded-lg border border-slate-800 bg-neutral-950/40 px-3 py-2 text-xs text-slate-300">
               <input
                 type="checkbox"
                 checked={frpConfig.proxyProtocol}
@@ -1105,7 +1105,7 @@ export function NetworkPage({ server, refreshServer, notify }: NetworkPageProps)
               刷新
             </button>
           </div>
-          <pre className="mt-2 max-h-52 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] leading-5 text-slate-400">
+          <pre className="mt-2 max-h-52 overflow-auto rounded-xl border border-slate-800 bg-neutral-950 p-3 font-mono text-[11px] leading-5 text-slate-400">
             {frp?.logs.length ? frp.logs.join('\n') : '暂无日志'}
           </pre>
           <p className="mt-1 text-[10px] text-slate-600">配置：{frp?.configPath ?? '—'}</p>

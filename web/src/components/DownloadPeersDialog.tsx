@@ -71,7 +71,7 @@ export function DownloadPeersDialog({ taskId, onClose }: { taskId: string; onClo
       ) : (
         <div className="max-h-80 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
           <table className="w-full table-fixed text-left text-xs">
-            <thead className="sticky top-0 bg-slate-50 text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+            <thead className="sticky top-0 bg-slate-50 text-slate-500 dark:bg-neutral-900 dark:text-slate-400">
               <tr>
                 <th className="w-[30%] px-3 py-2 font-medium">IP</th>
                 <th className="w-[8%] whitespace-nowrap px-3 py-2 font-medium">进度</th>

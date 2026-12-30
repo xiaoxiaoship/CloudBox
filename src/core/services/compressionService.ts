@@ -3,7 +3,7 @@ import path from 'node:path';
 import { existsSync, lstatSync, readdirSync, rmSync, statSync } from 'node:fs';
 import type { SessionUser } from '../types/models.ts';
 import type { RequestContext } from './fileService.ts';
-import { FILE_ERROR, FileServiceError, type FileService } from './fileService.ts';
+import { FILE_ERROR, FileServiceError } from './fileService.ts';
 import { resolveUserPath, normalizeRelativePath } from '../security/safePath.ts';
 import { path7za } from '7zip-bin';
 import type { SettingsService } from './settingsService.ts';
@@ -49,7 +49,6 @@ function sevenBinary(): string {
 }
 
 export class CompressionService {
-  private readonly files: FileService;
   private readonly storageRoot: string;
   private readonly settings: SettingsService;
   private readonly tasks: TaskService;
@@ -57,14 +56,12 @@ export class CompressionService {
   private readonly audit: AuditService;
 
   constructor(options: {
-    files: FileService;
     storageRoot: string;
     settings: SettingsService;
     tasks: TaskService;
     quotas: QuotaRepository;
     audit: AuditService;
   }) {
-    this.files = options.files;
     this.storageRoot = options.storageRoot;
     this.settings = options.settings;
     this.tasks = options.tasks;

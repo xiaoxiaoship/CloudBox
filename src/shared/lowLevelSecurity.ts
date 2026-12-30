@@ -11,8 +11,11 @@ export interface LowLevelSecurity {
 
   maxFileBytes: number;
   maxAvatarBytes: number;
+  maxAdminBackgroundBytes: number;
+  maxAdminFontBytes: number;
   maxListEntries: number;
   maxBatchPaths: number;
+  maxTransferPaths: number;
   maxTextPreviewBytes: number;
   maxConcurrentExtractions: number;
   maxConcurrentScans: number;
@@ -64,11 +67,15 @@ export interface LowLevelSecurity {
 
   guestMaxConcurrent: number;
   guestLinkTtlHours: number;
+  webdavTokenTtlHours: number;
+  trafficRetentionDays: number;
+  auditRetentionDays: number;
 
   sessionTtlHours: number;
   adminSessionTtlHours: number;
   adminInitTokenTtlHours: number;
   onlineWindowSeconds: number;
+  taskRetentionHours: number;
   proxyTimeoutMs: number;
   frpHealthTimeoutSeconds: number;
   frpHealthIntervalSeconds: number;
@@ -92,8 +99,11 @@ export const DEFAULT_LOW_LEVEL_SECURITY: LowLevelSecurity = {
 
   maxFileBytes: 2 * 1024 ** 3,
   maxAvatarBytes: 900_000,
+  maxAdminBackgroundBytes: 5 * 1024 * 1024,
+  maxAdminFontBytes: 10 * 1024 * 1024,
   maxListEntries: 5_000,
   maxBatchPaths: 100,
+  maxTransferPaths: 500,
   maxTextPreviewBytes: 512 * 1024,
   maxConcurrentExtractions: 10,
   maxConcurrentScans: 10,
@@ -145,11 +155,15 @@ export const DEFAULT_LOW_LEVEL_SECURITY: LowLevelSecurity = {
 
   guestMaxConcurrent: 5,
   guestLinkTtlHours: 24,
+  webdavTokenTtlHours: 24,
+  trafficRetentionDays: 0,
+  auditRetentionDays: 30,
 
   sessionTtlHours: 168,
   adminSessionTtlHours: 4,
   adminInitTokenTtlHours: 24,
   onlineWindowSeconds: 300,
+  taskRetentionHours: 48,
   proxyTimeoutMs: 3_000,
   frpHealthTimeoutSeconds: 3,
   frpHealthIntervalSeconds: 10,
@@ -183,7 +197,8 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
   const numberKeys: Array<keyof LowLevelSecurity> = [
     'apiRateLimit', 'uploadRateLimit', 'shareRateLimit', 'shareDownloadRateLimit',
     'extractRateLimit', 'compressRateLimit', 'scanRateLimit', 'registrationLimit', 'maxFileBytes', 'maxAvatarBytes',
-    'maxListEntries', 'maxBatchPaths', 'maxTextPreviewBytes', 'maxConcurrentExtractions',
+    'maxAdminBackgroundBytes', 'maxAdminFontBytes',
+    'maxListEntries', 'maxBatchPaths', 'maxTransferPaths', 'maxTextPreviewBytes', 'maxConcurrentExtractions',
     'maxConcurrentScans', 'maxConcurrentHeavyPreviews', 'maxConcurrentPreviewsPerUser', 'maxLogSizeMB', 'clamavMaxBytes', 'clamavTimeoutSeconds', 'uploadQueueConcurrency',
     'uploadDrainBytes', 'shareMaxSeconds', 'extractMaxFiles', 'extractTotalBytes',
     'extractEntryBytes', 'extractCompressionRatio',
@@ -193,14 +208,17 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
     'downloadUrlMaxLength', 'downloadTrackerLimit', 'downloadMaxUploadLimit', 'downloadSeedRatio', 'downloadPeerBanUploadLimit', 'downloadPeerBanSeconds', 'downloadMaxOverallDownloadLimit', 'downloadMaxOverallUploadLimit', 'downloadConcurrent',
     'downloadMaxConnectionsPerServer', 'downloadBtMaxPeers', 'downloadTimeoutSeconds', 'downloadRpcTimeoutSeconds', 'downloadBtMetadataTimeoutSeconds', 'downloadPeersTimeoutSeconds',
     'archivePreviewMaxEntries', 'archivePreviewMaxBytes', 'archivePreviewTimeoutSeconds',
-    'guestMaxConcurrent', 'guestLinkTtlHours',
+    'guestMaxConcurrent', 'guestLinkTtlHours', 'webdavTokenTtlHours',
+    'trafficRetentionDays', 'auditRetentionDays',
     'sessionTtlHours', 'adminSessionTtlHours', 'adminInitTokenTtlHours', 'onlineWindowSeconds',
+    'taskRetentionHours',
     'proxyTimeoutMs', 'frpHealthTimeoutSeconds', 'frpHealthIntervalSeconds',
     'headersTimeoutMs', 'requestTimeoutMs', 'pluginStartTimeoutMs', 'pluginRequestTimeoutMs',
   ];
   for (const key of numberKeys) {
     const value = input[key];
-    const allowZero = key === 'guestLinkTtlHours'
+    const allowZero = key === 'guestLinkTtlHours' || key === 'webdavTokenTtlHours' || key === 'trafficRetentionDays'
+      || key === 'auditRetentionDays'
       || key === 'downloadMaxUploadLimit'
       || key === 'downloadPeerBanUploadLimit'
       || key === 'downloadSeedRatio';
@@ -213,6 +231,8 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
   }
   const bounded: Array<[keyof LowLevelSecurity, number, number]> = [
     ['maxAvatarBytes', 1_024, 5 * 1024 * 1024],
+    ['maxAdminBackgroundBytes', 64 * 1024, 20 * 1024 * 1024],
+    ['maxAdminFontBytes', 64 * 1024, 30 * 1024 * 1024],
     ['extractMaxFiles', 1, 100_000],
     ['extractTotalBytes', 1, 1024 ** 4],
     ['extractEntryBytes', 1, 1024 ** 4],
@@ -248,11 +268,17 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
     ['archivePreviewTimeoutSeconds', 5, 600],
     ['guestMaxConcurrent', 1, 100],
     ['guestLinkTtlHours', 0, 168],
+    ['webdavTokenTtlHours', 0, 168],
+    ['trafficRetentionDays', 0, 36500],
+    ['auditRetentionDays', 0, 36500],
     ['maxConcurrentHeavyPreviews', 1, 1_000],
     ['maxConcurrentPreviewsPerUser', 1, 1_000],
+    ['maxBatchPaths', 1, 10_000],
+    ['maxTransferPaths', 1, 10_000],
     ['maxLogSizeMB', 1, 100_000],
     ['adminSessionTtlHours', 1, 168],
     ['adminInitTokenTtlHours', 1, 168],
+    ['taskRetentionHours', 1, 720],
   ];
   for (const [key, min, max] of bounded) {
     const value = out[key] as number;

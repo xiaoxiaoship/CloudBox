@@ -1,5 +1,5 @@
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { createServer, connect as netConnect, type Server as NetServer, type Socket } from 'node:net';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { createServer, connect as netConnect, type Socket } from 'node:net';
 import { request as httpRequest, createServer as createHttpServer, type Server as HttpServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
@@ -16,27 +16,15 @@ import type { SettingsService } from './settingsService.ts';
 import type { TaskService } from './taskService.ts';
 import type { AuditService } from './auditService.ts';
 import { downloadGate } from '../../server/concurrency.ts';
-import { recordDownloadBytes, recordUploadBytes } from '../../server/traffic.ts';
+import { recordDownloadBytes, recordUploadBytes } from './trafficLive.ts';
 import type { EventBus } from './eventBus.ts';
 import { AntiLeechService } from './antiLeechService.ts';
+import type { TrafficService } from './trafficService.ts';
 
 const READ_ONLY_RPC = new Set([
   'aria2.tellStatus', 'aria2.tellActive', 'aria2.tellWaiting', 'aria2.tellStopped',
   'aria2.getPeers', 'aria2.getGlobalStat', 'aria2.getGlobalOption', 'aria2.getVersion',
 ]);
-
-let staleAriaCleanup: Promise<void> | null = null;
-
-function cleanupStaleAriaProcesses(): Promise<void> {
-  if (staleAriaCleanup) return staleAriaCleanup;
-  staleAriaCleanup = new Promise<void>((resolve) => {
-    let pending = 2;
-    const done = (): void => { pending -= 1; if (pending === 0) resolve(); };
-    execFile('taskkill.exe', ['/F', '/IM', 'aria2c.exe'], { windowsHide: true }, done);
-    execFile('taskkill.exe', ['/F', '/IM', 'aria2-next.exe'], { windowsHide: true }, done);
-  });
-  return staleAriaCleanup;
-}
 
 function base32ToHex(value: string): string | null {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -214,6 +202,7 @@ export class DownloaderService {
   private readonly storageRoot: string;
   private readonly tempDir: string;
   private readonly antiLeech: AntiLeechService;
+  private readonly traffic: TrafficService | null;
   private readonly aria2Binary: string;
   private readonly aria2NextBinary: string;
   private readonly engines = new Map<EngineKind, Engine>();
@@ -221,8 +210,6 @@ export class DownloaderService {
   private readonly rpcInFlight = new Map<string, Promise<unknown>>();
   private readonly controllers = new Map<string, Controller>();
   private reconcileTimer: NodeJS.Timeout | null = null;
-  private antiLeechTimer: NodeJS.Timeout | null = null;
-  private antiLeechScanInFlight: Promise<void> | null = null;
   private readonly recentBans: Array<{ ip: string; reason: string; client: string; taskId: string; at: number }> = [];
 
   constructor(options: {
@@ -238,6 +225,7 @@ export class DownloaderService {
     dataDir?: string;
     aria2Binary?: string;
     aria2NextBinary?: string;
+    traffic?: TrafficService;
   }) {
     this.files = options.files;
     this.users = options.users ?? null;
@@ -249,6 +237,7 @@ export class DownloaderService {
     this.storageRoot = options.storageRoot;
     this.tempDir = options.tempDir;
     this.antiLeech = new AntiLeechService({ dataDir: options.dataDir ?? path.dirname(options.storageRoot) });
+    this.traffic = options.traffic ?? null;
     void this.antiLeech.loadImported();
     this.aria2Binary = options.aria2Binary ?? resolveAria2Binary();
     this.aria2NextBinary = options.aria2NextBinary ?? resolveAria2NextBinary();
@@ -432,10 +421,6 @@ export class DownloaderService {
     return this.rpc(engine, method, params, timeoutMs);
   }
 
-  private engineForTask(taskId: string): Engine | null {
-    const controller = this.controllers.get(taskId);
-    return controller ? this.engines.get(controller.engineKind) ?? null : null;
-  }
   async resume(user: SessionUser, taskId: string): Promise<{ taskId: string }> {
     const task = this.tasks.getForUser(taskId, user.id);
     if (!task || task.type !== 'download') {
@@ -783,11 +768,15 @@ export class DownloaderService {
         const completed = Number(status.completedLength ?? 0);
         const uploaded = Number((status as AriaStatus & { uploadLength?: string }).uploadLength ?? 0);
         if (completed > controller.lastCompletedBytes) {
-          recordDownloadBytes(completed - controller.lastCompletedBytes);
+          const delta = completed - controller.lastCompletedBytes;
+          if (this.traffic) this.traffic.recordDownloaderDownload(delta);
+          else recordDownloadBytes(delta);
           controller.lastCompletedBytes = completed;
         }
         if (uploaded > controller.lastUploadedBytes) {
-          recordUploadBytes(uploaded - controller.lastUploadedBytes);
+          const delta = uploaded - controller.lastUploadedBytes;
+          if (this.traffic) this.traffic.recordDownloaderUpload(delta);
+          else recordUploadBytes(delta);
           controller.lastUploadedBytes = uploaded;
         }
         const quota = this.quotas.get(controller.user.id);
@@ -1091,47 +1080,6 @@ export class DownloaderService {
     return { server, port };
   }
 
-  private killStaleEngines(): Promise<void> {
-    return cleanupStaleAriaProcesses();
-  }
-
-  private startAntiLeechTimer(): void {
-    if (this.antiLeechTimer) return;
-    this.antiLeechTimer = setInterval(() => { void this.scanAntiLeech().catch(() => {}); }, 10_000);
-    this.antiLeechTimer.unref?.();
-  }
-
-  private async scanAntiLeech(): Promise<void> {
-    if (this.antiLeechScanInFlight) return this.antiLeechScanInFlight;
-    const run = this.scanAntiLeechOnce().finally(() => { this.antiLeechScanInFlight = null; });
-    this.antiLeechScanInFlight = run;
-    return run;
-  }
-
-  private async scanAntiLeechOnce(): Promise<void> {
-    if (!this.settings.get('download.antiLeech')) return;
-    const low = this.settings.getLowLevel();
-    for (const controller of this.controllers.values()) {
-      if (controller.cancelled || controller.paused || controller.payload.kind !== 'bt') continue;
-      if (!controller.gid || controller.engineKind !== 'next') continue;
-      const engine = this.engines.get('next');
-      if (!engine) continue;
-      try {
-        const rows = await this.rpc(
-          engine,
-          'aria2.getPeers',
-          [controller.gid],
-          Math.min(low.downloadPeersTimeoutSeconds, 15) * 1_000,
-        ) as Array<Record<string, unknown>>;
-        const inspected = this.antiLeech.inspect(controller.taskId, rows, { low, enabled: this.settings.get('download.antiLeech') });
-        if (inspected.bans.length > 0) {
-          await this.banPeers(controller.taskId, controller, engine, inspected.bans);
-        }
-      } catch {
-        // Peer inspection must never affect task lifecycle.
-      }
-    }
-  }
   private startReconcileTimer(): void {
     if (this.reconcileTimer) return;
     this.reconcileTimer = setInterval(() => { void this.reconcile().catch(() => {}); }, 30_000);

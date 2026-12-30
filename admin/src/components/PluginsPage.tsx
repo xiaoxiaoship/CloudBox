@@ -10,7 +10,7 @@ interface PluginsPageProps {
   notify: (kind: ToastState['kind'], message: string) => void;
 }
 
-const CARD = 'rounded-2xl border border-slate-800 bg-slate-900/60 p-4';
+const CARD = 'rounded-2xl border border-slate-800 bg-neutral-900/60 p-4';
 
 export function PluginsPage({ notify }: PluginsPageProps) {
   const api = useAdminApi();
@@ -147,7 +147,7 @@ export function PluginsPage({ notify }: PluginsPageProps) {
             <div className="flex items-center gap-2">
               <PlugIcon className="h-4 w-4 text-indigo-400" />
               <h2 className="text-sm font-semibold text-slate-100">{t('admin.pluginsPage.title')}</h2>
-              <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] text-slate-400">
+              <span className="rounded-full bg-neutral-800 px-2 py-0.5 text-[10px] text-slate-400">
                 {t('admin.pluginsPage.installed', { count: plugins.length })}
               </span>
             </div>
@@ -184,14 +184,14 @@ export function PluginsPage({ notify }: PluginsPageProps) {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-sm font-semibold text-slate-100">{plugin.name}</h3>
-                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
+                    <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] text-slate-400">
                       v{plugin.version}
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] ${
                         plugin.running
                           ? 'bg-emerald-500/15 text-emerald-300'
-                          : 'bg-slate-800 text-slate-400'
+                          : 'bg-neutral-800 text-slate-400'
                       }`}
                     >
                       {plugin.running ? t('admin.pluginsPage.running') : plugin.enabled ? t('admin.pluginsPage.enabled') : t('admin.pluginsPage.disabled')}
@@ -214,7 +214,7 @@ export function PluginsPage({ notify }: PluginsPageProps) {
                         }
                         void call(api.plugins.openAdmin({ name: plugin.name })).catch((error) => notify('error', errorMessage(error)));
                       }}
-                      className="rounded-lg border border-slate-700 p-1.5 text-slate-300 transition hover:bg-slate-800"
+                      className="rounded-lg border border-slate-700 p-1.5 text-slate-300 transition hover:bg-neutral-800"
                       aria-label={t('admin.pluginsPage.configure')}
                       title={t('admin.pluginsPage.configure')}
                     >
@@ -238,7 +238,7 @@ export function PluginsPage({ notify }: PluginsPageProps) {
                     disabled={pending !== null}
                     onClick={() => void setEnabled(plugin, !plugin.enabled)}
                     className={`relative h-7 w-12 rounded-full transition ${
-                      plugin.enabled ? 'bg-emerald-500' : 'bg-slate-700'
+                      plugin.enabled ? 'bg-indigo-500' : 'bg-neutral-700'
                     } disabled:opacity-50`}
                   >
                     <span
@@ -272,13 +272,16 @@ export function PluginsPage({ notify }: PluginsPageProps) {
               ) : null}
 
               {plugin.scopes.length > 0 ? (
-                <div className="mt-3 rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2 text-[11px] text-slate-300">
-                  <p className="font-medium">下载权限范围</p>
-                  <p className="mt-0.5 text-slate-500">插件必须声明且由管理员授权后才可调用下载 API。</p>
+                <div className="mt-3 rounded-lg border border-slate-700 bg-neutral-950/50 px-3 py-2 text-[11px] text-slate-300">
+                  <p className="font-medium">插件权限范围</p>
+                  <p className="mt-0.5 text-slate-500">插件必须声明且由管理员授权后才可调用对应插件接口。</p>
                   <div className="mt-2 flex flex-wrap gap-4">
                     {([
                       ['download.read', '读取下载任务与节点'],
                       ['download.write', '创建 / 暂停 / 取消下载'],
+                      ['file.preview', '读取文件预览材料'],
+                      ['traffic.report', '上报插件外部流量'],
+                      ['appearance.write', '修改主题色、UI 底色、背景、透明度与蒙版'],
                     ] as const).filter(([scope]) => plugin.scopes.includes(scope)).map(([scope, label]) => (
                       <label key={scope} className="flex items-center gap-1.5">
                         <input
@@ -319,7 +322,7 @@ export function PluginsPage({ notify }: PluginsPageProps) {
                 type="button"
                 onClick={() => setConfigPlugin(null)}
                 disabled={configPending}
-                className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-neutral-800 disabled:opacity-50"
               >
                 取消
               </button>
@@ -337,7 +340,7 @@ export function PluginsPage({ notify }: PluginsPageProps) {
         >
           <div className="space-y-3">
             {Object.entries(configPlugin.configSchema ?? {}).map(([key, field]) => (
-              <div key={key} className="rounded-lg border border-slate-800 bg-slate-950/40 p-3">
+              <div key={key} className="rounded-lg border border-slate-800 bg-neutral-950/40 p-3">
                 {field.type === 'boolean' ? (
                   <label className="flex items-center gap-2 text-xs text-slate-200">
                     <input
@@ -358,7 +361,7 @@ export function PluginsPage({ notify }: PluginsPageProps) {
                         ...current,
                         [key]: field.type === 'number' ? Number(event.target.value) : event.target.value,
                       }))}
-                      className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-500"
+                      className="mt-1.5 w-full rounded-lg border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-500"
                     />
                   </label>
                 )}
@@ -379,7 +382,7 @@ export function PluginsPage({ notify }: PluginsPageProps) {
             <button
               type="button"
               onClick={() => setPreviewPlugin(null)}
-              className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800"
+              className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-neutral-800"
             >
               关闭
             </button>
@@ -389,7 +392,7 @@ export function PluginsPage({ notify }: PluginsPageProps) {
             title={t('admin.pluginsPage.config', { name: previewPlugin.name })}
             src={previewPlugin.adminUiUrl}
             sandbox="allow-scripts allow-forms"
-            className="h-[55vh] w-full rounded-lg border border-slate-800 bg-slate-950"
+            className="h-[55vh] w-full rounded-lg border border-slate-800 bg-neutral-950"
           />
         </Modal>
       ) : null}
@@ -404,7 +407,7 @@ export function PluginsPage({ notify }: PluginsPageProps) {
               <button
                 type="button"
                 onClick={() => setUninstallName(null)}
-                className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800"
+                className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-neutral-800"
               >
                 取消
               </button>
@@ -437,7 +440,7 @@ export function PluginsPage({ notify }: PluginsPageProps) {
               <button
                 type="button"
                 onClick={() => setOverrideName(null)}
-                className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800"
+                className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-neutral-800"
               >
                 取消
               </button>

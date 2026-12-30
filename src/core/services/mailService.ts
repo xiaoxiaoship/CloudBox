@@ -68,14 +68,6 @@ export class MailService {
     this.events.on('system.error', (payload) => this.notify('system.error', payload));
   }
 
-  private createTransport(): MailTransport {
-    return {
-      async send() {
-        throw new Error('SMTP transport not initialized');
-      },
-    };
-  }
-
   private transportForConfig(): MailTransport {
     if (this.transport !== null) return this.transport;
     const pass = this.secrets.decrypt(this.settings.get('mail.pass'));

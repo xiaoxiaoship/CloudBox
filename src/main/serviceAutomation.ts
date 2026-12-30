@@ -66,9 +66,8 @@ export class ServiceAutomation {
     const schedule = this.getSchedule();
     if (schedule.enabled) {
       const shouldRun = this.inWindow(new Date(), schedule.start, schedule.end);
-      const running = this.server.getStatus().running;
-      if (shouldRun !== this.lastScheduleState || (shouldRun && !running) || (!shouldRun && running)) {
-        this.lastScheduleState = shouldRun;
+      if (shouldRun !== this.lastScheduleState) {
+        const running = this.server.getStatus().running;
         try {
           if (shouldRun && !running) {
             await this.server.start(this.server.getStatus().port);
@@ -77,6 +76,7 @@ export class ServiceAutomation {
             await this.server.stop();
             logger.info('[schedule] Web 服务已按定时计划停止');
           }
+          this.lastScheduleState = shouldRun;
         } catch (error) {
           logger.warn('[schedule] Web 服务定时启停失败', {
             message: error instanceof Error ? error.message : String(error),

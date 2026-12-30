@@ -234,11 +234,9 @@ interface SecurityPolicyPanelProps {
   onChange: (raw: string) => void;
   notify: (kind: ToastState['kind'], message: string) => void;
   accounts: Array<{ id: number; username: string; status: string; lockedUntil: number | null; renameLimitedUntil: number | null }>;
-  rateLimits: Array<{ ip: string; until: number; endpoint: string }>;
   bans: SecurityBanEntry[];
   onClearBan: (id: number) => Promise<void>;
   onClearAccount: (userId: number) => void;
-  onClearIp: (ip: string) => void;
   onRefresh: () => Promise<void>;
   onClearAll: () => Promise<void>;
   capSettings: { enabled: boolean; loginFailures: number; registrationLimit: number; shareLimit: number };
@@ -250,11 +248,9 @@ export function SecurityPolicyPanel({
   onChange,
   notify,
   accounts,
-  rateLimits,
   bans,
   onClearBan,
   onClearAccount,
-  onClearIp,
   onRefresh,
   onClearAll,
   capSettings,
@@ -277,7 +273,6 @@ export function SecurityPolicyPanel({
   const [listsOpen, setListsOpen] = useState(false);
   const dropHandled = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const recordCount = (scope: PolicyScope): number => policy.rules.filter((rule) => rule.scope === scope && bans.some((ban) => ban.scope === scope && ban.feature === rule.feature)).reduce((sum, rule) => sum + Math.max(1, Number(rule.config.recordValue ?? 1)), 0);
   useEffect(() => {
     const onDragOver = (event: DragEvent): void => {
       if (drag === null) return;
@@ -435,7 +430,7 @@ export function SecurityPolicyPanel({
         onDragLeave={() => setOver((current) => current === scope ? null : current)}
         onDrop={(event) => onDrop(scope, event)}
         className={`relative min-h-48 rounded-xl border p-3 transition ${
-          over === scope ? 'border-indigo-400 bg-indigo-950/20' : 'border-slate-700 bg-slate-950/40'
+          over === scope ? 'border-indigo-400 bg-indigo-950/20' : 'border-slate-700 bg-neutral-950/40'
         }`}
       >
         <div className="flex items-start justify-between gap-2">
@@ -443,7 +438,7 @@ export function SecurityPolicyPanel({
             <p className="text-sm font-semibold text-slate-200">{t(title)}</p>
             <p className="mt-0.5 text-[11px] text-slate-500">{t(description)}</p>
           </div>
-          <span className="inline-flex h-5 min-w-10 items-center justify-center rounded-sm bg-slate-800 px-1.5 text-[10px] text-slate-400">{rules.length} 项</span>
+          <span className="inline-flex h-5 min-w-10 items-center justify-center rounded-sm bg-neutral-800 px-1.5 text-[10px] text-slate-400">{rules.length} 项</span>
         </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {rules.length === 0 ? <p className="col-span-full rounded-lg border border-dashed border-slate-800 px-3 py-6 text-center text-[11px] text-slate-600">把下方功能拖到这里启用</p> : null}
@@ -468,7 +463,7 @@ export function SecurityPolicyPanel({
                   type="button"
                   onClick={() => setEditing({ rule, index, saved: false })}
                   aria-label={`设置${definition?.name}`}
-                  className="rounded border border-slate-700 p-1.5 text-slate-300 hover:bg-slate-800"
+                  className="rounded border border-slate-700 p-1.5 text-slate-300 hover:bg-neutral-800"
                 >
                   <SettingsIcon className="h-3.5 w-3.5" />
                 </button>
@@ -477,7 +472,7 @@ export function SecurityPolicyPanel({
           })}
         </div>
         {invalid ? (
-          <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-slate-950/70 text-center text-xs text-slate-300 backdrop-blur-sm">
+          <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-neutral-950/70 text-center text-xs text-slate-300 backdrop-blur-sm">
             该功能只能用于其他作用域
           </div>
         ) : null}
@@ -502,39 +497,39 @@ export function SecurityPolicyPanel({
 
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <BanSettings title="IP 封禁" count={recordCount('ip')} value={policy.ipBan} onChange={(value) => save({ ...policy, ipBan: value })} />
-        <BanSettings title="账户封禁" count={recordCount('account')} value={policy.accountBan} onChange={(value) => save({ ...policy, accountBan: value })} />
+        <BanSettings title="IP 封禁" value={policy.ipBan} onChange={(value) => save({ ...policy, ipBan: value })} />
+        <BanSettings title="账户封禁" value={policy.accountBan} onChange={(value) => save({ ...policy, accountBan: value })} />
       </div>
 
       <GlobalBanSettings value={policy.globalBan!} onChange={(value) => save({ ...policy, globalBan: value })} />
 
 
-      <div className="rounded-xl border border-slate-800 bg-slate-950/30 p-3">
+      <div className="rounded-xl border border-slate-800 bg-neutral-950/30 p-3">
         <p className="text-xs font-medium text-slate-300">可选功能</p>
         <p className="mt-1 text-[11px] text-slate-500">按住卡片拖入上方区域；拖动时卡片会跟随鼠标。</p>
         <div
           onDragOver={(event) => { event.preventDefault(); setOver('saved'); }}
           onDragLeave={() => setOver((current) => current === 'saved' ? null : current)}
           onDrop={saveRule}
-          className={`mb-3 min-h-20 rounded-xl border p-3 transition ${over === 'saved' ? 'border-amber-400 bg-amber-950/20' : 'border-dashed border-slate-700 bg-slate-950/40'}`}
+          className={`mb-3 min-h-20 rounded-xl border p-3 transition ${over === 'saved' ? 'border-amber-400 bg-amber-950/20' : 'border-dashed border-slate-700 bg-neutral-950/40'}`}
         >
           <div className="flex items-center justify-between gap-2">
             <div>
               <p className="text-xs font-medium text-slate-300">已保存但关闭</p>
               <p className="mt-1 text-[10px] text-slate-500">从 IP/账户框拖到这里可保留配置但停用；再拖回原作用域即恢复。</p>
             </div>
-            <span className="inline-flex h-5 min-w-10 items-center justify-center rounded-sm bg-slate-800 px-1.5 text-[10px] text-slate-400">{policy.savedRules.length} 项</span>
+            <span className="inline-flex h-5 min-w-10 items-center justify-center rounded-sm bg-neutral-800 px-1.5 text-[10px] text-slate-400">{policy.savedRules.length} 项</span>
           </div>
           <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {policy.savedRules.length === 0 ? <p className="col-span-full rounded-lg border border-dashed border-slate-800 px-3 py-4 text-center text-[11px] text-slate-600">暂无保存的功能</p> : policy.savedRules.map((rule, index) => {
               const definition = FEATURE_BY_ID.get(rule.feature);
               return (
-                <div key={rule.feature + ':' + rule.scope + ':' + index} draggable onDragStart={(event) => { event.dataTransfer.setData('text/cap-feature', rule.feature); beginDrag(rule.feature, 'saved', index, rule.scope); }} onDragEnd={endDrag} className="flex items-start justify-between gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 opacity-90">
+                <div key={rule.feature + ':' + rule.scope + ':' + index} draggable onDragStart={(event) => { event.dataTransfer.setData('text/cap-feature', rule.feature); beginDrag(rule.feature, 'saved', index, rule.scope); }} onDragEnd={endDrag} className="flex items-start justify-between gap-2 rounded-lg border border-slate-700 bg-neutral-900 px-3 py-2 opacity-90">
                   <div>
                     <p className="text-xs font-medium text-slate-200">{definition?.name}</p>
                     <p className="mt-0.5 text-[10px] text-slate-500">来源：{rule.scope === 'ip' ? '依据 IP' : rule.scope === 'account' ? '依据账户' : '全局策略'}</p>
                   </div>
-                  <button type="button" onClick={() => setEditing({ rule, index, saved: true })} aria-label={'设置' + definition?.name} className="rounded border border-slate-700 p-1.5 text-slate-300 hover:bg-slate-800"><SettingsIcon className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={() => setEditing({ rule, index, saved: true })} aria-label={'设置' + definition?.name} className="rounded border border-slate-700 p-1.5 text-slate-300 hover:bg-neutral-800"><SettingsIcon className="h-3.5 w-3.5" /></button>
                 </div>
               );
             })}
@@ -555,7 +550,7 @@ export function SecurityPolicyPanel({
                       beginDrag(feature.id, null, null);
                     }}
                     onDragEnd={endDrag}
-                    className="cursor-grab rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 active:cursor-grabbing active:scale-[0.98]"
+                    className="cursor-grab rounded-lg border border-slate-700 bg-neutral-900 px-3 py-2 active:cursor-grabbing active:scale-[0.98]"
                   >
                     <p className="text-xs font-medium text-slate-200">{t(feature.name)}</p>
                     <p className="mt-1 text-[10px] leading-4 text-slate-500">{t(feature.description)}</p>
@@ -569,8 +564,8 @@ export function SecurityPolicyPanel({
       </div>
 
       <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={() => void onRefresh().then(() => setBansOpen(true))} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800">查看当前封禁</button>
-        <button type="button" onClick={() => setListsOpen(true)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800">IP / 账户黑白名单</button>
+        <button type="button" onClick={() => void onRefresh().then(() => setBansOpen(true))} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-neutral-800">查看当前封禁</button>
+        <button type="button" onClick={() => setListsOpen(true)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-neutral-800">IP / 账户黑白名单</button>
       </div>
 
       {listsOpen ? (
@@ -630,14 +625,11 @@ export function SecurityPolicyPanel({
       {bansOpen ? (
         <BansDialog
           accounts={accounts}
-          rateLimits={rateLimits}
           bans={bans}
           onClearBan={onClearBan}
-          onRefresh={onRefresh}
           onClearAll={onClearAll}
           onClose={() => setBansOpen(false)}
           onClearAccount={onClearAccount}
-          onClearIp={onClearIp}
           notify={notify}
         />
       ) : null}
@@ -647,24 +639,22 @@ export function SecurityPolicyPanel({
 
 function BanSettings({
   title,
-  count,
   value,
   onChange,
 }: {
   title: string;
-  count: number;
   value: { threshold: number; minutes: number };
   onChange: (value: { threshold: number; minutes: number }) => void;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+    <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-800 bg-neutral-950/40 p-3">
       <p className="col-span-2 text-xs font-medium text-slate-300">{title}</p>
       <p className="col-span-2 text-[10px] leading-4 text-slate-500">记录值阈值 = 同一目标命中的功能限制记录值合计。达到后清除这些功能限制，并升级为全局封禁。</p>
       <label className="text-[10px] text-slate-500">记录值累计阈值
-        <input type="number" min={1} max={1000} value={value.threshold} onChange={(event) => onChange({ ...value, threshold: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200" />
+        <input type="number" min={1} max={1000} value={value.threshold} onChange={(event) => onChange({ ...value, threshold: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200" />
       </label>
       <label className="text-[10px] text-slate-500">全局封禁分钟
-        <input type="number" min={0} max={10080} value={value.minutes === -1 ? '' : value.minutes} onChange={(event) => onChange({ ...value, minutes: event.target.value === '' ? -1 : Number(event.target.value) })} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200" />
+        <input type="number" min={0} max={10080} value={value.minutes === -1 ? '' : value.minutes} onChange={(event) => onChange({ ...value, minutes: event.target.value === '' ? -1 : Number(event.target.value) })} className="mt-1 w-full rounded border border-slate-700 bg-neutral-950 px-2 py-1 text-xs text-slate-200" />
       </label>
     </div>
   );
@@ -672,15 +662,15 @@ function BanSettings({
 
 function GlobalBanSettings({ value, onChange }: { value: { threshold: number; recoveryMinutes: number }; onChange: (value: { threshold: number; recoveryMinutes: number }) => void }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+    <div className="rounded-xl border border-slate-800 bg-neutral-950/40 p-3">
       <p className="text-xs font-medium text-slate-300">全局策略阈值</p>
       <p className="mt-1 text-[10px] leading-4 text-slate-500">全局计数累计达到阈值后自动关闭 Web 服务；恢复时间从服务被关闭后开始计算，手动开启则停止本轮恢复计时。</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="text-[10px] text-slate-500">全局计数阈值
-          <input type="number" min={1} max={100000} value={value.threshold} onChange={(event) => onChange({ ...value, threshold: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200" />
+          <input type="number" min={1} max={100000} value={value.threshold} onChange={(event) => onChange({ ...value, threshold: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200" />
         </label>
         <label className="text-[10px] text-slate-500">自动恢复间隔（分钟）
-          <input type="number" min={0} max={100000} value={value.recoveryMinutes} onChange={(event) => onChange({ ...value, recoveryMinutes: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200" />
+          <input type="number" min={0} max={100000} value={value.recoveryMinutes} onChange={(event) => onChange({ ...value, recoveryMinutes: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200" />
         </label>
       </div>
     </div>
@@ -709,7 +699,7 @@ function RuleSettingsDialog({
   const set = (key: string, next: number | string): void => setValue((current) => ({ ...current, [key]: next }));
   const number = (key: string, label: string, min = 1, max = 100000, time = false): React.ReactNode => (
     <label className="text-[11px] text-slate-500">{label}
-      <input type="number" min={min} max={max} value={time && value[key] === -1 ? '' : Number(value[key] ?? 0)} onChange={(event) => { if (time && event.target.value === '') set(key, -1); else set(key, Number(event.target.value)); }} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200" />
+      <input type="number" min={min} max={max} value={time && value[key] === -1 ? '' : Number(value[key] ?? 0)} onChange={(event) => { if (time && event.target.value === '') set(key, -1); else set(key, Number(event.target.value)); }} className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200" />
     </label>
   );
   return (
@@ -719,7 +709,7 @@ function RuleSettingsDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" onClick={onClose} className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">取消</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-neutral-800">取消</button>
           <button type="button" onClick={() => { onCapSettingsChange({ ...capValue, enabled: true }); onSave(value); }} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500">保存</button>
         </>
       }
@@ -728,7 +718,7 @@ function RuleSettingsDialog({
         {feature.id === 'loginFailure' ? (
           <>
             <label className="text-[11px] text-slate-500">统计方式
-              <select value={String(value.mode ?? 'window')} onChange={(event) => set('mode', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200">
+              <select value={String(value.mode ?? 'window')} onChange={(event) => set('mode', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200">
                 <option value="window">按时间窗口统计</option>
                 <option value="sinceUnban">距上次解封以来累计</option>
               </select>
@@ -736,7 +726,7 @@ function RuleSettingsDialog({
             {String(value.mode ?? 'window') === 'window' ? number('windowMinutes', '统计窗口（分钟）') : null}
             {number('threshold', '失败次数阈值')}
             <label className="text-[11px] text-slate-500">封禁时长方式
-              <select value={String(value.banMode ?? 'variable')} onChange={(event) => set('banMode', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200">
+              <select value={String(value.banMode ?? 'variable')} onChange={(event) => set('banMode', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200">
                 <option value="fixed">固定时长</option>
                 <option value="variable">递增时长</option>
               </select>
@@ -748,20 +738,20 @@ function RuleSettingsDialog({
         {feature.id === 'cap' ? <>
 
           <label className="text-[11px] text-slate-500">统计方式
-            <select value={String(value.mode ?? 'window')} onChange={(event) => set('mode', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200">
+            <select value={String(value.mode ?? 'window')} onChange={(event) => set('mode', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200">
               <option value="window">按时间窗口统计</option>
               <option value="sinceUnban">距上次解封以来累计</option>
             </select>
           </label>
           {String(value.mode ?? 'window') === 'window' ? number('windowMinutes', '统计窗口（分钟）') : null}
           <label className="text-[11px] text-slate-500">登录失败触发次数
-            <input type="number" value={capValue.loginFailures} onChange={(event) => setCapValue((current) => ({ ...current, loginFailures: Number(event.target.value) }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200" />
+            <input type="number" value={capValue.loginFailures} onChange={(event) => setCapValue((current) => ({ ...current, loginFailures: Number(event.target.value) }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200" />
           </label>
           {scope === 'ip' ? <label className="text-[11px] text-slate-500">10 分钟注册上限
-            <input type="number" value={capValue.registrationLimit} onChange={(event) => setCapValue((current) => ({ ...current, registrationLimit: Number(event.target.value) }))} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200" />
+            <input type="number" value={capValue.registrationLimit} onChange={(event) => setCapValue((current) => ({ ...current, registrationLimit: Number(event.target.value) }))} className="mt-1 w-full rounded border border-slate-700 bg-neutral-950 px-2 py-1 text-xs text-slate-200" />
           </label> : null}
           <label className="text-[11px] text-slate-500">1 分钟分享上限
-            <input type="number" value={capValue.shareLimit} onChange={(event) => setCapValue((current) => ({ ...current, shareLimit: Number(event.target.value) }))} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200" />
+            <input type="number" value={capValue.shareLimit} onChange={(event) => setCapValue((current) => ({ ...current, shareLimit: Number(event.target.value) }))} className="mt-1 w-full rounded border border-slate-700 bg-neutral-950 px-2 py-1 text-xs text-slate-200" />
           </label>
         </> : null}
         {feature.id === 'ips' ? <p className="col-span-2 text-[10px] text-slate-500">命中后仅拦截当前请求并累计计数，不写入 IP 封禁。</p> : null}
@@ -779,25 +769,19 @@ function RuleSettingsDialog({
 
 function BansDialog({
   accounts,
-  rateLimits,
   bans,
   onClearBan,
-  onRefresh,
   onClearAll,
   onClose,
   onClearAccount,
-  onClearIp,
   notify,
 }: {
   accounts: Array<{ id: number; username: string; status: string; lockedUntil: number | null; renameLimitedUntil: number | null }>;
-  rateLimits: Array<{ ip: string; until: number; endpoint: string }>;
   bans: SecurityBanEntry[];
   onClearBan: (id: number) => Promise<void>;
-  onRefresh: () => Promise<void>;
   onClearAll: () => Promise<void>;
   onClose: () => void;
   onClearAccount: (userId: number) => void;
-  onClearIp: (ip: string) => void;
   notify: (kind: 'success' | 'error', message: string) => void;
 }) {
   const now = Date.now();
@@ -810,10 +794,7 @@ function BansDialog({
     .map((user) => ({ id: -user.id, scope: 'account' as const, target: String(user.id), feature: 'renameLimit', until: user.renameLimitedUntil as number, createdAt: now, legacyUserId: user.id, legacyName: user.username }));
   const featureBans = [...bans.filter((ban) => ban.feature !== 'global'), ...legacyRenameBans];
   const globalBans = bans.filter((ban) => ban.feature === 'global');
-  const featureNames = [...new Map(featureBans.map((ban) => [ban.feature, FEATURE_BY_ID.get(ban.feature as PolicyFeatureId) ?? { id: ban.feature, name: ban.feature, description: '', group: '通用' as const, scopes: [] as PolicyScope[], defaults: {} }])).values()];
-  const featureRows = (scope: 'ip' | 'account') => [...new Map(featureBans.filter((ban) => ban.scope === scope).map((ban) => [scope + ':' + ban.target, { scope, target: ban.target, until: ban.until, label: scope === 'account' ? accounts.find((user) => String(user.id) === ban.target)?.username ?? (ban as { legacyName?: string }).legacyName ?? ban.target : ban.target }])).values()].map((row) => ({ ...row, until: Math.max(...featureBans.filter((ban) => ban.scope === row.scope && ban.target === row.target).map((ban) => ban.until)) }));
   const globalRows = (scope: 'ip' | 'account') => globalBans.filter((ban) => ban.scope === scope);
-  const accountRows = accounts.filter((user) => user.status === 'disabled' || (user.lockedUntil !== null && user.lockedUntil > now) || (user.renameLimitedUntil !== null && user.renameLimitedUntil > now));
   const featureTable = (scope: 'ip' | 'account'): React.ReactNode => {
     const rows = featureBans.filter((ban) => ban.scope === scope);
     return (
@@ -822,7 +803,7 @@ function BansDialog({
         <div className="overflow-hidden rounded-lg border border-slate-800">
           <table className="w-full table-fixed text-left text-xs">
             <colgroup><col className="w-1/4" /><col className="w-1/4" /><col className="w-1/4" /><col className="w-1/4" /></colgroup>
-            <thead className="bg-slate-950/60 text-[10px] text-slate-500"><tr><th className="px-3 py-2">目标</th><th className="px-3 py-2">功能名称</th><th className="px-3 py-2 text-center">剩余</th><th className="px-3 py-2 text-center">操作</th></tr></thead>
+            <thead className="bg-neutral-950/60 text-[10px] text-slate-500"><tr><th className="px-3 py-2">目标</th><th className="px-3 py-2">功能名称</th><th className="px-3 py-2 text-center">剩余</th><th className="px-3 py-2 text-center">操作</th></tr></thead>
             <tbody className="divide-y divide-slate-800">
               {rows.length === 0 ? <tr><td colSpan={4} className="px-3 py-4 text-center text-slate-600">暂无</td></tr> : rows.map((ban) => {
                 const definition = FEATURE_BY_ID.get(ban.feature as PolicyFeatureId);
@@ -854,11 +835,11 @@ function BansDialog({
       footer={
         <div className="flex w-full justify-end gap-2">
           <button type="button" onClick={() => setConfirmClearAll(true)} className="rounded-lg border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-xs font-medium text-rose-300 hover:bg-rose-950/50">一键解封并清除所有计数</button>
-          <button type="button" onClick={onClose} className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">关闭</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-neutral-800">关闭</button>
         </div>
       }
     >
-      <div className="mb-3 flex gap-2"><button type="button" className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs text-white">封禁记录</button><button type="button" onClick={() => setCountsOpen(true)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800">当前计数</button></div>
+      <div className="mb-3 flex gap-2"><button type="button" className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs text-white">封禁记录</button><button type="button" onClick={() => setCountsOpen(true)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-neutral-800">当前计数</button></div>
       <div className="space-y-4">
         <div className="space-y-3">
           {featureTable('ip')}
@@ -869,7 +850,7 @@ function BansDialog({
           <div className="overflow-hidden rounded-lg border border-slate-800">
             <table className="w-full table-fixed text-left text-xs">
               <colgroup><col className="w-2/5" /><col className="w-1/5" /><col className="w-2/5" /></colgroup>
-              <thead className="bg-slate-950/60 text-[10px] text-slate-500"><tr><th className="px-3 py-2">IP</th><th className="px-3 py-2 text-center">剩余</th><th className="px-3 py-2 text-right">操作</th></tr></thead>
+              <thead className="bg-neutral-950/60 text-[10px] text-slate-500"><tr><th className="px-3 py-2">IP</th><th className="px-3 py-2 text-center">剩余</th><th className="px-3 py-2 text-right">操作</th></tr></thead>
               <tbody className="divide-y divide-slate-800">
                 {globalRows('ip').length === 0 ? <tr><td colSpan={3} className="px-3 py-4 text-center text-slate-600">暂无</td></tr> : globalRows('ip').map((ban) => (
                   <tr key={ban.id}><td className="px-3 py-2 font-mono text-slate-300">{ban.target}</td><td className="px-3 py-2 text-center text-slate-400">{remainingLabel(ban.until)}</td><td className="px-3 py-2 text-right"><button type="button" onClick={() => void onClearBan(ban.id)} className="rounded border border-rose-900/60 bg-rose-950/20 px-2 py-1 text-[10px] text-rose-300 hover:bg-rose-950/40">解除</button></td></tr>
@@ -883,7 +864,7 @@ function BansDialog({
           <div className="overflow-hidden rounded-lg border border-slate-800">
             <table className="w-full table-fixed text-left text-xs">
               <colgroup><col className="w-2/5" /><col className="w-1/5" /><col className="w-2/5" /></colgroup>
-              <thead className="bg-slate-950/60 text-[10px] text-slate-500"><tr><th className="px-3 py-2">账户</th><th className="px-3 py-2 text-center">剩余</th><th className="px-3 py-2 text-right">操作</th></tr></thead>
+              <thead className="bg-neutral-950/60 text-[10px] text-slate-500"><tr><th className="px-3 py-2">账户</th><th className="px-3 py-2 text-center">剩余</th><th className="px-3 py-2 text-right">操作</th></tr></thead>
               <tbody className="divide-y divide-slate-800">
                 {globalRows('account').length === 0 ? <tr><td colSpan={3} className="px-3 py-4 text-center text-slate-600">暂无</td></tr> : globalRows('account').map((ban) => (
                   <tr key={ban.id}><td className="px-3 py-2 text-slate-300"><div>{accounts.find((user) => String(user.id) === ban.target || user.username === ban.target)?.username ?? ban.target}</div><div className="text-[10px] text-slate-500">ID {ban.target}</div></td><td className="px-3 py-2 text-center text-slate-400">{remainingLabel(ban.until)}</td><td className="px-3 py-2 text-right"><button type="button" onClick={() => void onClearBan(ban.id)} className="rounded border border-rose-900/60 bg-rose-950/20 px-2 py-1 text-[10px] text-rose-300 hover:bg-rose-950/40">解除</button></td></tr>
@@ -949,7 +930,7 @@ function AccessListsDialog({
       description="黑名单立即拒绝访问；白名单中的目标不受全局封禁和自动策略限制。"
       onClose={onClose}
       width="lg"
-      footer={<button type="button" onClick={onClose} className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">关闭</button>}
+      footer={<button type="button" onClick={onClose} className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-neutral-800">关闭</button>}
     >
       <div className="space-y-4">
         <div className="flex gap-2">
@@ -958,17 +939,17 @@ function AccessListsDialog({
         </div>
 
         <div className="grid gap-2 sm:grid-cols-[120px_1fr_auto]">
-          <select value={kind} onChange={(event) => setKind(event.target.value as 'deny' | 'allow')} className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200">
+          <select value={kind} onChange={(event) => setKind(event.target.value as 'deny' | 'allow')} className="rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200">
             <option value="deny">黑名单</option>
             <option value="allow">白名单</option>
           </select>
-          <input value={target} onChange={(event) => setTarget(event.target.value)} placeholder={scope === 'ip' ? 'IP 地址，例如 192.168.1.10' : '账户名或账户 ID'} className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-200" />
+          <input value={target} onChange={(event) => setTarget(event.target.value)} placeholder={scope === 'ip' ? 'IP 地址，例如 192.168.1.10' : '账户名或账户 ID'} className="rounded-lg border border-slate-700 bg-neutral-950 px-2 py-2 text-xs text-slate-200" />
           <button type="button" onClick={add} aria-label="添加名单规则" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500">+</button>
         </div>
 
         <div className="overflow-hidden rounded-lg border border-slate-800">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-950/60 text-[10px] text-slate-500"><tr><th className="px-3 py-2">目标</th><th className="px-3 py-2">类型</th><th className="px-3 py-2 text-right">操作</th></tr></thead>
+            <thead className="bg-neutral-950/60 text-[10px] text-slate-500"><tr><th className="px-3 py-2">目标</th><th className="px-3 py-2">类型</th><th className="px-3 py-2 text-right">操作</th></tr></thead>
             <tbody className="divide-y divide-slate-800">
               {rows.length === 0 ? <tr><td colSpan={3} className="px-3 py-5 text-center text-slate-600">暂无规则</td></tr> : rows.map((row) => (
                 <tr key={row.entry + ':' + row.index}>

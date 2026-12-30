@@ -11,7 +11,7 @@
     root.style.colorScheme = dark ? 'dark' : 'light';
 
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#020617' : '#f8fafc');
+    if (meta) meta.setAttribute('content', dark ? '#0a0a0a' : '#f8fafc');
   } catch {
     // localStorage 不可用时保持默认浅色
   }

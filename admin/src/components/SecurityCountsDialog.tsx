@@ -40,7 +40,7 @@ export function SecurityCountsDialog({ onClose, notify }: { onClose: () => void;
       {loading ? <p className="py-6 text-center text-xs text-slate-500">加载中…</p> : counts.length === 0 ? <p className="py-6 text-center text-xs text-slate-600">暂无计数</p> : (
         <div className="overflow-hidden rounded-lg border border-slate-800">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-950/60 text-[10px] text-slate-500"><tr><th className="px-3 py-2">层级</th><th className="px-3 py-2">目标</th><th className="px-3 py-2">来源</th><th className="px-3 py-2 text-center">计数</th><th className="px-3 py-2 text-right">操作</th></tr></thead>
+            <thead className="bg-neutral-950/60 text-[10px] text-slate-500"><tr><th className="px-3 py-2">层级</th><th className="px-3 py-2">目标</th><th className="px-3 py-2">来源</th><th className="px-3 py-2 text-center">计数</th><th className="px-3 py-2 text-right">操作</th></tr></thead>
             <tbody className="divide-y divide-slate-800">
               {counts.map((entry) => (
                 <tr key={`${entry.scope}:${entry.target}:${entry.feature}`}>

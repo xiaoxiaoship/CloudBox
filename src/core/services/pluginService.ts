@@ -1,13 +1,14 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { cp, mkdir, readdir, rename, rm } from 'node:fs/promises';
+import { copyFile, cp, link, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import AdmZip from 'adm-zip';
 import type { PluginRepository, PluginRecord } from '../db/repositories/pluginRepo.ts';
 import type { EventBus } from './eventBus.ts';
 import type { SettingsService } from './settingsService.ts';
+import { DEFAULT_GRADIENT_SETTINGS, type PublicPersonalization } from '../../shared/ipcTypes.ts';
 
 export interface PluginConfigField {
   type: 'string' | 'boolean' | 'number';
@@ -24,6 +25,8 @@ export interface PluginManifest {
   author?: string;
   /** File extensions supported by this plugin, e.g. [".json"]. */
   previews?: string[];
+  /** Preview extensions whose bytes must not be pre-read as UTF-8 text. */
+  binaryPreviews?: string[];
   /** Optional external settings page opened in the browser. */
   adminUrl?: string;
   /** Optional configuration schema rendered by plugin management. */
@@ -66,6 +69,13 @@ export interface PluginAiTool {
 /** Host capabilities exposed to trusted plugin children over a whitelist RPC. */
 export interface PluginHost {
   getSystemStats(): unknown;
+  getSystemOverview(date?: string): unknown;
+  getAppearance(): unknown;
+  updateAppearance(pluginName: string, input: unknown): unknown;
+  applyAppearancePreset(pluginName: string): unknown;
+  resetAppearance(pluginName: string): unknown;
+  importAppearanceAsset(pluginName: string, kind: string, fileName: string, bytes: Uint8Array): unknown;
+  removeAppearanceAsset(pluginName: string, kind: string): unknown;
   getBannedList(): unknown;
   getSetting(key: string): unknown;
   setSetting(key: string, value: unknown): unknown;
@@ -77,11 +87,27 @@ export interface PluginHost {
   fileWrite(userId: number, path: string, content: string): Promise<unknown>;
   fileList(userId: number, dir: string): Promise<unknown>;
   fileGetUrl(userId: number, path: string): Promise<unknown>;
+  filePreparePreview(userId: number, path: string): Promise<unknown>;
+  fileInspect(userId: number, path: string): Promise<unknown>;
+  fileCopyShared(
+    sourceUserId: number,
+    sourcePath: string,
+    targetUserId: number,
+    targetDir: string,
+    targetName: string,
+    maxBytes: number,
+  ): Promise<unknown>;
   downloadList(userId?: number): unknown;
   downloadPeers(taskId: string): Promise<unknown>;
   downloadCreate(userId: number, url: string, targetPath: string): Promise<unknown>;
   downloadPause(taskId: string): unknown;
   downloadCancel(taskId: string): unknown;
+  trafficReport(
+    uploadedBytes: number,
+    downloadedBytes: number,
+    internalUploadedBytes: number,
+    internalDownloadedBytes: number,
+  ): unknown;
 }
 
 export interface PluginFrpController {
@@ -98,6 +124,8 @@ export interface PluginRequest {
   headers: Record<string, string>;
   body: unknown;
   user: { id: number; username: string; role: string } | null;
+  /** Request IP; used by plugins for their own per-IP rate limits. */
+  ip?: string | null;
   /** Populated by the host after a safePath read for /preview routes. */
   fileContent?: string;
 }
@@ -121,6 +149,7 @@ export const MAX_PLUGIN_UNCOMPRESSED_BYTES = 64 * 1024 * 1024;
 export const MAX_PLUGIN_ENTRY_BYTES = 16 * 1024 * 1024;
 export const MAX_PLUGIN_COMPRESSION_RATIO = 100;
 export const MAX_PLUGIN_LOG_LINES = 1_000;
+const MAX_PLUGIN_APPEARANCE_ASSET_BASE64 = 44 * 1024 * 1024;
 
 const NAME_PATTERN = /^[a-z][a-z0-9-]{1,63}$/;
 
@@ -138,9 +167,13 @@ const PLUGIN_SETTING_KEYS = new Set([
   'allow_user_extract',
   'allow_user_scan',
   'allow_user_compress',
+  'allow_user_download',
+  'allow_user_bt',
   'allow_user_direct_share',
   'allow_user_archive_preview',
   'allow_guest_mode',
+  'allow_user_webdav',
+  'allow_user_certificate',
 ]);
 
 function normalizePluginSettingKey(raw: unknown): string {
@@ -217,7 +250,13 @@ function normalizeConfigSchema(value: unknown): Record<string, PluginConfigField
   return result;
 }
 
-const KNOWN_SCOPES = new Set(['download.read', 'download.write']);
+const KNOWN_SCOPES = new Set([
+  'download.read',
+  'download.write',
+  'file.preview',
+  'traffic.report',
+  'appearance.write',
+]);
 
 function normalizeScopes(input: unknown): string[] {
   if (!Array.isArray(input)) return [];
@@ -238,6 +277,7 @@ function parseManifestText(text: string): PluginManifest {
     description: typeof manifest.description === 'string' ? manifest.description : '',
     author: typeof manifest.author === 'string' ? manifest.author : '',
     previews: normalizePreviews(manifest.previews),
+    binaryPreviews: normalizePreviews(manifest.binaryPreviews),
     ...(typeof manifest.adminUrl === 'string' ? { adminUrl: manifest.adminUrl } : {}),
     ...(manifest.tokenAuth === true ? { tokenAuth: true } : {}),
     config: normalizeConfigSchema(manifest.config),
@@ -324,6 +364,7 @@ export class PluginService {
     this.events.on('security.global.limit', (payload) => this.broadcast('security.global.limit', payload));
     this.events.on('download.started', (payload) => this.broadcast('download.started', payload));
     this.events.on('download.completed', (payload) => this.broadcast('download.completed', payload));
+    this.events.on('appearance.changed', (payload) => this.broadcast('appearance.changed', payload));
   }
 
   setHost(host: PluginHost): void {
@@ -773,7 +814,74 @@ export class PluginService {
       let result: unknown;
       switch (method) {
         case 'system.getStats': result = this.requireHost().getSystemStats(); break;
+        case 'appearance.get': result = this.requireHost().getAppearance(); break;
+        case 'appearance.update': {
+          requireScope('appearance.write');
+          const input = args[0];
+          if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+            throw new Error('appearance.update 参数必须是对象');
+          }
+          result = await this.requireHost().updateAppearance(name, input);
+          break;
+        }
+        case 'appearance.applyPreset': {
+          requireScope('appearance.write');
+          result = await this.requireHost().applyAppearancePreset(name);
+          break;
+        }
+        case 'appearance.reset': {
+          requireScope('appearance.write');
+          result = await this.requireHost().resetAppearance(name);
+          break;
+        }
+        case 'appearance.importAsset': {
+          requireScope('appearance.write');
+          const kind = args[0];
+          const fileName = args[1];
+          const encoded = args[2];
+          if (typeof kind !== 'string' || typeof fileName !== 'string' || typeof encoded !== 'string') {
+            throw new Error('appearance.importAsset 参数不合法');
+          }
+          if (encoded.length === 0) throw new Error('素材内容不能为空');
+          if (encoded.length > MAX_PLUGIN_APPEARANCE_ASSET_BASE64) throw new Error('素材内容过大');
+          const bytes = Buffer.from(encoded, 'base64');
+          if (bytes.length === 0) throw new Error('素材内容不能为空');
+          result = await this.requireHost().importAppearanceAsset(name, kind, fileName, bytes);
+          break;
+        }
+        case 'appearance.removeAsset': {
+          requireScope('appearance.write');
+          const kind = args[0];
+          if (typeof kind !== 'string') throw new Error('appearance.removeAsset 参数不合法');
+          result = await this.requireHost().removeAppearanceAsset(name, kind);
+          break;
+        }
+        case 'system.getOverview': {
+          const input = args[0] as { date?: unknown } | undefined;
+          if (input !== undefined && (input === null || typeof input !== 'object' || Array.isArray(input))) {
+            throw new Error('system.getOverview 参数不合法');
+          }
+          let date: string | undefined;
+          if (input?.date !== undefined) {
+            if (typeof input.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
+              throw new Error('date 格式应为 YYYY-MM-DD');
+            }
+            date = input.date;
+          }
+          result = this.requireHost().getSystemOverview(date);
+          break;
+        }
         case 'security.getBannedList': result = this.requireHost().getBannedList(); break;
+        case 'ui.resolveToken': {
+          const token = String(args[0] ?? '');
+          const entry = this.uiTokens.get(token);
+          if (!entry || entry.expiresAt <= Date.now() || entry.plugin !== name) {
+            result = null;
+          } else {
+            result = this.requireHost().getUser(entry.userId);
+          }
+          break;
+        }
         case 'settings.get': {
           const key = normalizePluginSettingKey(args[0]);
           assertPluginSetting(key);
@@ -794,6 +902,78 @@ export class PluginService {
         case 'file.write': result = await this.requireHost().fileWrite(Number(args[0]), String(args[1] ?? ''), String(args[2] ?? '')); break;
         case 'file.list': result = await this.requireHost().fileList(Number(args[0]), String(args[1] ?? '')); break;
         case 'file.getUrl': result = await this.requireHost().fileGetUrl(Number(args[0]), String(args[1] ?? '')); break;
+        case 'file.inspect': {
+          result = await this.requireHost().fileInspect(Number(args[0]), String(args[1] ?? ''));
+          break;
+        }
+        case 'file.copyShared': {
+          const sourceUserId = Number(args[0]);
+          const sourcePath = args[1];
+          const targetUserId = Number(args[2]);
+          const targetDir = args[3];
+          const targetName = args[4];
+          const maxBytes = Number(args[5]);
+          if (!Number.isSafeInteger(sourceUserId) || sourceUserId <= 0
+            || !Number.isSafeInteger(targetUserId) || targetUserId <= 0
+            || typeof sourcePath !== 'string' || typeof targetDir !== 'string'
+            || typeof targetName !== 'string' || targetName === ''
+            || !Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
+            throw new Error('file.copyShared 参数不合法');
+          }
+          result = await this.requireHost().fileCopyShared(
+            sourceUserId, sourcePath, targetUserId, targetDir, targetName, maxBytes,
+          );
+          break;
+        }
+        case 'traffic.report': {
+          requireScope('traffic.report');
+          const input = args[0] as {
+            uploadedBytes?: unknown;
+            downloadedBytes?: unknown;
+            internalUploadedBytes?: unknown;
+            internalDownloadedBytes?: unknown;
+          } | undefined;
+          const uploaded = input?.uploadedBytes === undefined ? 0 : Number(input.uploadedBytes);
+          const downloaded = input?.downloadedBytes === undefined ? 0 : Number(input.downloadedBytes);
+          const internalUploaded = input?.internalUploadedBytes === undefined ? 0 : Number(input.internalUploadedBytes);
+          const internalDownloaded = input?.internalDownloadedBytes === undefined ? 0 : Number(input.internalDownloadedBytes);
+          if (!Number.isFinite(uploaded) || !Number.isFinite(downloaded) || uploaded < 0 || downloaded < 0
+            || uploaded > Number.MAX_SAFE_INTEGER || downloaded > Number.MAX_SAFE_INTEGER) {
+            throw new Error('traffic.report 字节数不合法');
+          }
+          if (!Number.isFinite(internalUploaded) || !Number.isFinite(internalDownloaded)
+            || internalUploaded < 0 || internalDownloaded < 0
+            || internalUploaded > Number.MAX_SAFE_INTEGER || internalDownloaded > Number.MAX_SAFE_INTEGER) {
+            throw new Error('traffic.report 内网字节数不合法');
+          }
+          if (internalUploaded > uploaded || internalDownloaded > downloaded) {
+            throw new Error('traffic.report 内网字节数不能超过总字节数');
+          }
+          result = this.requireHost().trafficReport(uploaded, downloaded, internalUploaded, internalDownloaded);
+          break;
+        }
+        case 'file.preparePreview': {
+          requireScope('file.preview');
+          const userId = Number(args[0]);
+          const filePath = String(args[1] ?? '');
+          const prepared = await this.requireHost().filePreparePreview(userId, filePath) as {
+            absolutePath: string; name: string; size: number;
+          };
+          if (prepared.size > 16 * 1024 ** 3) throw new Error('文件过大，无法预览（上限 16 GB）');
+          const storage = path.join(this.pluginRoot, '.storage', name);
+          const directory = path.join(storage, 'preview-materials');
+          await mkdir(directory, { recursive: true });
+          const extension = path.extname(prepared.name).toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 16);
+          const relative = `preview-materials/${randomBytes(16).toString('hex')}${extension || '.bin'}`;
+          const destination = path.join(storage, ...relative.split('/'));
+          try {
+            await link(prepared.absolutePath, destination);
+          } catch {
+            await copyFile(prepared.absolutePath, destination);
+          }
+          result = { path: relative, size: prepared.size, name: prepared.name };
+          break;
+        }
         case 'download.list':
           requireScope('download.read');
           result = this.requireHost().downloadList(args[0] === undefined ? undefined : Number(args[0]));
@@ -868,7 +1048,7 @@ export class PluginService {
       if (!record.enabled) continue;
       for (const slot of this.uiSlots.get(record.name) ?? []) {
         const token = randomBytes(24).toString('hex');
-        this.uiTokens.set(token, { plugin: record.name, userId, expiresAt: now + 10 * 60_000 });
+        this.uiTokens.set(token, { plugin: record.name, userId, expiresAt: now + 24 * 60 * 60_000 });
         result.push({ ...slot, iframeUrl: `/plugin-web/${record.name}/ui/index.html`, token });
       }
     }
@@ -926,6 +1106,63 @@ export class PluginService {
     return result;
   }
 
+  /** Whether a preview extension is binary for the selected plugin. */
+  isBinaryPreview(name: string, extension: string): boolean {
+    this.scanInstalled();
+    const record = this.plugins.get(name);
+    if (!record || !record.enabled) return false;
+    try {
+      const manifest = JSON.parse(record.manifestJson) as PluginManifest;
+      return normalizePreviews(manifest.binaryPreviews).includes(extension.toLowerCase());
+    } catch {
+      return false;
+    }
+  }
+
+  /** Resolve a relative file inside a plugin's private storage only. */
+  resolveStoragePath(name: string, relative: string): string | null {
+    if (!NAME_PATTERN.test(name)) return null;
+    let rel: string;
+    try {
+      rel = safeRelativePath(relative);
+    } catch {
+      return null;
+    }
+    if (rel === '') return null;
+    const base = path.join(this.pluginRoot, '.storage', name);
+    const target = path.resolve(base, rel);
+    const check = path.relative(base, target);
+    if (check.startsWith('..') || path.isAbsolute(check)) return null;
+    return target;
+  }
+
+  /** Clean short-lived preview materials and rendered files during cache clears. */
+  async cleanupPreviewCache(maxAgeMs = 60 * 60_000): Promise<number> {
+    const cutoff = Date.now() - Math.max(0, maxAgeMs);
+    const storageRoot = path.join(this.pluginRoot, '.storage');
+    let removed = 0;
+    for (const plugin of await readdir(storageRoot, { withFileTypes: true }).catch(() => [])) {
+      if (!plugin.isDirectory()) continue;
+      for (const folder of ['preview-materials', 'previews']) {
+        const directory = path.join(storageRoot, plugin.name, folder);
+        for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
+          if (!entry.isFile()) continue;
+          const target = path.join(directory, entry.name);
+          try {
+            const info = await stat(target);
+            if (info.mtimeMs < cutoff) {
+              await rm(target, { force: true });
+              removed += 1;
+            }
+          } catch {
+            // A cache entry can disappear between readdir and stat.
+          }
+        }
+      }
+    }
+    return removed;
+  }
+
   getThemeCss(): string {
     this.scanInstalled();
     return this.plugins
@@ -946,8 +1183,78 @@ export class PluginService {
       const token = randomBytes(24).toString('hex');
       if (user !== null) this.uiTokens.set(token, { plugin: record.name, userId: user.id, expiresAt: Date.now() + 10 * 60_000 });
       const source = `/plugin-web/${record.name}/web-override/index.html`;
-      const init = JSON.stringify({ type: 'cloudbox:init', token, user });
-      const html = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0f172a}iframe{display:block;width:100%;height:100%;border:0}</style></head><body><iframe id="plugin-override" sandbox="allow-scripts allow-forms" src="${source}" title="${record.name}"></iframe><script>const frame=document.getElementById('plugin-override');frame.addEventListener('load',()=>frame.contentWindow?.postMessage(${JSON.stringify(init)},'*'));</script></body></html>`;
+      const appearance = (this.host?.getAppearance() as PublicPersonalization | undefined) ?? {
+        enabled: true,
+        accentColor: '',
+        accentColorDark: '',
+        accentColorLight: '',
+        accentColorAuto: false,
+        opacity: 1,
+        opacitySecondary: 1,
+        uiColorDark: '',
+        uiColorLight: '',
+        uiColorAuto: false,
+        gradients: { ...DEFAULT_GRADIENT_SETTINGS },
+        maskEnabled: false,
+        maskOpacity: 0.35,
+        maskBlur: 8,
+        backgroundDark: null,
+        backgroundLight: null,
+        font: null,
+      };
+      const scriptValue = (value: unknown): string =>
+        JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+      const init = scriptValue({ token, user });
+      const appearanceJson = scriptValue(appearance);
+      const html = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0f172a}iframe{display:block;width:100%;height:100%;border:0}</style></head><body><iframe id="plugin-override" sandbox="allow-scripts allow-forms" src="${source}" title="${record.name}"></iframe><script>
+(function () {
+  var frame = document.getElementById('plugin-override');
+  var init = ${init};
+  var current = ${appearanceJson};
+  var last = '';
+  function preference() {
+    try {
+      var value = localStorage.getItem('cloudbox-theme');
+      if (value === 'light' || value === 'dark' || value === 'system') return value;
+    } catch (error) {}
+    return 'system';
+  }
+  function theme() {
+    var value = preference();
+    if (value === 'dark' || value === 'light') return value;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  function snapshot() {
+    return Object.assign({}, current, { theme: theme(), themePreference: preference() });
+  }
+  function post(type, force) {
+    if (!frame || !frame.contentWindow) return;
+    var serialized = JSON.stringify(snapshot());
+    if (!force && serialized === last) return;
+    last = serialized;
+    var message = { type: type, appearance: JSON.parse(serialized) };
+    if (type === 'cloudbox:init') {
+      message.token = init.token;
+      message.user = init.user;
+    }
+    frame.contentWindow.postMessage(message, '*');
+  }
+  frame.addEventListener('load', function () { last = ''; post('cloudbox:init', true); });
+  window.addEventListener('storage', function (event) {
+    if (event.key === 'cloudbox-theme') post('cloudbox:appearance', false);
+  });
+  if (window.matchMedia) {
+    var media = window.matchMedia('(prefers-color-scheme: dark)');
+    if (media.addEventListener) media.addEventListener('change', function () { post('cloudbox:appearance', false); });
+  }
+  window.setInterval(function () {
+    fetch('/api/public/personalization', { cache: 'no-store', credentials: 'same-origin' })
+      .then(function (response) { return response.ok ? response.json() : Promise.reject(new Error('load failed')); })
+      .then(function (next) { current = next; post('cloudbox:appearance', false); })
+      .catch(function () {});
+  }, 10000);
+})();
+</script></body></html>`;
       return { name: record.name, html };
     }
     return null;

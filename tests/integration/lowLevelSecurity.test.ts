@@ -11,6 +11,7 @@ describe('low-level security defaults', () => {
     const parsed = parseLowLevelSecurity(JSON.stringify({ apiRateLimit: 42, tlsMinVersion: 'TLSv1.3' }));
     assert.equal(parsed.apiRateLimit, 42);
     assert.equal(parsed.uploadRateLimit, DEFAULT_LOW_LEVEL_SECURITY.uploadRateLimit);
+    assert.equal(parsed.maxTransferPaths, 500);
     assert.equal(parsed.tlsMinVersion, 'TLSv1.3');
   });
 
@@ -28,7 +29,11 @@ describe('low-level security defaults', () => {
 
   it('provides defaults for avatar, plugin, extraction and admin lifetime settings', () => {
     const parsed = parseLowLevelSecurity(null);
+    assert.equal(parsed.maxBatchPaths, 100);
+    assert.equal(parsed.maxTransferPaths, 500);
     assert.equal(parsed.maxAvatarBytes, 900_000);
+    assert.equal(parsed.maxAdminBackgroundBytes, 5 * 1024 * 1024);
+    assert.equal(parsed.maxAdminFontBytes, 10 * 1024 * 1024);
     assert.equal(parsed.pluginPackageBytes, 20 * 1024 * 1024);
     assert.equal(parsed.pluginPackageEntries, 2_000);
     assert.equal(parsed.pluginUncompressedBytes, 64 * 1024 * 1024);
@@ -39,11 +44,17 @@ describe('low-level security defaults', () => {
     assert.equal(parsed.extractTimeoutSeconds, 300);
     assert.equal(parsed.adminSessionTtlHours, 4);
     assert.equal(parsed.adminInitTokenTtlHours, 24);
+    assert.equal(parsed.taskRetentionHours, 48);
+    assert.equal(parsed.webdavTokenTtlHours, 24);
+    assert.equal(parsed.trafficRetentionDays, 0);
+    assert.equal(parsed.auditRetentionDays, 30);
   });
 
   it('bounds admin lifetimes and resource limits', () => {
     const clamped = clampLowLevelSecurity({
       maxAvatarBytes: 10,
+      maxAdminBackgroundBytes: 10,
+      maxAdminFontBytes: 999 * 1024 * 1024,
       pluginPackageBytes: 200 * 1024 * 1024,
       pluginPackageEntries: 0,
       extractTimeoutSeconds: 1,
@@ -51,10 +62,38 @@ describe('low-level security defaults', () => {
       adminInitTokenTtlHours: 999,
     });
     assert.equal(clamped.maxAvatarBytes, 1_024);
+    assert.equal(clamped.maxAdminBackgroundBytes, 64 * 1024);
+    assert.equal(clamped.maxAdminFontBytes, 30 * 1024 * 1024);
     assert.equal(clamped.pluginPackageBytes, 100 * 1024 * 1024);
     assert.equal(clamped.pluginPackageEntries, DEFAULT_LOW_LEVEL_SECURITY.pluginPackageEntries);
     assert.equal(clamped.extractTimeoutSeconds, 10);
     assert.equal(clamped.adminSessionTtlHours, 168);
     assert.equal(clamped.adminInitTokenTtlHours, 168);
+  });
+
+  it('clamps the task queue retention window', () => {
+    assert.equal(clampLowLevelSecurity({ taskRetentionHours: 0 }).taskRetentionHours, 48);
+    assert.equal(clampLowLevelSecurity({ taskRetentionHours: 72 }).taskRetentionHours, 72);
+    assert.equal(clampLowLevelSecurity({ taskRetentionHours: 9999 }).taskRetentionHours, 720);
+    assert.equal(clampLowLevelSecurity({ webdavTokenTtlHours: 0 }).webdavTokenTtlHours, 0);
+    assert.equal(clampLowLevelSecurity({ webdavTokenTtlHours: 999 }).webdavTokenTtlHours, 168);
+    assert.equal(clampLowLevelSecurity({ trafficRetentionDays: 0 }).trafficRetentionDays, 0);
+    assert.equal(clampLowLevelSecurity({ trafficRetentionDays: 999999 }).trafficRetentionDays, 36500);
+    assert.equal(clampLowLevelSecurity({ auditRetentionDays: 0 }).auditRetentionDays, 0);
+    assert.equal(clampLowLevelSecurity({ auditRetentionDays: 999999 }).auditRetentionDays, 36500);
+  });
+
+  it('keeps the move/copy batch limit configurable within safe bounds', () => {
+    assert.equal(clampLowLevelSecurity({ maxTransferPaths: 2 }).maxTransferPaths, 2);
+    assert.equal(clampLowLevelSecurity({ maxTransferPaths: 1_500 }).maxTransferPaths, 1_500);
+    assert.equal(clampLowLevelSecurity({ maxTransferPaths: 100_000 }).maxTransferPaths, 10_000);
+    assert.equal(clampLowLevelSecurity({ maxTransferPaths: 0 }).maxTransferPaths, 500);
+  });
+
+  it('keeps the delete batch limit configurable within safe bounds', () => {
+    assert.equal(clampLowLevelSecurity({ maxBatchPaths: 2 }).maxBatchPaths, 2);
+    assert.equal(clampLowLevelSecurity({ maxBatchPaths: 2_000 }).maxBatchPaths, 2_000);
+    assert.equal(clampLowLevelSecurity({ maxBatchPaths: 100_000 }).maxBatchPaths, 10_000);
+    assert.equal(clampLowLevelSecurity({ maxBatchPaths: 0 }).maxBatchPaths, 100);
   });
 });

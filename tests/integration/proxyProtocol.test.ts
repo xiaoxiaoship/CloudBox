@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer as createHttpServer } from 'node:http';
 import { connect } from 'node:net';
-import { readFileSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { describe, it } from 'node:test';
 import { ProxyProtocolServer } from '../../src/main/proxyProtocolServer.ts';
 import { buildFrpConfig } from '../../src/main/frpConfig.ts';

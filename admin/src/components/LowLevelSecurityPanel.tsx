@@ -43,8 +43,11 @@ const SECTIONS: Array<{
     fields: [
       { key: 'maxFileBytes', label: '单文件上传上限', unit: '字节' },
       { key: 'maxAvatarBytes', label: '头像上传上限', unit: '字节', min: 1024, max: 5 * 1024 * 1024 },
+      { key: 'maxAdminBackgroundBytes', label: '管理端背景图片上限', unit: '字节', min: 64 * 1024, max: 20 * 1024 * 1024 },
+      { key: 'maxAdminFontBytes', label: '管理端字体文件上限', unit: '字节', min: 64 * 1024, max: 30 * 1024 * 1024 },
       { key: 'maxListEntries', label: '文件列表上限', unit: '项' },
-      { key: 'maxBatchPaths', label: '批量操作上限', unit: '个' },
+      { key: 'maxBatchPaths', label: '删除批量上限', unit: '个', min: 1, max: 10_000 },
+      { key: 'maxTransferPaths', label: '移动/复制批量上限', unit: '个', min: 1, max: 10_000 },
       { key: 'maxTextPreviewBytes', label: '文本预览上限', unit: '字节' },
       { key: 'maxLogSizeMB', label: '软件日志保存上限', unit: 'MB' },
       { key: 'maxConcurrentExtractions', label: '解压并发', unit: '个' },
@@ -83,6 +86,7 @@ const SECTIONS: Array<{
       { key: 'archivePreviewTimeoutSeconds', label: '压缩包预览超时', unit: '秒', min: 5, max: 600 },
       { key: 'guestMaxConcurrent', label: '单账号同时访客数', unit: '个', max: 100 },
       { key: 'guestLinkTtlHours', label: '访客链接有效期', unit: '小时', min: 0, max: 168 },
+      { key: 'webdavTokenTtlHours', label: 'WebDAV 令牌有效期（0=不限）', unit: '小时', min: 0, max: 168 },
       { key: 'clamavMaxBytes', label: '本地 ClamAV 大小上限', unit: '字节' },
       { key: 'clamavTimeoutSeconds', label: '本地 ClamAV 超时', unit: '秒' },
     ],
@@ -106,6 +110,9 @@ const SECTIONS: Array<{
       { key: 'adminSessionTtlHours', label: '管理端 Session 有效期', unit: '小时', min: 1, max: 168 },
       { key: 'adminInitTokenTtlHours', label: '初始化 token 有效期', unit: '小时', min: 1, max: 168 },
       { key: 'onlineWindowSeconds', label: '在线判定窗口', unit: '秒' },
+      { key: 'taskRetentionHours', label: '任务队列终态自动清理时长', unit: '小时', min: 1, max: 720 },
+      { key: 'trafficRetentionDays', label: '每日流量保留天数（0=永久）', unit: '天', min: 0, max: 36500 },
+      { key: 'auditRetentionDays', label: '审计日志保留天数（0=永久）', unit: '天', min: 0, max: 36500 },
       { key: 'proxyTimeoutMs', label: 'PROXY 等待超时', unit: '毫秒' },
       { key: 'frpHealthTimeoutSeconds', label: 'frp 健康检查超时', unit: '秒' },
       { key: 'frpHealthIntervalSeconds', label: 'frp 健康检查间隔', unit: '秒' },
@@ -173,7 +180,7 @@ export function LowLevelSecurityPanel({ value, policyRaw, onChange, onSave, embe
           </button>
         </div>
       ) : (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+        <div className="rounded-2xl border border-slate-800 bg-neutral-900/60 p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-3">
               <SettingsIcon className="mt-0.5 h-5 w-5 text-indigo-400" />
@@ -216,7 +223,7 @@ export function LowLevelSecurityPanel({ value, policyRaw, onChange, onSave, embe
           footer={
             <>
               <button type="button" onClick={() => setDraft({ ...DEFAULT_LOW_LEVEL_SECURITY })} className="rounded-lg border border-amber-700 px-4 py-2 text-sm text-amber-200 transition hover:bg-amber-950/40">恢复底层默认</button>
-              <button type="button" onClick={() => setEditorOpen(false)} className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-slate-800">取消</button>
+              <button type="button" onClick={() => setEditorOpen(false)} className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-neutral-800">取消</button>
               <button type="button" disabled={saving} onClick={async () => {
                 const next = { ...draft };
                 onChange(next);
@@ -251,13 +258,13 @@ export function LowLevelSecurityPanel({ value, policyRaw, onChange, onSave, embe
                   {section.fields.map((field) => (
                     <label key={field.key} className="text-[11px] text-slate-400">
                       {autoT(field.label)}{field.unit ? <span className="ml-1 text-slate-600">（{autoT(field.unit)}）</span> : null}
-                      <input type="number" min={field.min ?? 1} max={field.max} step={field.step ?? 1} value={draft[field.key]} onChange={(event) => update(field.key, event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-rose-500" />
+                      <input type="number" min={field.min ?? 1} max={field.max} step={field.step ?? 1} value={draft[field.key]} onChange={(event) => update(field.key, event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-rose-500" />
                     </label>
                   ))}
                   {section.title === '生命周期与网络' ? (
                     <label className="text-[11px] text-slate-400">
                       TLS 最低版本
-                      <select value={draft.tlsMinVersion} onChange={(event) => setDraft((current) => ({ ...current, tlsMinVersion: event.target.value as LowLevelSecurity['tlsMinVersion'] }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-rose-500">
+                      <select value={draft.tlsMinVersion} onChange={(event) => setDraft((current) => ({ ...current, tlsMinVersion: event.target.value as LowLevelSecurity['tlsMinVersion'] }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-rose-500">
                         <option value="TLSv1.2">TLS 1.2</option>
                         <option value="TLSv1.3">TLS 1.3</option>
                       </select>
@@ -268,7 +275,7 @@ export function LowLevelSecurityPanel({ value, policyRaw, onChange, onSave, embe
             ))}
           </div>
 
-          <section className="mt-6 rounded-xl border border-slate-700 bg-slate-950/70 p-3">
+          <section className="mt-6 rounded-xl border border-slate-700 bg-neutral-950/70 p-3">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">死守红线（仅展示，不可调整）</h3>
             <ul className="mt-2 grid gap-1 text-[11px] leading-5 text-slate-500 sm:grid-cols-2">
               {RED_LINES.map((line) => <li key={line}>• {autoT(line)}</li>)}

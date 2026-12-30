@@ -175,9 +175,27 @@ dataDir/tmp/updates/
 审计日志：
 
 ```text
-保留 30 天
-超过 maxLogSizeMB 时裁剪
+保留天数由底层安全设置 auditRetentionDays 控制
+默认 30 天
+设为 0 = 永久保留，不按时间删除
+保留期大于 0 时，clearResourceCache() 删除早于 N 天的审计日志
+无论保留期为何值，超过 maxLogSizeMB 时仍按大小上限裁剪
 ```
+
+## 5.1 流量统计清理
+
+每日流量按小时保存在 `traffic_hourly` SQLite 表；清理入口同样是 `clearResourceCache()`：
+
+```text
+保留期由底层安全设置 trafficRetentionDays 控制
+默认 0 = 永久保留，不删除任何每日流量行
+大于 0 时删除早于当前时间 N 天的行
+由 clearResourceCache() 执行
+跟随 cacheCleanup.autoEnabled / intervalHours 自动清理
+手动“清理资源缓存”同样生效
+```
+
+实时流量是内存计数，服务重启后重新从 0 累计；每日流量的历史小时桶默认永久保留。流量统计的保留期与任务队列的 `taskRetentionHours`、审计日志的 `auditRetentionDays`（默认 30 天）均独立。
 
 管理端还提供：
 

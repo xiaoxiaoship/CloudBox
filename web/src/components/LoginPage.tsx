@@ -18,6 +18,7 @@ export function LoginPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [caAvailable, setCaAvailable] = useState(false);
+  const [allowCertificate, setAllowCertificate] = useState(false);
   const [allowRegistration, setAllowRegistration] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -27,10 +28,16 @@ export function LoginPage() {
     void api
       .publicSettings()
       .then((settings) => {
-        if (active) setAllowRegistration(settings.allow_public_registration);
+        if (active) {
+          setAllowRegistration(settings.allow_public_registration);
+          setAllowCertificate(settings.permissions.allow_user_certificate === true);
+        }
       })
       .catch(() => {
-        if (active) setAllowRegistration(false);
+        if (active) {
+          setAllowRegistration(false);
+          setAllowCertificate(false);
+        }
       });
     return () => {
       active = false;
@@ -38,6 +45,10 @@ export function LoginPage() {
   }, []);
 
   useEffect(() => {
+    if (!allowCertificate) {
+      setCaAvailable(false);
+      return;
+    }
     let active = true;
     void fetch('/api/public/root-ca.crt', { method: 'HEAD', cache: 'no-store' })
       .then((response) => {
@@ -49,7 +60,7 @@ export function LoginPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [allowCertificate]);
 
   const handleSubmit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
@@ -80,7 +91,7 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-indigo-50 via-white to-sky-100 px-4 py-10 dark:from-slate-950 dark:via-slate-950 dark:to-indigo-950">
+    <div className="user-login-gradient relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
       <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
         <LanguageSwitcher />
         <ThemeToggle />
@@ -101,7 +112,7 @@ export function LoginPage() {
 
         <form
           onSubmit={(event) => void handleSubmit(event)}
-          className="rounded-2xl border border-slate-200/80 bg-white/90 p-6 shadow-xl shadow-slate-200/60 backdrop-blur transition-colors sm:p-8 dark:border-slate-800 dark:bg-slate-900/90 dark:shadow-black/40"
+          className="rounded-2xl border border-slate-200/80 bg-white/90 p-6 shadow-xl shadow-slate-200/60 backdrop-blur transition-colors sm:p-8 dark:border-slate-800 dark:bg-neutral-900/90 dark:shadow-black/40"
         >
           <div className="space-y-4">
             <div>
@@ -119,7 +130,7 @@ export function LoginPage() {
                 spellCheck={false}
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:ring-indigo-950/60"
+                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:bg-neutral-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:ring-indigo-950/60"
                 placeholder={t('auth.enterUsername')}
               />
             </div>
@@ -139,7 +150,7 @@ export function LoginPage() {
                   autoComplete="current-password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:ring-indigo-950/60"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:bg-neutral-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:ring-indigo-950/60"
                   placeholder={t('auth.enterPassword')}
                 />
                 <button

@@ -183,4 +183,22 @@ describe('share links API', () => {
     assert.equal(limited.status, 429);
     assert.equal((await readJson<{ code: string }>(limited)).code, 'RATE_LIMITED');
   });
+
+  it('列出和删除分享不消耗创建分享的限流额度', async () => {
+    t.services.settings.set('security.capEnabled', false, null);
+    const createdResponse = await createShare(300);
+    assert.equal(createdResponse.status, 201);
+    const created = await readJson<ShareResponse>(createdResponse);
+    const rows = await readJson<Array<{ id: number; token: string }>>(await t.client.request('/api/shares'));
+    const row = rows.find((item) => item.token === created.token);
+    assert.ok(row);
+    for (let index = 0; index < 15; index += 1) {
+      const list = await t.client.request('/api/shares');
+      assert.equal(list.status, 200);
+      const removed = await t.client.request(`/api/shares/${row.id}`, { method: 'DELETE' });
+      assert.ok([204, 404].includes(removed.status));
+    }
+    const next = await createShare(300);
+    assert.equal(next.status, 201);
+  });
 });

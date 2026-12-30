@@ -79,10 +79,6 @@ function ipv4ToInt(value: string): number | null {
   return result >>> 0;
 }
 
-function intToIpv4(value: number): string {
-  return [24, 16, 8, 0].map((shift) => Math.floor(value / 2 ** shift) % 256).join('.');
-}
-
 /** Parse the common eMule/P2P ipfilter.dat forms: range, CIDR, single address. */
 export function parseIpFilter(text: string): IpRange[] {
   const ranges: IpRange[] = [];
@@ -159,23 +155,6 @@ export function isPeerIdBlacklisted(peerId: string): boolean {
   let value = peerId.trim();
   try { value = decodeURIComponent(value); } catch { /* keep raw */ }
   return THUNDER_PREFIX.test(value) || /^-QQ/i.test(value);
-}
-
-function rangeToCidrs(range: IpRange): string[] {
-  const result: string[] = [];
-  let start = range.start;
-  let end = range.end;
-  while (start <= end && result.length < 256) {
-    let block = 32;
-    while (block > 0) {
-      const size = 2 ** (32 - (block - 1));
-      if (start % size !== 0 || start + size - 1 > end) break;
-      block -= 1;
-    }
-    result.push(`${intToIpv4(start)}/${block}`);
-    start += 2 ** (32 - block);
-  }
-  return result;
 }
 
 export class AntiLeechService {

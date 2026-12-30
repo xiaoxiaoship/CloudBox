@@ -26,7 +26,7 @@ export function Modal({ title, description, onClose, children, footer, width = '
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
+      className="admin-backdrop fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-neutral-950/70 p-4 backdrop-blur-sm sm:items-center"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -35,11 +35,11 @@ export function Modal({ title, description, onClose, children, footer, width = '
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`w-full ${
+        className={`admin-secondary-surface my-auto flex max-h-[calc(100dvh-2rem)] w-full flex-col ${
           width === 'lg' ? 'max-w-2xl' : 'max-w-md'
-        } animate-fade-in overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl shadow-black/50`}
+        } animate-fade-in overflow-hidden rounded-2xl border border-slate-800 bg-neutral-900 shadow-2xl shadow-black/50`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
           <div>
             <h2 className="text-base font-semibold text-slate-100">{title}</h2>
             {description ? (
@@ -49,15 +49,15 @@ export function Modal({ title, description, onClose, children, footer, width = '
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-500 transition hover:bg-slate-800 hover:text-slate-300"
+            className="rounded-lg p-1 text-slate-500 transition hover:bg-neutral-800 hover:text-slate-300"
             aria-label="关闭"
           >
             <XIcon className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="max-h-[65vh] overflow-y-auto px-5 py-4">{children}</div>
-        <div className="flex justify-end gap-2 border-t border-slate-800 bg-slate-950/40 px-5 py-3">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="flex shrink-0 justify-end gap-2 border-t border-slate-800 bg-neutral-950/40 px-5 py-3">
           {footer}
         </div>
       </div>
@@ -107,7 +107,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onClose}
             disabled={pending}
-            className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-slate-800 disabled:opacity-50"
+            className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-neutral-800 disabled:opacity-50"
           >
             取消
           </button>
@@ -145,7 +145,7 @@ export interface ToastState {
 
 export function Toast({ toast, onClose }: { toast: ToastState; onClose: () => void }) {
   return (
-    <div className="animate-fade-in fixed bottom-5 right-5 z-[60] flex max-w-sm items-start gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm shadow-2xl">
+    <div className="admin-secondary-surface animate-fade-in fixed bottom-5 right-5 z-[60] flex max-w-sm items-start gap-2 rounded-xl border border-slate-700 bg-neutral-900 px-4 py-3 text-sm shadow-2xl">
       {toast.kind === 'success' ? (
         <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
       ) : (

@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { DEFAULT_LOW_LEVEL_SECURITY } from '../../src/shared/lowLevelSecurity.ts';
 import { createTestServer, TestClient, waitFor, type TestServer } from '../helpers/testServer.ts';
 
 const KB = 1024;
@@ -145,6 +146,117 @@ describe('files API', () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ paths: ['copy-source.txt', 'target'] }),
     });
+  });
+
+  it('移动与复制默认最多 500 个路径，501 个返回明确的批量上限错误', async () => {
+    const sourceNames = Array.from({ length: 500 }, (_, index) => `f-${String(index).padStart(3, '0')}.txt`);
+    const sourceDir = path.join(t.storageRoot, t.user.storageKey, 'batch-source');
+    mkdirSync(sourceDir, { recursive: true });
+    for (const name of sourceNames) writeFileSync(path.join(sourceDir, name), '');
+    mkdirSync(path.join(t.storageRoot, t.user.storageKey, 'batch-copy-target'), { recursive: true });
+    mkdirSync(path.join(t.storageRoot, t.user.storageKey, 'batch-move-target'), { recursive: true });
+    const sourcePaths = sourceNames.map((name) => `batch-source/${name}`);
+
+    const tooMany = await t.client.request('/api/files/copy', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ paths: [...sourcePaths, 'batch-source/extra.txt'], destination: 'batch-copy-target' }),
+    });
+    assert.equal(tooMany.status, 400);
+    const tooManyBody = await readJson<{ code: string; message: string }>(tooMany);
+    assert.equal(tooManyBody.code, 'FILE_TOO_MANY_PATHS');
+    assert.equal(tooManyBody.message, '一次最多操作 500 个路径');
+
+    const copied = await t.client.request('/api/files/copy', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ paths: sourcePaths, destination: 'batch-copy-target' }),
+    });
+    assert.equal(copied.status, 200);
+    assert.equal((await readJson<{ entries: unknown[] }>(copied)).entries.length, 500);
+    const copiedDir = path.join(t.storageRoot, t.user.storageKey, 'batch-copy-target');
+    assert.equal(readdirSync(copiedDir).length, 500);
+
+    const moved = await t.client.request('/api/files/move', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        paths: sourceNames.map((name) => `batch-copy-target/${name}`),
+        destination: 'batch-move-target',
+      }),
+    });
+    assert.equal(moved.status, 200);
+    assert.equal((await readJson<{ entries: unknown[] }>(moved)).entries.length, 500);
+    assert.equal(readdirSync(copiedDir).length, 0);
+    assert.equal(readdirSync(path.join(t.storageRoot, t.user.storageKey, 'batch-move-target')).length, 500);
+  });
+
+  it('移动与复制批量上限跟随底层安全设置调低或调高', async () => {
+    const setTransferLimit = (maxTransferPaths: number): void => {
+      t.services.settings.set(
+        'security.lowLevel',
+        JSON.stringify({ ...DEFAULT_LOW_LEVEL_SECURITY, maxTransferPaths }),
+        null,
+      );
+    };
+    const transfer = (action: 'copy' | 'move', paths: string[]) =>
+      t.client.request(`/api/files/${action}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ paths, destination: '' }),
+      });
+
+    setTransferLimit(2);
+    for (const action of ['copy', 'move'] as const) {
+      const limited = await transfer(action, ['missing-1.txt', 'missing-2.txt', 'missing-3.txt']);
+      assert.equal(limited.status, 400);
+      const body = await readJson<{ code: string; message: string }>(limited);
+      assert.equal(body.code, 'FILE_TOO_MANY_PATHS');
+      assert.equal(body.message, '一次最多操作 2 个路径');
+    }
+
+    // Raising the setting above the old hard-coded 500 must let the request
+    // reach file processing instead of being rejected by the route schema.
+    setTransferLimit(600);
+    const paths = Array.from({ length: 501 }, (_, index) => `missing-${index}.txt`);
+    for (const action of ['copy', 'move'] as const) {
+      const acceptedByRoute = await transfer(action, paths);
+      assert.equal(acceptedByRoute.status, 404);
+      const body = await readJson<{ code: string }>(acceptedByRoute);
+      assert.equal(body.code, 'PATH_NOT_FOUND');
+    }
+  });
+
+  it('删除批量上限跟随底层安全设置调低或调高', async () => {
+    const setDeleteLimit = (maxBatchPaths: number): void => {
+      t.services.settings.set(
+        'security.lowLevel',
+        JSON.stringify({ ...DEFAULT_LOW_LEVEL_SECURITY, maxBatchPaths }),
+        null,
+      );
+    };
+    const deletePaths = (paths: string[]) =>
+      t.client.request('/api/files', {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ paths }),
+      });
+
+    setDeleteLimit(2);
+    const limited = await deletePaths(['missing-1.txt', 'missing-2.txt', 'missing-3.txt']);
+    assert.equal(limited.status, 400);
+    const limitedBody = await readJson<{ code: string; message: string }>(limited);
+    assert.equal(limitedBody.code, 'FILE_TOO_MANY_PATHS');
+    assert.equal(limitedBody.message, '一次最多删除 2 个路径');
+
+    // Raising the setting above the default 100 must pass the route parser and
+    // reach file processing rather than returning a generic validation error.
+    setDeleteLimit(600);
+    const paths = Array.from({ length: 501 }, (_, index) => `missing-${index}.txt`);
+    const acceptedByRoute = await deletePaths(paths);
+    assert.equal(acceptedByRoute.status, 404);
+    const body = await readJson<{ code: string }>(acceptedByRoute);
+    assert.equal(body.code, 'PATH_NOT_FOUND');
   });
 
   it('下载支持 Range、强制 attachment，并返回正确字节', async () => {

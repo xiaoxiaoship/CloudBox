@@ -98,7 +98,6 @@ export type AiEvent =
   | { type: 'error'; message: string };
 
 export class AiService {
-  private readonly files: FileService;
   private readonly users: UserRepository;
   private readonly ai: AiRepository;
   private readonly settings: SettingsService;
@@ -124,7 +123,6 @@ export class AiService {
     client?: AiChatClient;
     now?: () => number;
   }) {
-    this.files = options.files;
     this.users = options.users;
     this.ai = options.ai;
     this.settings = options.settings;

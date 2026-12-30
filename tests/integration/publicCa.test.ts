@@ -76,4 +76,22 @@ describe('GET /api/public/root-ca.crt', () => {
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('content-type'), 'application/x-x509-ca-cert');
   });
+
+  it('关闭用户证书下载权限后 GET/HEAD 均返回 403，公开设置同步为 false', async () => {
+    enabled = true;
+    availablePath = certPath;
+    server.services.settings.set('allow_user_certificate', false, null);
+    try {
+      const get = await fetch(`${server.client.baseUrl}/api/public/root-ca.crt`);
+      assert.equal(get.status, 403);
+      assert.equal(((await get.json()) as { code: string }).code, 'FEATURE_DISABLED');
+      const head = await fetch(`${server.client.baseUrl}/api/public/root-ca.crt`, { method: 'HEAD' });
+      assert.equal(head.status, 403);
+      const settings = await fetch(`${server.client.baseUrl}/api/public/settings`);
+      const body = await settings.json() as { permissions: { allow_user_certificate: boolean } };
+      assert.equal(body.permissions.allow_user_certificate, false);
+    } finally {
+      server.services.settings.set('allow_user_certificate', true, null);
+    }
+  });
 });

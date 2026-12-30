@@ -1,0 +1,16 @@
+{
+  "name": "chat-room",
+  "version": "1.2.1",
+  "description": "CloudBox 轻量公共群聊：最多 200 条持久化消息，支持从个人网盘选择文件分享、其他用户复制到自己的网盘；所有内容按纯文本显示。",
+  "author": "CloudBox",
+  "tokenAuth": true,
+  "scopes": [],
+  "config": {
+    "maxAttachmentBytes": {
+      "type": "number",
+      "default": 104857600,
+      "label": "聊天文件大小上限（字节）",
+      "description": "单个聊天附件允许的最大字节数，默认 104857600（100 MiB）。管理员可在插件管理页修改；保存后插件自动重新加载。"
+    }
+  }
+}

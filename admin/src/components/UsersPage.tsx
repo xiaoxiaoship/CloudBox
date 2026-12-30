@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import type { AnnouncementView, FrpStatus, UserIpHistoryEntry, UserSummary, UserStatus } from '../../../src/shared/ipcTypes.ts';
+import type { AnnouncementView, FrpStatus, UserIpHistoryEntry, UserSummary } from '../../../src/shared/ipcTypes.ts';
 import { call, errorMessage } from '../api/ipc.ts';
 import { useAdminApi } from '../api/AdminApiContext.tsx';
 import { ConfirmDialog, Modal, type ToastState } from './Dialog.tsx';
+import { UserSessionsDialog } from './UserSessionsDialog.tsx';
 import {
   HardDriveIcon,
   KeyIcon,
@@ -47,6 +48,7 @@ export function UsersPage({ notify }: UsersPageProps) {
   const [ipUser, setIpUser] = useState<UserSummary | null>(null);
   const [ipHistory, setIpHistory] = useState<UserIpHistoryEntry[]>([]);
   const [ipHistoryLoading, setIpHistoryLoading] = useState(false);
+  const [sessionsUser, setSessionsUser] = useState<UserSummary | null>(null);
   const [frpStatus, setFrpStatus] = useState<FrpStatus | null>(null);
   const [annCategory, setAnnCategory] = useState<'critical' | 'warning' | 'info'>('info');
   const [annAudience, setAnnAudience] = useState<'all' | 'user'>('all');
@@ -165,30 +167,30 @@ export function UsersPage({ notify }: UsersPageProps) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+      <section className="rounded-2xl border border-slate-800 bg-neutral-900/60 p-4">
         <div className="flex items-center gap-2">
           <UsersIcon className="h-4 w-4 text-indigo-400" />
           <h2 className="text-sm font-semibold text-slate-100">发布公告</h2>
         </div>
         <div className="mt-3 grid gap-3 md:grid-cols-3">
           <label className="text-[11px] text-slate-500">类别
-            <select value={annCategory} onChange={(event) => setAnnCategory(event.target.value as typeof annCategory)} className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100">
+            <select value={annCategory} onChange={(event) => setAnnCategory(event.target.value as typeof annCategory)} className="mt-1 block w-full rounded-lg border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-100">
               <option value="critical">关键</option><option value="warning">警告</option><option value="info">消息</option>
             </select>
           </label>
           <label className="text-[11px] text-slate-500">范围
-            <select value={annAudience} onChange={(event) => setAnnAudience(event.target.value as typeof annAudience)} className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100">
+            <select value={annAudience} onChange={(event) => setAnnAudience(event.target.value as typeof annAudience)} className="mt-1 block w-full rounded-lg border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-100">
               <option value="all">全部公开</option><option value="user">指定用户</option>
             </select>
           </label>
           <label className="text-[11px] text-slate-500">目标用户
-            <select value={annTarget} disabled={annAudience !== 'user'} onChange={(event) => setAnnTarget(event.target.value)} className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50">
+            <select value={annTarget} disabled={annAudience !== 'user'} onChange={(event) => setAnnTarget(event.target.value)} className="mt-1 block w-full rounded-lg border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50">
               <option value="">请选择</option>
               {users.filter((user) => user.role !== 'admin').map((user) => <option key={user.id} value={user.id}>{user.username}</option>)}
             </select>
           </label>
         </div>
-        <textarea value={annBody} onChange={(event) => setAnnBody(event.target.value)} rows={3} maxLength={5000} placeholder="公告内容" className="mt-3 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100" />
+        <textarea value={annBody} onChange={(event) => setAnnBody(event.target.value)} rows={3} maxLength={5000} placeholder="公告内容" className="mt-3 w-full rounded-lg border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-100" />
         <div className="mt-3 flex justify-end">
           <button type="button" onClick={() => void publishAnnouncement()} disabled={annPending || annBody.trim() === '' || (annAudience === 'user' && !annTarget)} className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-50">{annPending ? '发布中…' : '发布公告'}</button>
         </div>
@@ -222,7 +224,7 @@ export function UsersPage({ notify }: UsersPageProps) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" onClick={() => void refresh()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-800 disabled:opacity-50">
+          <button type="button" onClick={() => void refresh()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 transition hover:bg-neutral-800 disabled:opacity-50">
             <RefreshIcon className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             刷新
           </button>
@@ -234,20 +236,20 @@ export function UsersPage({ notify }: UsersPageProps) {
       </div>
 
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3"><p className="text-[11px] text-slate-500">{t('注册账户')}</p><p className="mt-1 text-lg font-semibold text-slate-100">{users.length}</p></div>
-        <div className="rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3"><p className="text-[11px] text-slate-500">{t('当前在线')}</p><p className="mt-1 text-lg font-semibold text-emerald-300">{onlineCount}</p></div>
-        <div className="rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3"><p className="text-[11px] text-slate-500">{t('异常账户')}</p><p className="mt-1 text-lg font-semibold text-amber-300">{abnormalCount}</p></div>
+        <div className="rounded-xl border border-slate-800 bg-neutral-900/60 px-4 py-3"><p className="text-[11px] text-slate-500">{t('注册账户')}</p><p className="mt-1 text-lg font-semibold text-slate-100">{users.length}</p></div>
+        <div className="rounded-xl border border-slate-800 bg-neutral-900/60 px-4 py-3"><p className="text-[11px] text-slate-500">{t('当前在线')}</p><p className="mt-1 text-lg font-semibold text-emerald-300">{onlineCount}</p></div>
+        <div className="rounded-xl border border-slate-800 bg-neutral-900/60 px-4 py-3"><p className="text-[11px] text-slate-500">{t('异常账户')}</p><p className="mt-1 text-lg font-semibold text-amber-300">{abnormalCount}</p></div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t('搜索用户名或 ID')} placeholder={t('搜索用户名或 ID')} className="w-64 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 outline-none focus:border-indigo-500" />
-        <button type="button" onClick={() => { setBatchMode((value) => !value); setSelected([]); }} className={`rounded-lg border px-3 py-2 text-xs ${batchMode ? 'border-indigo-500 bg-indigo-500/15 text-indigo-200' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>
+        <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t('搜索用户名或 ID')} placeholder={t('搜索用户名或 ID')} className="w-64 rounded-lg border border-slate-700 bg-neutral-950 px-3 py-2 text-xs text-slate-100 outline-none focus:border-indigo-500" />
+        <button type="button" onClick={() => { setBatchMode((value) => !value); setSelected([]); }} className={`rounded-lg border px-3 py-2 text-xs ${batchMode ? 'border-indigo-500 bg-indigo-500/15 text-indigo-200' : 'border-slate-700 text-slate-300 hover:bg-neutral-800'}`}>
           {batchMode ? t('退出批量处理') : t('批量处理')}
         </button>
         {batchMode ? (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-900/60 bg-indigo-950/20 px-2 py-1">
             <span className="px-2 text-xs text-indigo-300">{t('已选 {{count}} 人', { count: selected.length })}</span>
-            <button type="button" disabled={batchPending} onClick={() => void applyBatch('enable')} className="rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50">{t('启用')}</button>
+            <button type="button" disabled={batchPending} onClick={() => void applyBatch('enable')} className="rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-neutral-800 disabled:opacity-50">{t('启用')}</button>
             <button type="button" disabled={batchPending} onClick={() => void applyBatch('disable')} className="rounded-md border border-amber-800 px-2 py-1 text-[11px] text-amber-300 hover:bg-amber-950/40 disabled:opacity-50">{t('禁用')}</button>
             <button type="button" disabled={batchPending} onClick={() => setBatchDeleteConfirm(true)} className="rounded-md border border-rose-800 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-950/40 disabled:opacity-50">{t('删除')}</button>
           </div>
@@ -260,10 +262,10 @@ export function UsersPage({ notify }: UsersPageProps) {
         </div>
       ) : null}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
+      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-neutral-900/60">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1040px] text-left text-sm">
-            <thead className="border-b border-slate-800 bg-slate-950/40 text-[11px] uppercase tracking-wide text-slate-500">
+            <thead className="border-b border-slate-800 bg-neutral-950/40 text-[11px] uppercase tracking-wide text-slate-500">
               <tr>
                 {batchMode ? <th className="w-10 px-3 py-3"><input type="checkbox" aria-label="全选" checked={allSelected} onChange={(event) => setSelected(event.target.checked ? selectable.map((user) => user.id) : [])} className="h-4 w-4 accent-indigo-500" /></th> : null}
                 <th className="px-4 py-3 font-medium"><button type="button" onClick={() => toggleSort('username')} className="hover:text-slate-200">用户 {sortKey === 'username' ? (sortDir === 'asc' ? '↑' : '↓') : ''}</button></th>
@@ -297,11 +299,11 @@ export function UsersPage({ notify }: UsersPageProps) {
                   const locked = user.lockedUntil !== null && user.lockedUntil > Date.now();
 
                   return (
-                  <tr key={user.id} className="transition hover:bg-slate-800/30">
+                  <tr key={user.id} className="transition hover:bg-neutral-800/30">
                     {batchMode ? <td className="px-3 py-3"><input type="checkbox" aria-label={`选择 ${user.username}`} checked={selected.includes(user.id)} disabled={user.role === 'admin'} onChange={(event) => setSelected((current) => event.target.checked ? [...current, user.id] : current.filter((id) => id !== user.id))} className="h-4 w-4 accent-indigo-500" /></td> : null}
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
-                        <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-slate-800 text-xs font-medium text-slate-300">
+                        <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-neutral-800 text-xs font-medium text-slate-300">
                           {user.avatarDataUrl ? (
                             <img
                               src={user.avatarDataUrl}
@@ -323,7 +325,7 @@ export function UsersPage({ notify }: UsersPageProps) {
                         className={`rounded-full px-2 py-0.5 text-[10px] ${
                           user.role === 'admin'
                             ? 'bg-indigo-500/15 text-indigo-300'
-                            : 'bg-slate-800 text-slate-400'
+                            : 'bg-neutral-800 text-slate-400'
                         }`}
                       >
                         {user.role === 'admin' ? '管理员' : '普通用户'}
@@ -335,7 +337,9 @@ export function UsersPage({ notify }: UsersPageProps) {
                       ) : locked ? (
                         <span className="inline-flex items-center gap-1.5 text-xs text-amber-300" title={`锁定至 ${formatDate(user.lockedUntil)}`}><span className="h-1.5 w-1.5 rounded-full bg-amber-400" />锁定 {Math.max(1, Math.ceil(((user.lockedUntil ?? Date.now()) - Date.now()) / 60000))} 分钟</span>
                       ) : user.online ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />在线</span>
+                        <button type="button" onClick={() => setSessionsUser(user)} className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-emerald-400 hover:underline" title="查看在线客户端">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />在线
+                        </button>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-xs text-slate-500"><span className="h-1.5 w-1.5 rounded-full bg-slate-600" />离线</span>
                       )}
@@ -465,12 +469,12 @@ export function UsersPage({ notify }: UsersPageProps) {
           description="在线时显示当前 IP；离线时显示最近一次登录 IP。"
           onClose={() => setIpUser(null)}
           width="lg"
-          footer={<button type="button" onClick={() => setIpUser(null)} className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">关闭</button>}
+          footer={<button type="button" onClick={() => setIpUser(null)} className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-neutral-800">关闭</button>}
         >
           {ipHistoryLoading ? <p className="text-xs text-slate-500">加载中…</p> : ipHistory.length === 0 ? <p className="text-xs text-slate-500">暂无 IP 记录</p> : (
             <div className="overflow-hidden rounded-lg border border-slate-800">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-950/60 text-[10px] uppercase text-slate-500"><tr><th className="px-3 py-2">IP</th><th className="px-3 py-2">首次登录</th><th className="px-3 py-2">最近登录</th><th className="px-3 py-2 text-right">次数</th></tr></thead>
+                <thead className="bg-neutral-950/60 text-[10px] uppercase text-slate-500"><tr><th className="px-3 py-2">IP</th><th className="px-3 py-2">首次登录</th><th className="px-3 py-2">最近登录</th><th className="px-3 py-2 text-right">次数</th></tr></thead>
                 <tbody className="divide-y divide-slate-800">
                   {ipHistory.map((entry) => <tr key={entry.ip}><td className="px-3 py-2 font-mono text-slate-300">{entry.ip}</td><td className="px-3 py-2 text-slate-400">{formatDate(entry.firstSeenAt)}</td><td className="px-3 py-2 text-slate-400">{formatDate(entry.lastSeenAt)}</td><td className="px-3 py-2 text-right text-slate-400">{entry.loginCount}</td></tr>)}
                 </tbody>
@@ -478,6 +482,10 @@ export function UsersPage({ notify }: UsersPageProps) {
             </div>
           )}
         </Modal>
+      ) : null}
+
+      {sessionsUser !== null ? (
+        <UserSessionsDialog user={sessionsUser} onClose={() => setSessionsUser(null)} onChanged={() => void refresh()} />
       ) : null}
 
       {dialog?.kind === 'status' ? (
@@ -560,7 +568,7 @@ function IconButton({
             ? 'text-amber-300 hover:bg-amber-950/40 hover:text-amber-200'
             : danger
               ? 'text-slate-500 hover:bg-rose-950/40 hover:text-rose-300'
-              : 'text-slate-500 hover:bg-slate-800 hover:text-slate-200'
+              : 'text-slate-500 hover:bg-neutral-800 hover:text-slate-200'
       }`}
     >
       {children}
@@ -569,12 +577,12 @@ function IconButton({
 }
 
 const INPUT_CLASS =
-  'mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-950';
+  'mt-1.5 w-full rounded-xl border border-slate-700 bg-neutral-950 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-950';
 
 const LABEL_CLASS = 'block text-xs text-slate-400';
 
 const SECONDARY_BUTTON =
-  'rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-slate-800 disabled:opacity-50';
+  'rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-neutral-800 disabled:opacity-50';
 
 const PRIMARY_BUTTON =
   'inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:opacity-60';
@@ -669,7 +677,7 @@ function CreateUserDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
               value={unit}
               disabled={unlimited}
               onChange={(event) => setUnit(event.target.value as 'MB' | 'GB')}
-              className="h-9 rounded-xl border border-slate-700 bg-slate-950 px-2 text-sm text-slate-100 outline-none disabled:opacity-40"
+              className="h-9 rounded-xl border border-slate-700 bg-neutral-950 px-2 text-sm text-slate-100 outline-none disabled:opacity-40"
             >
               <option value="MB">MB</option>
               <option value="GB">GB</option>
@@ -680,7 +688,7 @@ function CreateUserDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
               type="checkbox"
               checked={unlimited}
               onChange={(event) => setUnlimited(event.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 text-indigo-500"
+              className="h-3.5 w-3.5 rounded border-slate-600 bg-neutral-900 text-indigo-500"
             />
             不限量
           </label>
@@ -762,7 +770,7 @@ function QuotaDialog({
             value={unit}
             disabled={unlimited}
             onChange={(event) => setUnit(event.target.value as 'MB' | 'GB')}
-            className="h-9 rounded-xl border border-slate-700 bg-slate-950 px-2 text-sm text-slate-100 outline-none disabled:opacity-40"
+            className="h-9 rounded-xl border border-slate-700 bg-neutral-950 px-2 text-sm text-slate-100 outline-none disabled:opacity-40"
           >
             <option value="MB">MB</option>
             <option value="GB">GB</option>
@@ -773,7 +781,7 @@ function QuotaDialog({
             type="checkbox"
             checked={unlimited}
             onChange={(event) => setUnlimited(event.target.checked)}
-            className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 text-indigo-500"
+            className="h-3.5 w-3.5 rounded border-slate-600 bg-neutral-900 text-indigo-500"
           />
           不限量
         </label>
@@ -929,12 +937,12 @@ function DeleteUserDialog({
         </>
       }
     >
-      <label className="flex items-start gap-2 rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2.5 text-xs text-slate-300">
+      <label className="flex items-start gap-2 rounded-lg border border-slate-800 bg-neutral-950/50 px-3 py-2.5 text-xs text-slate-300">
         <input
           type="checkbox"
           checked={deleteFiles}
           onChange={(event) => setDeleteFiles(event.target.checked)}
-          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 text-rose-500"
+          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-600 bg-neutral-900 text-rose-500"
         />
         同时删除该用户的全部文件（{formatBytes(user.usedBytes)}）
       </label>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, it } from 'node:test';
-import type { LocalScanner, VirusTotalClient } from '../../src/core/services/scanService.ts';
+import { parseClamscanOutput, type LocalScanner, type VirusTotalClient } from '../../src/core/services/scanService.ts';
 import { createTestServer, type TestServer } from '../helpers/testServer.ts';
 import { makeZip } from '../helpers/zip.ts';
 
@@ -148,6 +148,57 @@ describe('dual-mode scan + infected enforcement', () => {
       (await t.client.request('/api/files/download?path=clean.txt')).status,
       200,
     );
+  });
+
+  it('解析 ClamAV 输出中的病毒名称', () => {
+    assert.deepEqual(parseClamscanOutput(['C:/files/clean.txt: OK', 'C:/files/eicar.txt: Eicar-Test-Signature FOUND', ''].join('\n')), {
+      infected: true,
+      viruses: ['Eicar-Test-Signature'],
+    });
+    assert.deepEqual(parseClamscanOutput('C:/files/clean.txt: OK\n'), { infected: false, viruses: [] });
+  });
+
+  it('取消正在运行的本地查杀会中止扫描器并保持 cancelled 状态', async () => {
+    let aborted = false;
+    const slowScanner: LocalScanner = {
+      scan(_filePath, _localPath, options) {
+        return new Promise((_resolve, reject) => {
+          const signal = options?.signal;
+          if (signal === undefined) {
+            reject(new Error('missing abort signal'));
+            return;
+          }
+          signal.addEventListener('abort', () => {
+            aborted = true;
+            reject(new Error('scanner aborted'));
+          }, { once: true });
+        });
+      },
+    };
+    t = await createTestServer({ scanEnabled: true, scanMode: 'local', localScanner: slowScanner });
+    t.services.settings.set('scan.local_path', 'C:\\FakeClamAV', null);
+    await t.client.upload('slow.bin', Buffer.from('slow'));
+    const scan = await t.client.request('/api/files/scan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: 'slow.bin' }),
+    });
+    assert.equal(scan.status, 202);
+    const { taskId } = await scan.json() as { taskId: string };
+    let status = 'queued';
+    for (let attempt = 0; attempt < 100 && status === 'queued'; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const task = await (await t.client.request(`/api/tasks/${taskId}`)).json() as { status: string };
+      status = task.status;
+    }
+    assert.equal(status, 'scanning');
+    const cancel = await t.client.request(`/api/tasks/${taskId}/cancel`, { method: 'POST' });
+    assert.equal(cancel.status, 200);
+    assert.equal((await cancel.json() as { status: string }).status, 'cancelled');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(aborted, true);
+    const after = await (await t.client.request(`/api/tasks/${taskId}`)).json() as { status: string };
+    assert.equal(after.status, 'cancelled');
   });
 
   it('总开关关闭时拒绝发起查杀', async () => {

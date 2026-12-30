@@ -47,7 +47,7 @@ export function ExtractPasswordDialog({
               void onSubmit(password).finally(() => setPending(false));
             }
           }}
-          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-neutral-950"
         />
       </label>
       {error ? <p className="mt-2 text-xs text-rose-500">{error}</p> : null}

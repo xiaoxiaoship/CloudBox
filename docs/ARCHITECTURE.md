@@ -476,6 +476,8 @@ const api = window.cloudbox
 
 Web Admin 没有 Electron 文件选择器；相关操作隐藏或禁用。
 
+新增界面区域、弹窗或浮层前，先阅读 **[外观系统开发规范](APPEARANCE_GUIDE.md)**：主题色统一使用 `indigo-*`；管理端二级窗口使用 `admin-secondary-surface`（遮罩 `admin-backdrop`）并在 `#root` 内渲染；用户 Web 二级窗口必须 portal 到 `document.body` 并加 `user-secondary-surface`；一级/二级不透明度、UI 底色、背景与蒙版的具体规则及检查清单见该文档。
+
 ## 13.1 自动更新
 
 - `UpdateService` 解析 GitHub Release assets，GUI 选择 `CloudBox-Setup-*-x64.exe`，Server 选择 `CloudBox-Server-*-x64.exe`。
@@ -1020,6 +1022,8 @@ const api = window.cloudbox
 Components obtain it through `useAdminApi()` and do not access preload directly.
 
 Web Admin has no Electron file picker; related operations are hidden or disabled.
+
+Before adding any UI region, dialog or overlay, read the **[Appearance System Development Guide](APPEARANCE_GUIDE.md)**: use `indigo-*` for accent colours; admin secondary windows need `admin-secondary-surface` (overlay `admin-backdrop`) and must render inside `#root`; user Web secondary windows must portal to `document.body` with `user-secondary-surface`; primary/secondary opacity, UI base colours, backgrounds and masks are documented there with a checklist.
 
 ### 13.1 Automatic updates
 

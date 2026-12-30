@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
 import {
   api,
@@ -84,19 +85,19 @@ export function PreviewModal({ entry, onClose }: PreviewModalProps) {
     if (event.target === event.currentTarget) onClose();
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-stretch justify-center bg-slate-950/60 backdrop-blur-sm dark:bg-slate-950/80 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-stretch justify-center bg-slate-950/60 backdrop-blur-sm dark:bg-neutral-950/80 sm:items-center sm:p-4"
       onMouseDown={closeOnBackdrop}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`预览 ${entry.name}`}
-        className="flex h-full w-full max-w-5xl flex-col overflow-hidden bg-white shadow-2xl dark:bg-slate-900 dark:ring-1 dark:ring-slate-800 sm:h-auto sm:max-h-[90vh] sm:rounded-2xl"
+        className="user-secondary-surface flex h-full w-full max-w-5xl flex-col overflow-hidden bg-white shadow-2xl dark:bg-neutral-900 dark:ring-1 dark:ring-slate-800 sm:h-auto sm:max-h-[90vh] sm:rounded-2xl"
       >
         <header className="flex items-center gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800 sm:px-5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-neutral-800 dark:text-slate-400">
             <FileIcon className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
@@ -114,7 +115,7 @@ export function PreviewModal({ entry, onClose }: PreviewModalProps) {
 
           <a
             href={downloadUrl(entry.path)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-neutral-800"
             title="下载文件"
           >
             <DownloadIcon className="h-4 w-4" />
@@ -124,20 +125,20 @@ export function PreviewModal({ entry, onClose }: PreviewModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-neutral-800 dark:hover:text-slate-300"
             aria-label="关闭预览"
           >
             <XIcon className="h-5 w-5" />
           </button>
         </header>
 
-        <div className="flex-1 overflow-auto bg-slate-50 p-3 dark:bg-slate-950 sm:p-6">
+        <div className="flex-1 overflow-auto p-3 sm:p-6">
           {pluginPreviewer ? (
             <iframe
               title={`${entry.name} 插件预览`}
               src={`/api/plugins/${encodeURIComponent(pluginPreviewer)}/preview?path=${encodeURIComponent(entry.path)}`}
               sandbox="allow-scripts allow-same-origin"
-              className="h-[70vh] w-full rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800"
+              className="user-preview-surface h-[70vh] w-full rounded-xl border border-slate-200 shadow-sm dark:border-slate-800"
             />
           ) : loading ? (
             <div className="flex h-64 flex-col items-center justify-center gap-3 text-slate-400 dark:text-slate-500">
@@ -145,7 +146,7 @@ export function PreviewModal({ entry, onClose }: PreviewModalProps) {
               <p className="text-sm">正在准备预览…</p>
             </div>
           ) : error ? (
-            <div className="mx-auto mt-10 max-w-md rounded-xl border border-rose-100 bg-white p-6 text-center dark:border-rose-900/60 dark:bg-slate-900">
+            <div className="user-preview-surface mx-auto mt-10 max-w-md rounded-xl border border-rose-100 p-6 text-center dark:border-rose-900/60">
               <AlertIcon className="mx-auto h-8 w-8 text-rose-500 dark:text-rose-400" />
               <p className="mt-3 text-sm font-medium text-slate-800 dark:text-slate-100">
                 预览失败
@@ -153,8 +154,8 @@ export function PreviewModal({ entry, onClose }: PreviewModalProps) {
               <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{error}</p>
             </div>
           ) : info?.kind === 'none' ? (
-            <div className="mx-auto mt-4 max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:mt-10">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+            <div className="user-preview-surface mx-auto mt-4 max-w-md rounded-2xl border border-slate-200 p-8 text-center shadow-sm dark:border-slate-800 sm:mt-10">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-neutral-800 dark:text-slate-500">
                 <FileIcon className="h-7 w-7" />
               </div>
               <p className="mt-4 text-sm font-medium text-slate-800 dark:text-slate-100">
@@ -176,12 +177,12 @@ export function PreviewModal({ entry, onClose }: PreviewModalProps) {
               <img
                 src={previewContentUrl(entry.path)}
                 alt={entry.name}
-                className="max-h-[70vh] max-w-full rounded-lg bg-white object-contain shadow-sm dark:bg-slate-800"
+                className="user-preview-media-surface max-h-[70vh] max-w-full rounded-lg object-contain shadow-sm"
                 onError={() => setError('图片加载失败，文件可能已损坏')}
               />
             </div>
           ) : info?.kind === 'text' ? (
-            <div className="mx-auto max-w-4xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="user-preview-surface mx-auto max-w-4xl overflow-hidden rounded-xl border border-slate-200 shadow-sm dark:border-slate-800">
               <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-[13px] leading-6 text-slate-800 dark:text-slate-200">
                 {text?.text ?? ''}
               </pre>
@@ -195,7 +196,7 @@ export function PreviewModal({ entry, onClose }: PreviewModalProps) {
               </div>
             </div>
           ) : info?.kind === 'video' ? (
-            <div className="flex min-h-64 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-950/90">
+            <div className="user-preview-surface-inset flex min-h-64 items-center justify-center rounded-xl">
               <video
                 src={previewContentUrl(entry.path)}
                 controls
@@ -218,7 +219,8 @@ export function PreviewModal({ entry, onClose }: PreviewModalProps) {
           ) : null}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -337,17 +339,17 @@ function PdfViewer({ url }: { url: string }) {
           key={page}
           title="PDF preview"
           src={`${url}#page=${page}&zoom=page-fit`}
-          className="h-[70vh] w-full rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800"
+          className="user-preview-surface h-[70vh] w-full rounded-xl border border-slate-200 shadow-sm dark:border-slate-800"
         />
         <div className="mt-3 flex items-center justify-center gap-3">
-          <button type="button" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400" aria-label="上一页">
+          <button type="button" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 disabled:opacity-40 dark:border-slate-700 dark:bg-neutral-900 dark:text-slate-400" aria-label="上一页">
             <ChevronLeftIcon className="h-4 w-4" />
           </button>
           <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">{page} / {numPages || '?'}</span>
-          <button type="button" disabled={numPages > 0 && page >= numPages} onClick={() => setPage((current) => current + 1)} className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400" aria-label="下一页">
+          <button type="button" disabled={numPages > 0 && page >= numPages} onClick={() => setPage((current) => current + 1)} className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 disabled:opacity-40 dark:border-slate-700 dark:bg-neutral-900 dark:text-slate-400" aria-label="下一页">
             <ChevronRightIcon className="h-4 w-4" />
           </button>
-          <a href={url} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">打开完整 PDF</a>
+          <a href={url} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-neutral-900 dark:text-slate-300">打开完整 PDF</a>
         </div>
       </div>
     );
@@ -364,7 +366,7 @@ function PdfViewer({ url }: { url: string }) {
 
   if (error) {
     return (
-      <div className="mx-auto mt-10 max-w-md rounded-xl border border-rose-100 bg-white p-6 text-center dark:border-rose-900/60 dark:bg-slate-900">
+      <div className="user-preview-surface mx-auto mt-10 max-w-md rounded-xl border border-rose-100 p-6 text-center dark:border-rose-900/60">
         <AlertIcon className="mx-auto h-8 w-8 text-rose-500 dark:text-rose-400" />
         <p className="mt-3 text-sm font-medium text-slate-800 dark:text-slate-100">
           PDF 加载失败
@@ -376,7 +378,7 @@ function PdfViewer({ url }: { url: string }) {
 
   return (
     <div ref={containerRef} className="mx-auto w-full max-w-4xl">
-      <div className="flex justify-center overflow-auto rounded-xl bg-slate-200/50 p-2 dark:bg-slate-800/60">
+      <div className="user-preview-surface-inset flex justify-center overflow-auto rounded-xl p-2">
         <canvas ref={canvasRef} className="rounded bg-white shadow-sm" />
       </div>
 
@@ -386,7 +388,7 @@ function PdfViewer({ url }: { url: string }) {
             type="button"
             disabled={page <= 1}
             onClick={() => setPage((current) => Math.max(1, current - 1))}
-            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 transition hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
+            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 transition hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-neutral-900 dark:text-slate-400 dark:hover:bg-neutral-800"
             aria-label="上一页"
           >
             <ChevronLeftIcon className="h-4 w-4" />
@@ -398,7 +400,7 @@ function PdfViewer({ url }: { url: string }) {
             type="button"
             disabled={page >= numPages}
             onClick={() => setPage((current) => Math.min(numPages, current + 1))}
-            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 transition hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
+            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 transition hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-neutral-900 dark:text-slate-400 dark:hover:bg-neutral-800"
             aria-label="下一页"
           >
             <ChevronRightIcon className="h-4 w-4" />
@@ -485,18 +487,18 @@ function OfficeViewer({ url, name }: { url: string; name: string; mime: string }
         </div>
       ) : null}
       {error ? (
-        <div className="mx-auto mt-10 max-w-md rounded-xl border border-rose-100 bg-white p-6 text-center dark:border-rose-900/60 dark:bg-slate-900">
+        <div className="user-preview-surface mx-auto mt-10 max-w-md rounded-xl border border-rose-100 p-6 text-center dark:border-rose-900/60">
           <AlertIcon className="mx-auto h-8 w-8 text-rose-500 dark:text-rose-400" />
           <p className="mt-3 text-sm font-medium text-slate-800 dark:text-slate-100">Office 预览失败</p>
           <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{error}</p>
         </div>
       ) : null}
       {sheetRows ? (
-        <div className="max-h-[70vh] overflow-auto rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800">
+        <div className="user-preview-surface max-h-[70vh] overflow-auto rounded-xl border border-slate-200 shadow-sm dark:border-slate-800">
           <table className="min-w-full border-collapse text-xs">
             <tbody>
               {sheetRows.map((row, rowIndex) => (
-                <tr key={rowIndex} className={rowIndex === 0 ? 'bg-slate-100 font-medium dark:bg-slate-800' : ''}>
+                <tr key={rowIndex} className={rowIndex === 0 ? 'user-preview-surface-inset font-medium' : ''}>
                   {row.map((cell, cellIndex) => (
                     <td key={cellIndex} className="border border-slate-200 px-2 py-1 align-top text-slate-700 dark:border-slate-700 dark:text-slate-200">
                       {String(cell ?? '')}
@@ -508,7 +510,7 @@ function OfficeViewer({ url, name }: { url: string; name: string; mime: string }
           </table>
         </div>
       ) : (
-        <div ref={containerRef} className="office-preview max-h-[70vh] overflow-auto rounded-xl bg-white p-2 shadow-sm dark:bg-slate-900" />
+        <div ref={containerRef} className="office-preview user-preview-surface max-h-[70vh] overflow-auto rounded-xl p-2 shadow-sm" />
       )}
     </div>
   );

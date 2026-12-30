@@ -134,4 +134,27 @@ describe('IPS middleware', () => {
       await server.close();
     }
   });
+
+  it('不把 AI 对话中的 Markdown 分隔线当成 SQL 注释注入', async () => {
+    const server = await createTestServer();
+    try {
+      server.services.settings.set('security.mode', 'advanced', null);
+      server.services.settings.set('security.policy', ipsPolicy, null);
+      const response = await server.client.request('/api/ai/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{
+            role: 'assistant',
+            content: '说明：\n\n---\n\n这是一段正常的 Markdown 内容。',
+          }],
+        }),
+      });
+      const body = await response.json() as { code?: string };
+      assert.notEqual(body.code, 'SECURITY_BLOCKED');
+      assert.equal(server.services.audit.list({ limit: 20 }).some((entry) => entry.action === 'security.ips.block'), false);
+    } finally {
+      await server.close();
+    }
+  });
 });

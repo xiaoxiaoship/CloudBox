@@ -5,7 +5,7 @@ import { useAdminApi } from '../api/AdminApiContext.tsx';
 import { CloudIcon, Spinner } from './Icons.tsx';
 
 const INPUT_CLASS =
-  'mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-950';
+  'mt-1.5 w-full rounded-xl border border-slate-700 bg-neutral-950 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-950';
 
 export function SetupScreen({ onSuccess }: { onSuccess: () => Promise<void> }) {
   const api = useAdminApi();
@@ -42,8 +42,8 @@ export function SetupScreen({ onSuccess }: { onSuccess: () => Promise<void> }) {
   };
 
   return (
-    <div className="relative flex h-full items-center justify-center overflow-hidden bg-gradient-to-br from-slate-950 via-slate-950 to-indigo-950 p-6">
-      <div className="pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-indigo-500/10 blur-3xl" />
+    <div className="admin-setup-bg relative flex h-full items-center justify-center overflow-hidden p-6">
+      <div className="admin-auth-glow pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-indigo-500/10 blur-3xl" />
 
       <div className="relative w-full max-w-sm">
         <div className="mb-6 text-center">
@@ -56,7 +56,7 @@ export function SetupScreen({ onSuccess }: { onSuccess: () => Promise<void> }) {
 
         <form
           onSubmit={(event) => void submit(event)}
-          className="rounded-2xl border border-slate-800 bg-slate-900/80 p-7 shadow-2xl shadow-black/40 backdrop-blur"
+          className="rounded-2xl border border-slate-800 bg-neutral-900/80 p-7 shadow-2xl shadow-black/40 backdrop-blur"
         >
           <div className="space-y-4">
             <div>

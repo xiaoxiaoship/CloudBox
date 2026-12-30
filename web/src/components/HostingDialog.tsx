@@ -61,7 +61,7 @@ export function HostingDialog({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="space-y-3">
           <label className="block text-xs text-slate-500 dark:text-slate-400">站点根目录（相对网盘路径）
-            <input value={settings.rootPath} onChange={(event) => setSettings({ ...settings, rootPath: event.target.value })} placeholder="例如 public 或 dist" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+            <input value={settings.rootPath} onChange={(event) => setSettings({ ...settings, rootPath: event.target.value })} placeholder="例如 public 或 dist" className="user-dialog-field mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 dark:border-slate-700 dark:text-slate-100" />
           </label>
           <div>
             <p className="text-xs text-slate-500 dark:text-slate-400">访问权限</p>
@@ -75,7 +75,7 @@ export function HostingDialog({ onClose }: { onClose: () => void }) {
             开启托管
           </label>
           {settings.rootPath ? (
-            <p className="break-all rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-indigo-600 dark:bg-slate-950 dark:text-indigo-300">
+            <p className="user-dialog-field break-all rounded-lg px-3 py-2 text-[11px] text-indigo-600 dark:text-indigo-300">
               访问地址：<a href={settings.url} target="_blank" rel="noreferrer" className="underline">{settings.url}</a>
             </p>
           ) : null}

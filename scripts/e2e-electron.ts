@@ -66,7 +66,7 @@ async function main(): Promise<void> {
     assert.equal(security.cloudboxType, 'object', 'preload 白名单 API 缺失');
     assert.deepEqual(
       [...security.apiKeys].sort(),
-      ['app', 'auth', 'ca', 'files', 'frp', 'logs', 'plugins', 'server', 'settings', 'system', 'users'],
+      ['announcements', 'app', 'auth', 'ca', 'ddns', 'files', 'frp', 'logs', 'plugins', 'server', 'settings', 'system', 'users'],
       'preload 暴露的 API 超出白名单',
     );
     console.log('2. 渲染层安全隔离通过', security.apiKeys);
@@ -213,10 +213,13 @@ async function main(): Promise<void> {
     assert.equal(settingsWithProxy.data.trustProxy, false);
     await win.screenshot({ path: shot('electron-trust-proxy-removed.png') });
 
+    const frpSection = win.locator('section').filter({
+      has: win.getByRole('heading', { name: 'frp 内网穿透' }),
+    });
     await win.locator('#frp-server').fill('127.0.0.1');
     await win.locator('#frp-type').selectOption('http');
     await win.locator('#frp-domain').fill('cloud.example.com');
-    await win.getByRole('button', { name: '保存配置' }).click();
+    await frpSection.getByRole('button', { name: '保存配置' }).click();
     await win.getByText('frp 配置已保存').waitFor();
     const httpToml = readFileSync(path.join(dataDir, 'config', 'frpc.toml'), 'utf8');
     assert.match(httpToml, /type = "http"/);
@@ -230,7 +233,7 @@ async function main(): Promise<void> {
       .filter({ hasText: 'PROXY protocol v2' })
       .locator('input')
       .check();
-    await win.getByRole('button', { name: '保存配置' }).click();
+    await frpSection.getByRole('button', { name: '保存配置' }).click();
     await win.getByText('frp 配置已保存').waitFor();
     const tcpToml = readFileSync(path.join(dataDir, 'config', 'frpc.toml'), 'utf8');
     assert.match(tcpToml, /type = "tcp"/);

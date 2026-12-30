@@ -33,8 +33,6 @@ export class RegistrationError extends Error {
   }
 }
 
-export const DEFAULT_REGISTRATION_QUOTA_BYTES = 5 * 1024 ** 3;
-
 const USERNAME_PATTERN = /^[A-Za-z0-9]{3,20}$/;
 
 /**

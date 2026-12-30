@@ -22,7 +22,7 @@ export interface SharesRouterDeps {
 export function createSharesRouter(services: CoreServices, deps: SharesRouterDeps): Router {
   const router = Router();
 
-  router.get('/', deps.shareLimiter, (req, res) => {
+  router.get('/', (req, res) => {
     const origin = requestOrigin(req);
     const mode = services.settings.get('share.addressMode');
     const now = Date.now();
@@ -41,7 +41,7 @@ export function createSharesRouter(services: CoreServices, deps: SharesRouterDep
     }));
   });
 
-  router.delete('/:id', deps.shareLimiter, deps.csrf, (req, res) => {
+  router.delete('/:id', deps.csrf, (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ code: 'INVALID_SHARE_ID', message: '分享记录 ID 不合法' }); return; }
     if (!services.shares.revoke(req.user!, id, requestContext(req, res))) {

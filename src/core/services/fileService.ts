@@ -1,5 +1,8 @@
-import { lstatSync } from 'node:fs';
+import { createReadStream, createWriteStream, lstatSync } from 'node:fs';
 import { appendFile, cp, lstat, mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
 import { detect as detectEncoding } from 'chardet';
@@ -38,23 +41,6 @@ export const FILE_ERROR = {
 } as const;
 
 export type FileErrorCode = (typeof FILE_ERROR)[keyof typeof FILE_ERROR];
-
-/** 路由/服务共用的细粒度权限 403 */
-export function assertFeature(
-  settings: SettingsService,
-  key:
-    | 'allow_user_preview_image'
-    | 'allow_user_preview_video'
-    | 'allow_user_preview_pdf'
-    | 'allow_user_preview_office'
-    | 'allow_user_extract'
-    | 'allow_user_scan',
-  message: string,
-): void {
-  if (!settings.get(key)) {
-    throw new FileServiceError(FILE_ERROR.FEATURE_DISABLED, message, 403);
-  }
-}
 
 export class FileServiceError extends Error {
   readonly code: FileErrorCode;
@@ -166,7 +152,6 @@ export interface FileServiceOptions {
   now?: () => number;
 }
 
-const MAX_LIST_ENTRIES = 5_000;
 function imageMimeFromMagic(header: Buffer): string | null {
   if (header.length >= 8
     && header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47
@@ -189,8 +174,6 @@ function imageMimeFromMagic(header: Buffer): string | null {
   return null;
 }
 
-const MAX_DELETE_PATHS = 100;
-const TEXT_PREVIEW_LIMIT_BYTES = 512 * 1024;
 const SNIFF_BYTES = 4_100;
 
 /** 只允许浏览器安全内联显示的图片格式；SVG 明确不在白名单 */
@@ -579,7 +562,7 @@ export class FileService {
     if (!Array.isArray(relativePaths) || relativePaths.length === 0) {
       throw new FileServiceError(FILE_ERROR.INVALID_OPERATION, '请至少选择一个文件或文件夹', 400);
     }
-    const maxBatchPaths = this.settings.getLowLevel().maxBatchPaths;
+    const maxBatchPaths = this.settings.getLowLevel().maxTransferPaths;
     if (relativePaths.length > maxBatchPaths) {
       throw new FileServiceError(
         FILE_ERROR.TOO_MANY_PATHS,
@@ -850,12 +833,6 @@ export class FileService {
       await mkdir(path.join(this.userRoot(user), ...parent.split('/')), { recursive: true });
     }
     const resolved = this.resolve(user, relativePath, { mustExist: false }, 'file.ai-append', ctx);
-    let existingSize = 0;
-    try {
-      existingSize = (await lstat(resolved.absolutePath)).size;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
     const bytes = Buffer.byteLength(content, 'utf8');
     this.assertQuota(user, bytes);
     await appendFile(resolved.absolutePath, content, 'utf8');
@@ -895,6 +872,87 @@ export class FileService {
       size: info.size,
       modifiedAt: Math.trunc(info.mtimeMs),
     };
+  }
+
+  /** Inspect a file or directory through the same safePath resolver. */
+  async inspectPath(
+    user: SessionUser,
+    relativePath: string,
+    ctx: RequestContext,
+    action = 'file.inspect',
+  ): Promise<DownloadTarget> {
+    const resolved = this.resolve(user, relativePath, { expect: 'any' }, action, ctx);
+    if (resolved.relativePath !== '') this.assertNotInfected(user, resolved.relativePath);
+    const info = await lstat(resolved.absolutePath);
+    return {
+      absolutePath: resolved.absolutePath,
+      relativePath: resolved.relativePath,
+      name: resolved.relativePath === '' ? '' : path.basename(resolved.absolutePath),
+      size: info.size,
+      modifiedAt: Math.trunc(info.mtimeMs),
+    };
+  }
+
+  /**
+   * Copy one file from another user's drive into a target directory. The
+   * target's quota, max file size, infected-file policy and atomic upload
+   * pipeline are all enforced by the normal FileService primitives.
+   */
+  async copySharedFile(
+    sourceUser: SessionUser,
+    sourceRelativePath: string,
+    targetUser: SessionUser,
+    targetDir: string,
+    targetName: string,
+    maxBytes: number,
+    ctx: RequestContext,
+  ): Promise<{ entry: FileEntry; copiedBytes: number }> {
+    if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
+      throw new FileServiceError(FILE_ERROR.INVALID_OPERATION, '附件大小上限不合法', 400);
+    }
+    return this.mutex.runExclusive(targetUser.id, async () => {
+      const source = await this.inspectFile(sourceUser, sourceRelativePath, ctx, 'file.chat-copy');
+      if (source.size > maxBytes) {
+        throw new FileServiceError(FILE_ERROR.FILE_TOO_LARGE, '文件超过聊天附件大小上限', 413);
+      }
+      const prepared = this.prepareUpload(targetUser, targetDir, targetName, false, ctx);
+      if (source.size > prepared.maxFileBytes) {
+        throw new FileServiceError(FILE_ERROR.FILE_TOO_LARGE, '文件超出系统单文件大小上限', 413);
+      }
+      if (source.size > prepared.remainingBytes) {
+        throw new FileServiceError(FILE_ERROR.QUOTA_EXCEEDED, '目标用户可用配额不足', 413, {
+          quotaBytes: prepared.quotaBytes,
+          usedBytes: prepared.usedBytes,
+          remainingBytes: Math.max(0, prepared.remainingBytes),
+        });
+      }
+
+      const temporary = path.join(this.tempDir, `chat-copy-${randomUUID()}.part`);
+      let copiedBytes = 0;
+      const limit = Math.min(maxBytes, prepared.limitBytes);
+      try {
+        const limiter = new Transform({
+          transform(chunk: Buffer, _encoding, callback) {
+            copiedBytes += chunk.length;
+            if (copiedBytes > limit) {
+              callback(new FileServiceError(FILE_ERROR.FILE_TOO_LARGE, '文件超过聊天附件大小上限或可用配额', 413));
+              return;
+            }
+            callback(null, chunk);
+          },
+        });
+        await pipeline(createReadStream(source.absolutePath), limiter, createWriteStream(temporary, { flags: 'wx' }));
+        const entry = await this.commitUpload(targetUser, prepared, temporary, copiedBytes, ctx);
+        this.auditSuccess(targetUser, 'file.chat-copy', prepared.relativePath, ctx, {
+          sourceUserId: sourceUser.id,
+          sourcePath: source.relativePath,
+          size: copiedBytes,
+        });
+        return { entry, copiedBytes };
+      } finally {
+        await rm(temporary, { force: true }).catch(() => {});
+      }
+    });
   }
 
   private assertNotInfected(user: SessionUser, relativePath: string): void {

@@ -2,7 +2,6 @@ import type {
   AdminStatus,
   AdminUser,
   CertificateInfo,
-  CloudboxApi,
   PluginInfo,
   Result,
 } from '../../../src/shared/ipcTypes.ts';
@@ -70,22 +69,6 @@ function notImplemented<T>(name: string): Promise<Result<T>> {
     ok: false,
     code: 'ADMIN_NOT_IMPLEMENTED',
     message: `管理端接口尚未接入：${name}`,
-  });
-}
-
-function namespace(name: string): Record<string, (...args: never[]) => Promise<Result<never>>> {
-  return new Proxy({} as Record<string, (...args: never[]) => Promise<Result<never>>>, {
-    get: (_target, property) => () => notImplemented(`${name}.${String(property)}`),
-  });
-}
-
-function withOverrides<T extends object>(base: Record<string, unknown>, overrides: T): T {
-  return new Proxy(overrides, {
-    get(target, property) {
-      if (property in target) return (target as Record<PropertyKey, unknown>)[property];
-      const fallback = base[String(property)];
-      return typeof fallback === 'function' ? fallback : () => notImplemented(`system.${String(property)}`);
-    },
   });
 }
 
@@ -190,6 +173,10 @@ export function createHttpAdminApi(): AdminApi {
       return null;
     }),
     taskUsage: () => resultOf(() => request('/api/admin/system/task-usage')),
+    dailyTraffic: (input) => resultOf(() => {
+      const query = input?.date ? `?date=${encodeURIComponent(input.date)}` : '';
+      return request(`/api/admin/system/traffic${query}`);
+    }),
     clearAllSecurityBans: () => resultOf(() => request('/api/admin/system/security-bans/clear-all', { method: 'POST' })),
     securityCounts: () => resultOf(() => request('/api/admin/system/security-counts')),
     clearSecurityCount: (input) => resultOf(async () => {
@@ -232,6 +219,11 @@ export function createHttpAdminApi(): AdminApi {
         return null;
       }),
       ipHistory: (input) => resultOf(() => request(`/api/admin/users/${input.userId}/ip-history`)),
+      onlineSessions: (input) => resultOf(() => request(`/api/admin/users/${input.userId}/sessions`)),
+      revokeSession: (input) => resultOf(async () => {
+        await request(`/api/admin/users/${input.userId}/sessions/${encodeURIComponent(input.sessionId)}`, { method: 'DELETE' });
+        return null;
+      }),
       remove: (input) => resultOf(async () => {
         await request(`/api/admin/users/${input.userId}`, { method: 'DELETE', body: JSON.stringify({ deleteFiles: input.deleteFiles }) });
         return null;
@@ -305,6 +297,28 @@ export function createHttpAdminApi(): AdminApi {
       setHosting: (input) => resultOf(() => request('/api/admin/settings/hosting', { method: 'POST', body: JSON.stringify(input) })),
       setMail: (input) => resultOf(() => request('/api/admin/settings/mail', { method: 'POST', body: JSON.stringify(input) })),
       testMail: () => resultOf(() => request('/api/admin/settings/mail/test', { method: 'POST' })),
+      getPersonalization: () => resultOf(() => request('/api/admin/settings/personalization')),
+      getPublicAppearance: () => resultOf(() => request('/api/admin/public/personalization')),
+  setPersonalization: (input) => resultOf(() => request('/api/admin/settings/personalization', { method: 'POST', body: JSON.stringify(input) })),
+  applyPersonalizationPreset: () => resultOf(() => request('/api/admin/settings/personalization/preset', { method: 'POST' })),
+  resetPersonalization: () => resultOf(() => request('/api/admin/settings/personalization/reset', { method: 'POST' })),
+      importPersonalizationAsset: (input) => resultOf(async () => {
+        if (!input?.fileName || input.contentBase64 === undefined) {
+          throw new HttpAdminError('ADMIN_FILE_REQUIRED', '请选择要导入的个性化素材文件');
+        }
+        const binary = atob(input.contentBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        return request(
+          `/api/admin/settings/personalization/asset?kind=${encodeURIComponent(input.kind)}&name=${encodeURIComponent(input.fileName)}`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/octet-stream' },
+            body: bytes,
+          },
+        );
+      }),
+      removePersonalizationAsset: (input) => resultOf(() => request(`/api/admin/settings/personalization/asset/${input.kind}`, { method: 'DELETE' })),
     },
     logs: {
       get: (input) => resultOf(() => request(`/api/admin/system/logs?limit=${input?.limit ?? 200}`)),

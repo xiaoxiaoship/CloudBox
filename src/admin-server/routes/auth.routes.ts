@@ -62,11 +62,7 @@ export function createAdminAuthRouter(
       secure: req.secure,
       path: '/',
     });
-    const validated = auth.validate(readCookie(req, ADMIN_SESSION_COOKIE), {
-      ip: req.ip ?? null,
-      userAgent: req.get('user-agent') ?? null,
-      requestId: getRequestId(res),
-    });
+    const validated = auth.validate(readCookie(req, ADMIN_SESSION_COOKIE));
     res.json({
       needsSetup: auth.needsSetup(),
       authenticated: validated !== null,

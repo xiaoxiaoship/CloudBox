@@ -5,6 +5,7 @@ import { call, errorMessage, isWebAdmin } from '../api/ipc.ts';
 import { useAdminApi } from '../api/AdminApiContext.tsx';
 import type { PageKey } from '../App.tsx';
 import { applyAdminTheme, readAdminTheme, saveAdminTheme, subscribeAdminSystemTheme, type AdminTheme } from '../lib/theme.ts';
+import { finishAdminAppearanceBoot } from '../lib/personalization.ts';
 import type { ToastState } from './Dialog.tsx';
 import {
   CloudIcon,
@@ -50,18 +51,19 @@ const PAGE_TITLES: Record<PageKey, string> = {
 interface ShellProps {
   status: AdminStatus;
   user: AdminUser;
+  appearanceReady: boolean;
   page: PageKey;
   onNavigate: (page: PageKey) => void;
   onLogout: () => Promise<void>;
   notify: (kind: ToastState['kind'], message: string) => void;
 }
 
-export function Shell({ status, user, page, onNavigate, onLogout, notify }: ShellProps) {
+export function Shell({ status, user, appearanceReady, page, onNavigate, onLogout, notify }: ShellProps) {
   const api = useAdminApi();
   const { t } = useTranslation();
   const [server, setServer] = useState<ServerStatus | null>(null);
+  const [serverReady, setServerReady] = useState(false);
   const [speed, setSpeed] = useState({ up: 0, down: 0 });
-  const lastTraffic = useRef<{ time: number; up: number; down: number } | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [theme, setTheme] = useState<AdminTheme>(() => readAdminTheme());
 
@@ -77,22 +79,16 @@ export function Shell({ status, user, page, onNavigate, onLogout, notify }: Shel
   const refreshServer = useCallback(async (): Promise<void> => {
     try {
       const next = await call(api.server.status());
-      const now = Date.now();
-      if (lastTraffic.current !== null && next.running) {
-        const elapsed = Math.max(0.001, (now - lastTraffic.current.time) / 1000);
-        setSpeed({
-          up: Math.max(0, (next.uploadedBytes - lastTraffic.current.up) / elapsed),
-          down: Math.max(0, (next.downloadedBytes - lastTraffic.current.down) / elapsed),
-        });
-      } else {
-        setSpeed({ up: 0, down: 0 });
-      }
-      lastTraffic.current = next.running
-        ? { time: now, up: next.uploadedBytes, down: next.downloadedBytes }
-        : null;
+      const latest = next.running ? next.trafficHistory.at(-1) : undefined;
+      setSpeed({
+        up: latest?.uploadedBytesPerSecond ?? 0,
+        down: latest?.downloadedBytesPerSecond ?? 0,
+      });
       setServer(next);
     } catch {
       // 后台轮询失败不打扰用户
+    } finally {
+      setServerReady(true);
     }
   }, []);
 
@@ -101,6 +97,10 @@ export function Shell({ status, user, page, onNavigate, onLogout, notify }: Shel
       .then((result) => setUpdateAvailable(result.hasUpdate))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (appearanceReady && serverReady) finishAdminAppearanceBoot();
+  }, [appearanceReady, serverReady]);
 
   useEffect(() => {
     void refreshServer();
@@ -156,8 +156,8 @@ export function Shell({ status, user, page, onNavigate, onLogout, notify }: Shel
 
   return (
     <>
-    <div className="flex h-full bg-slate-950 text-slate-100">
-      <aside className="flex w-56 shrink-0 flex-col border-r border-slate-800 bg-slate-950">
+    <div className="flex h-full bg-neutral-950 text-slate-100">
+      <aside className="flex w-56 shrink-0 flex-col border-r border-slate-800 bg-neutral-950">
         <div className="flex items-center gap-2 px-4 py-4">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-lg shadow-indigo-950/60">
             <CloudIcon className="h-5 w-5" />
@@ -180,7 +180,7 @@ export function Shell({ status, user, page, onNavigate, onLogout, notify }: Shel
                 className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition ${
                   active
                     ? 'border border-indigo-500/30 bg-indigo-500/15 text-indigo-200'
-                    : 'border border-transparent text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                    : 'border border-transparent text-slate-400 hover:bg-neutral-900 hover:text-slate-200'
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -191,7 +191,7 @@ export function Shell({ status, user, page, onNavigate, onLogout, notify }: Shel
         </nav>
 
         <div className="space-y-2 border-t border-slate-800 px-3 py-3">
-          <div className="flex items-center gap-2 rounded-lg bg-slate-900/60 px-2.5 py-2">
+          <div className="flex items-center gap-2 rounded-lg bg-neutral-900/60 px-2.5 py-2">
             <span
               className={`h-2 w-2 rounded-full ${
                 server?.running ? 'bg-emerald-400' : 'bg-slate-600'
@@ -212,7 +212,7 @@ export function Shell({ status, user, page, onNavigate, onLogout, notify }: Shel
                 notify('error', errorMessage(error)),
               );
             }}
-            className="w-full truncate rounded-lg px-2.5 py-1.5 text-left text-[11px] text-slate-500 transition hover:bg-slate-900 hover:text-slate-300"
+            className="w-full truncate rounded-lg px-2.5 py-1.5 text-left text-[11px] text-slate-500 transition hover:bg-neutral-900 hover:text-slate-300"
             title={status.dataDir}
           >
             {t('admin.shell.dataDirectory')}
@@ -232,7 +232,7 @@ export function Shell({ status, user, page, onNavigate, onLogout, notify }: Shel
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/30 px-6">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-800 bg-neutral-900/30 px-6">
           <div>
             <h1 className="text-sm font-semibold text-slate-100">{t(PAGE_TITLES[page])}</h1>
             <p className="text-[11px] text-slate-500">
@@ -241,7 +241,7 @@ export function Shell({ status, user, page, onNavigate, onLogout, notify }: Shel
           </div>
 
           <div className="flex items-center gap-3">
-            <div role="group" aria-label={t('主题模式')} className="inline-flex items-center gap-0.5 rounded-xl border border-slate-700 bg-slate-900 p-0.5">
+            <div role="group" aria-label={t('主题模式')} className="inline-flex items-center gap-0.5 rounded-xl border border-slate-700 bg-neutral-900 p-0.5">
               {([
                 ['light', t('浅色'), SunIcon],
                 ['dark', t('深色'), MoonIcon],
@@ -256,20 +256,20 @@ export function Shell({ status, user, page, onNavigate, onLogout, notify }: Shel
                     aria-label={label}
                     aria-pressed={active}
                     title={label}
-                    className={`rounded-[10px] p-1.5 transition ${active ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-800 hover:text-slate-200'}`}
+                    className={`rounded-[10px] p-1.5 transition ${active ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-neutral-800 hover:text-slate-200'}`}
                   >
                     <Icon className="h-4 w-4" />
                   </button>
                 );
               })}
             </div>
-            <div className="flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-400">
+            <div className="flex items-center gap-1.5 rounded-full border border-slate-700 bg-neutral-900 px-2.5 py-1 text-[11px] text-slate-400">
               <ServerIcon className="h-3.5 w-3.5" />
               {server?.running ? t('admin.shell.online') : t('admin.shell.offline')}
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-sky-500 text-[11px] font-semibold text-white">
+              <div className="admin-avatar-gradient flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold text-white">
                 {(user.displayName || user.username).slice(0, 1).toUpperCase()}
               </div>
               <span className="text-xs text-slate-300">{user.username}</span>
@@ -279,7 +279,7 @@ export function Shell({ status, user, page, onNavigate, onLogout, notify }: Shel
               type="button"
               onClick={() => void handleLogout()}
               disabled={loggingOut}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-slate-400 transition hover:bg-slate-800 hover:text-slate-200 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-slate-400 transition hover:bg-neutral-800 hover:text-slate-200 disabled:opacity-50"
             >
               {loggingOut ? <Spinner className="h-3.5 w-3.5" /> : <LogoutIcon className="h-3.5 w-3.5" />}
               退出

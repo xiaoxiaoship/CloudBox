@@ -227,14 +227,3 @@ export function checkPasswordStrength(
 
   return { ok: issues.length === 0, issues };
 }
-
-/** 策略不通过时抛出，message 为问题列表拼接 */
-export function assertPasswordStrength(
-  password: string,
-  options: PasswordPolicyOptions = {},
-): void {
-  const result = checkPasswordStrength(password, options);
-  if (!result.ok) {
-    throw new Error(`密码强度不足：${result.issues.join('；')}`);
-  }
-}

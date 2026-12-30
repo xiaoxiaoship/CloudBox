@@ -254,6 +254,7 @@ export async function createTestServer(
       server.closeAllConnections?.();
       server.close();
       await once(server, 'close');
+      services.traffic.dispose();
       closeDatabase(db);
       rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
     },

@@ -1,6 +1,6 @@
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import express, { type Express, type RequestHandler } from 'express';
+import express, { type Express, type Request, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import type { CoreServices } from '../core/container.ts';
 import { createCsrfProtection } from './middleware/csrf.ts';
@@ -27,7 +27,9 @@ import {
 import { createTasksRouter } from './routes/tasks.routes.ts';
 import { createAnnouncementsRouter, createAdminAnnouncementsRouter } from './routes/announcements.routes.ts';
 import { createSystemRouter } from './routes/system.routes.ts';
-import { recordUploadBytes } from './traffic.ts';
+import { createWebdavRouter } from './routes/webdav.routes.ts';
+import { createWebdavManagementRouter } from './routes/webdavManagement.routes.ts';
+import { createPublicPersonalizationRouter } from './routes/personalization.routes.ts';
 
 /** 默认构建产物目录；Electron 主进程会传入 app.getAppPath() 下的绝对路径 */
 const DEFAULT_WEB_DIST = path.resolve(process.cwd(), 'dist', 'web');
@@ -45,6 +47,38 @@ const WEB_CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 const WEB_OVERRIDE_CSP = WEB_CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'");
+
+function isLoopbackClient(ip: string | undefined): boolean {
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+/** Whether a request is served through a sharing entry (direct share, guest, or WebDAV). */
+export function isShareTrafficPath(pathname: string): boolean {
+  return pathname.startsWith('/api/public/s/')
+    || pathname.startsWith('/api/public/guest/')
+    || pathname === '/guest'
+    || pathname.startsWith('/guest/')
+    || pathname === '/webdav'
+    || pathname.startsWith('/webdav/');
+}
+
+/** Classify traffic dimensions independent of the internal/public source IP split. */
+function trafficRequestTags(req: Request, services: CoreServices): { share: boolean; frp: boolean } {
+  const socket = req.socket as unknown as { viaFrp?: boolean; _parent?: { viaFrp?: boolean } };
+  let frp = socket.viaFrp === true || socket._parent?.viaFrp === true;
+  if (!frp && services.settings.get('frp.enabled') === true) {
+    const tunnelType = services.settings.get('frp.tunnelType');
+    if (tunnelType === 'tcp') {
+      frp = services.settings.get('frp.proxyProtocol') === false && isLoopbackClient(req.ip);
+    } else {
+      frp = req.get('x-forwarded-for') !== undefined
+        || req.get('x-real-ip') !== undefined
+        || req.get('x-forwarded-proto') !== undefined
+        || isLoopbackClient(req.ip);
+    }
+  }
+  return { share: isShareTrafficPath(req.path), frp };
+}
 
 export interface CreateAppOptions {
   services: CoreServices;
@@ -93,13 +127,35 @@ export function createApp(options: CreateAppOptions): Express {
   );
   app.use(requestId);
   app.use(createWildcardHostingMiddleware(services));
-  app.use(express.json({ limit: '1mb' }));
+  app.use((req, _res, next) => {
+    // Observe body chunks at the Readable.push boundary without switching
+    // IncomingMessage into flowing mode before express.json/busboy consumes it.
+    const tags = trafficRequestTags(req, services);
+    const originalPush = req.push.bind(req);
+    req.push = ((chunk: unknown, encoding?: BufferEncoding) => {
+      if (typeof chunk === 'string') services.traffic.recordDownload(Buffer.byteLength(chunk), req.ip, tags);
+      else if (chunk instanceof Uint8Array) services.traffic.recordDownload(chunk.byteLength, req.ip, tags);
+      return originalPush(chunk as any, encoding as any);
+    }) as typeof req.push;
+    next();
+  });
+  const jsonParser = express.json({ limit: '1mb' });
   app.use((req, res, next) => {
+    // WebDAV PUT bodies are device files, not JSON; leave the request stream
+    // intact for the streaming upload pipeline.
+    if (req.path === '/webdav' || req.path.startsWith('/webdav/')) {
+      next();
+      return;
+    }
+    jsonParser(req, res, next);
+  });
+  app.use((req, res, next) => {
+    const tags = trafficRequestTags(req, services);
     const countBody = (chunk: unknown): void => {
       if (typeof chunk === 'string') {
-        recordUploadBytes(Buffer.byteLength(chunk));
+        services.traffic.recordUpload(Buffer.byteLength(chunk), req.ip, tags);
       } else if (chunk instanceof Uint8Array) {
-        recordUploadBytes(chunk.byteLength);
+        services.traffic.recordUpload(chunk.byteLength, req.ip, tags);
       }
     };
     const originalWrite = res.write.bind(res);
@@ -147,10 +203,6 @@ export function createApp(options: CreateAppOptions): Express {
       remainingMinutes: Math.max(1, Math.ceil(info.windowSeconds / 60)),
       message: `${info.message}（${info.endpoint}）`,
     } as Record<string, unknown>),
-    securityEnabled: services.settings.get('security.lockEnabled'),
-    loginLimit: () => services.settings.get('security.ipLoginLimit'),
-    loginWindowMs: () => services.settings.get('security.ipWindowMinutes') * 60_000,
-    loginLockMs: () => services.settings.get('security.ipLockMinutes') * 60_000,
     registerLimit: () => services.settings.get('security.simpleRegisterLimit'),
   });
   const requireUser = createRequireUser(services.auth, services.securityPolicy, () => services.settings.get('security.mode') === 'advanced');
@@ -160,7 +212,7 @@ export function createApp(options: CreateAppOptions): Express {
 
   app.use('/health', createHealthRouter({ db: services.db, version: options.version }));
 
-  app.use('/api', (req, res, next) => {
+  const ipSecurityGuard: RequestHandler = (req, res, next) => {
     if (services.settings.get('security.mode') !== 'advanced') { next(); return; }
     const ip = req.ip ?? 'unknown';
     if (services.securityPolicy.isDenied('ip', ip)) {
@@ -172,12 +224,17 @@ export function createApp(options: CreateAppOptions): Express {
       return;
     }
     next();
-  });
+  };
+  app.use('/api', ipSecurityGuard);
   app.use('/api', limiters.api);
   app.use(createApiFloodMiddleware(services));
   app.use('/api/cap', createCapRouter(cap));
 
-  app.get('/api/public/root-ca.crt', (req, res, next) => {
+  app.get('/api/public/root-ca.crt', (_req, res, next) => {
+    if (services.settings.get('allow_user_certificate') !== true) {
+      res.status(403).json({ code: 'FEATURE_DISABLED', message: '管理员已关闭根证书下载' });
+      return;
+    }
     const rootCa = options.getPublicRootCa?.();
     if (!rootCa?.enabled || rootCa.certPath === null || !existsSync(rootCa.certPath)) {
       res.status(404).json({ code: 'NOT_FOUND', message: '根证书不可用' });
@@ -209,6 +266,8 @@ export function createApp(options: CreateAppOptions): Express {
         allow_user_direct_share: services.settings.get('allow_user_direct_share'),
         allow_user_archive_preview: services.settings.get('allow_user_archive_preview'),
         allow_guest_mode: services.settings.get('allow_guest_mode'),
+        allow_user_webdav: services.settings.get('allow_user_webdav'),
+        allow_user_certificate: services.settings.get('allow_user_certificate'),
       },
       scan_enabled: services.settings.get('scan.enabled'),
       ai_enabled: services.settings.get('ai.enabled'),
@@ -221,11 +280,14 @@ export function createApp(options: CreateAppOptions): Express {
     });
   });
 
+  app.use('/api/public/personalization', createPublicPersonalizationRouter(services));
+
   app.use('/api/hosting', requireUser, createHostingApiRouter(services, { csrf }));
   app.use('/host', createHostingSiteRouter(services));
 
   app.use('/api/ai', requireUser, createAiRouter(services, { csrf }));
   app.use('/api/system', requireUser, createSystemRouter(services, { version: options.version }));
+  app.use('/api/webdav', requireUser, createWebdavManagementRouter(services, { csrf }));
 
   // Reserved admin namespace: every route must be an authenticated admin and
   // every mutating request must pass CSRF. No /api/admin route is mounted today.
@@ -247,6 +309,7 @@ export function createApp(options: CreateAppOptions): Express {
     requireUser,
     createPluginsRouter(services, { csrf }),
   );
+  app.use('/webdav', ipSecurityGuard, limiters.api, createWebdavRouter(services));
 
   app.get('/plugin-web/:name/ui/*splat', (req, res) => {
     const name = req.params.name ?? '';
@@ -254,7 +317,10 @@ export function createApp(options: CreateAppOptions): Express {
     const relative = Array.isArray(splat) ? splat.join('/') : (splat ?? '');
     const target = services.plugins.getUiAsset(name, relative === '' ? 'index.html' : relative);
     if (target === null) { res.status(404).end(); return; }
-    res.sendFile(target);
+    // Plugin roots may live under a dot-directory (for example .plugins in
+    // tests or portable installs); sendFile rejects dotfile path segments by
+    // default even though this is an explicitly resolved plugin asset.
+    res.sendFile(target, { dotfiles: 'allow' });
   });
 
   app.get('/plugin-web/:name/*splat', (req, res) => {

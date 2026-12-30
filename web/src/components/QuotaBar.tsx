@@ -7,8 +7,8 @@ export function QuotaBar({ usage }: { usage: UsageInfo | null }) {
   if (!usage) {
     return (
       <div className="w-full animate-pulse sm:w-64">
-        <div className="h-3 w-40 rounded bg-slate-200 dark:bg-slate-800" />
-        <div className="mt-2 h-2 rounded-full bg-slate-100 dark:bg-slate-800" />
+        <div className="h-3 w-40 rounded bg-slate-200 dark:bg-neutral-800" />
+        <div className="mt-2 h-2 rounded-full bg-slate-100 dark:bg-neutral-800" />
       </div>
     );
   }
@@ -16,7 +16,11 @@ export function QuotaBar({ usage }: { usage: UsageInfo | null }) {
   const unlimited = usage.quotaBytes === null;
   const percent = quotaPercent(usage.usedBytes, usage.quotaBytes);
   const barColor =
-    percent >= 90 ? 'bg-rose-500' : percent >= 70 ? 'bg-amber-500' : 'bg-indigo-500';
+    percent >= 90
+      ? 'bg-rose-500'
+      : percent >= 70
+        ? 'bg-amber-500'
+        : 'bg-indigo-500';
 
   return (
     <div className="w-full sm:w-64">
@@ -28,7 +32,7 @@ export function QuotaBar({ usage }: { usage: UsageInfo | null }) {
         </span>
       </div>
       <div
-        className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+        className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-neutral-800"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={unlimited ? undefined : usage.quotaBytes ?? 0}
@@ -36,7 +40,7 @@ export function QuotaBar({ usage }: { usage: UsageInfo | null }) {
         aria-label={t('files.storage')}
       >
         {unlimited ? (
-          <div className="h-full w-full bg-gradient-to-r from-indigo-200 to-sky-200 dark:from-indigo-500/40 dark:to-sky-500/40" />
+          <div className="user-quota-gradient h-full w-full" />
         ) : (
           <div
             className={`h-full rounded-full transition-all duration-300 ${barColor}`}

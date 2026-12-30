@@ -6,7 +6,7 @@ import { FILE_ERROR, FileServiceError } from '../../core/services/fileService.ts
 import { sendDownload, sendInline } from '../http/download.ts';
 import { requestContext } from '../http/context.ts';
 import { receiveUpload, UploadError } from '../upload/receiveUpload.ts';
-import { recordDownloadBytes } from '../traffic.ts';
+import { recordDownloadBytes } from '../../core/services/trafficLive.ts';
 import { heavyPreviewGate, previewGateForUser } from '../concurrency.ts';
 
 const listQuery = z.object({
@@ -28,7 +28,9 @@ const deleteBody = z.object({
 });
 
 const transferBody = z.object({
-  paths: z.array(z.string().min(1).max(900)).min(1).max(100),
+  // The effective limit is the configurable low-level `maxTransferPaths` setting;
+  // this only guards the request parser against unbounded payloads.
+  paths: z.array(z.string().min(1).max(900)).min(1).max(10_000),
   destination: z.string().max(900).optional().default(''),
 });
 

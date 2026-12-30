@@ -40,10 +40,10 @@ export function ArchiveBrowser({ entry, onClose }: { entry: FileEntry; onClose: 
   const crumbs = innerPath.split('/').filter(Boolean);
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-neutral-900">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
         <div className="flex min-w-0 items-center gap-2 text-sm">
-          <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">退出压缩包</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-neutral-800">退出压缩包</button>
           <ArchiveIcon className="h-4 w-4 shrink-0 text-amber-500" />
           <button type="button" onClick={() => setInnerPath('')} className="truncate font-medium text-slate-800 hover:text-indigo-600 dark:text-slate-100">{entry.name}</button>
           {crumbs.map((crumb, index) => (
@@ -63,7 +63,7 @@ export function ArchiveBrowser({ entry, onClose }: { entry: FileEntry; onClose: 
           {visible.length === 0 ? <li className="py-6 text-center text-xs text-slate-400">此目录为空</li> : null}
           {visible.map((row) => (
             <li key={row.path}>
-              <button type="button" onClick={() => { if (row.isDirectory) { const next = innerPath ? `${innerPath}/${row.path}` : row.path; setInnerPath(next); } }} className={`flex w-full items-center gap-3 px-2 py-2.5 text-left text-sm ${row.isDirectory ? 'hover:bg-slate-50 dark:hover:bg-slate-800/60' : 'cursor-default'}`}>
+              <button type="button" onClick={() => { if (row.isDirectory) { const next = innerPath ? `${innerPath}/${row.path}` : row.path; setInnerPath(next); } }} className={`flex w-full items-center gap-3 px-2 py-2.5 text-left text-sm ${row.isDirectory ? 'hover:bg-slate-50 dark:hover:bg-neutral-800/60' : 'cursor-default'}`}>
                 {row.isDirectory ? <FolderIcon className="h-4 w-4 text-amber-500" /> : <FileIcon className="h-4 w-4 text-slate-400" />}
                 <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-200">{row.path}</span>
                 <span className="shrink-0 text-[11px] text-slate-400">{row.isDirectory ? '目录' : formatBytes(row.size)}</span>

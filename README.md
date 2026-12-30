@@ -2,7 +2,7 @@
 
 CloudBox 是一个运行在 Windows 本机/服务器上的私有网盘与文件管理服务。文件保存在自己的电脑或服务器上，局域网用户通过浏览器访问；需要公网访问时可配置 frp。
 
-当前版本：**1.0.9**
+当前版本：**1.1.0**
 
 CloudBox 提供两种运行形态，二者共用同一套用户、文件、安全策略和数据库，但管理入口与部署方式不同。
 
@@ -97,7 +97,7 @@ CloudBox 提供两种运行形态，二者共用同一套用户、文件、安�
 
 - 检查到新版本后，管理端会后台下载匹配的安装包并显示进度。
 - 下载完成后自动执行静默覆盖安装，随后重启 GUI 或 Windows 服务。
-- **当前 v1.0.9 的自动更新只完成了下载/进度/SHA/状态机测试，真实旧版本到新版本的安装/重启尚未端到端验证。**
+- **当前版本的自动更新只完成了下载/进度/SHA/状态机测试，真实旧版本到新版本的安装/重启尚未端到端验证。**
 - Server 更新使用 `CloudBox-Server` 安装包；GUI 使用 `CloudBox-Setup` 安装包。
 - Server 版支持 CLI 静默卸载：默认保留数据；加 `/DELETEAPPDATA` 才删除默认目录和 `cloudbox-paths.json` 记录的自定义目录。
 - 卸载时系统会询问是否删除用户数据：
@@ -225,6 +225,7 @@ npm run e2e:electron
 - [离线下载延迟与超时](docs/DOWNLOAD_TIMEOUTS.md)
 - [清理机制](docs/CLEANUP_MECHANISMS.md)
 - [运行时进程清理](docs/RUNTIME_PROCESS_CLEANUP.md)
+- [v1.1.0 发布说明](docs/RELEASE_NOTES-v1.1.0.md)
 - [v1.0.9 发布说明](docs/RELEASE_NOTES-v1.0.9.md)
 - [第三方组件声明](THIRD_PARTY_NOTICES.md)
 - [开发与交接指南](docs/HANDOVER.md)
@@ -233,6 +234,8 @@ npm run e2e:electron
 ## 开源项目与致谢
 
 CloudBox 建立在这些开源项目之上，感谢所有维护者和贡献者。
+
+示例个性化背景图片作者：こうこうや。
 
 ### 桌面与构建
 
@@ -400,7 +403,7 @@ CloudBox has two runtime forms. They share the same users, files, security polic
 
 - When an update is available, the admin downloads the matching installer in the background with progress.
 - After verification the installer runs silently and the GUI/service restarts.
-- **The v1.0.9 auto-updater has unit coverage for download/progress/SHA/state, but a real old-version-to-new-version install/restart has not yet been verified end-to-end.**
+- **The current auto-updater has unit coverage for download/progress/SHA/state, but a real old-version-to-new-version install/restart has not yet been verified end-to-end.**
 - Server updates use the `CloudBox-Server` package; GUI updates use `CloudBox-Setup`.
 - Server supports CLI uninstall: default keeps data; `/DELETEAPPDATA` deletes defaults and custom paths recorded in `cloudbox-paths.json`.
 - The uninstaller asks whether to delete user data:
@@ -483,6 +486,7 @@ npm run e2e:electron
 - [Download timeouts](docs/DOWNLOAD_TIMEOUTS.md)
 - [Cleanup mechanisms](docs/CLEANUP_MECHANISMS.md)
 - [Runtime process cleanup](docs/RUNTIME_PROCESS_CLEANUP.md)
+- [v1.1.0 release notes](docs/RELEASE_NOTES-v1.1.0.md)
 - [v1.0.9 release notes](docs/RELEASE_NOTES-v1.0.9.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)
 - [Development and handover guide](docs/HANDOVER.md)
@@ -491,6 +495,8 @@ npm run e2e:electron
 ## Open-source projects
 
 CloudBox is built on open-source software. Thanks to all maintainers and contributors.
+
+Example personalization background images by こうこうや.
 
 ### Desktop and build
 

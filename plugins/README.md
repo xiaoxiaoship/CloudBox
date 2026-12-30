@@ -1,6 +1,6 @@
 # CloudBox 插件开发 / Plugin Development
 
-适用版本 / Applies to: **1.0.9**
+适用版本 / Applies to: **1.1.0**
 
 ---
 
@@ -106,6 +106,8 @@ await ctx.settings.set('defaultQuotaBytes', 5 * 1024 ** 3);
 ```
 
 允许的 key 由宿主二次校验，越权 key 会直接抛错。
+
+当前允许的非安全设置：`allow_public_registration`、`user.defaultQuotaBytes`（别名 `defaultQuotaBytes`）、`allow_user_preview_image/video/pdf/office`、`allow_user_extract/scan/compress/download/bt`、`allow_user_direct_share/archive_preview`、`allow_guest_mode`、`allow_user_webdav`、`allow_user_certificate`。
 
 ## 6.6 FRP 控制
 
@@ -227,12 +229,60 @@ window.parent.postMessage({
   type: 'cloudbox:init',
   token: '<短期 token>',
   user: { id, username, role },
+  appearance: { theme, themePreference, accentColor, opacity, opacitySecondary, font, backgroundDark, backgroundLight },
 }, '*');
 ```
 
 插件页面必须监听 `message` 事件，校验 `type === 'cloudbox:init'` 后使用 `token` 和用户信息。
 
 `web-override/index.html` 同样以 sandbox iframe 包装加载，不再直接替换主页面。只有管理员显式允许该插件接管 Web 时才生效。
+
+### 主题、字体与外观同步与写入（1.1.0）
+
+插件后端可以读取外观并在变化时收到事件；获得 `appearance.write` 后也可以修改外观：
+
+```js
+const appearance = await ctx.appearance.get();
+// { enabled, accentColor, accentColorDark, accentColorLight, accentColorAuto, opacity, opacitySecondary, uiColorDark, uiColorLight, uiColorAuto, gradients, maskEnabled, maskOpacity, maskBlur, font, backgroundDark, backgroundLight }
+
+ctx.on('appearance.changed', (next) => {
+  // 与 ctx.appearance.get() 返回结构相同
+});
+```
+
+`font` / `backgroundDark` / `backgroundLight` 为 `{ name, mimeType, size, updatedAt, url } | null`；`url` 是版本化公开地址，可直接用于字体加载与背景显示。`accentColor` 为空字符串表示默认主题色；`enabled` 为个性化总开关，关闭时公开外观接口回落默认值（`accentColor=''`、不透明度 `1`、无字体/背景）。
+
+需要在 manifest 声明 `"scopes": ["appearance.write"]` 并由管理员在插件管理中授权后，才能写入：
+
+```js
+await ctx.appearance.update({
+  accentColorDark: '#16a394',
+  accentColorLight: '#16a394',
+  uiColorDark: '#0a0a0a',
+  uiColorLight: '#f8fafc',
+  opacity: 0.86,
+  opacitySecondary: 0.96,
+  gradients: { auto: true, colorDark: '', colorLight: '' },
+  maskEnabled: true,
+  maskOpacity: 0.4,
+  maskBlur: 1,
+});
+const bytes = await fs.promises.readFile(path.join(ctx.storage.dir, 'night.png'));
+await ctx.appearance.importAsset('background-dark', 'night.png', bytes);
+await ctx.appearance.removeAsset('background-light');
+await ctx.appearance.applyPreset();
+await ctx.appearance.reset();
+```
+
+`update()` 是部分更新：省略的字段保持当前值；`gradients` 也可只传 `auto` / `colorDark` / `colorLight` 中的一部分。手动颜色字段传空字符串即恢复该模式默认色。背景图和字体通过 `importAsset('background-dark' | 'background-light' | 'font', name, bytes)` 与 `removeAsset(kind)` 管理。所有写入复用管理端校验并触发 `appearance.changed`；未授权的插件调用会报缺少 `appearance.write` Scope。完整字段、素材限制与定时轮换示例见 [Plugin API 第 16 节](../docs/PLUGIN_API.md)。
+
+插件前端会在 `cloudbox:init.appearance` 收到当前快照，并在主题/字体/不透明度/背景变化时收到：
+
+```js
+{ type: 'cloudbox:appearance', appearance: { /* 同 init */ } }
+```
+
+其中 `theme` 为当前解析后的 `light`/`dark`，`themePreference` 为 `light`/`dark`/`system`；`opacity` 用于一级窗口，`opacitySecondary` 用于插件自己的弹窗/确认框等二级窗口，不应叠加。iframe 中的 CSS 不会自动继承宿主样式，插件需要监听消息后自行应用；公开外观素材接口已支持跨源读取。完整字段和示例见 `docs/PLUGIN_API.md` 第 16 节。
 
 ## 13. 管理端设置页
 
@@ -399,10 +449,12 @@ await ctx.ui.registerComponent({
 Place `web-ui/index.html`. It is loaded in a sandbox iframe and receives:
 
 ```js
-{ type: 'cloudbox:init', token, user: { id, username, role } }
+{ type: 'cloudbox:init', token, user: { id, username, role }, appearance: { /* see docs/PLUGIN_API.md section 16 */ } }
 ```
 
 via `postMessage`. `web-override/index.html` is also wrapped in a sandbox iframe.
+
+Plugins can read appearance from the backend with `await ctx.appearance.get()`, subscribe with `ctx.on('appearance.changed', handler)`, and receive `cloudbox:appearance` messages in sandboxed UI iframes. See `docs/PLUGIN_API.md` section 16 for fields and an application example.
 
 ## Security boundary
 

@@ -19,6 +19,7 @@ import type { AuthService } from '../authService.ts';
 import type { AuditService } from '../auditService.ts';
 import type { SettingsService } from '../settingsService.ts';
 import type { UserIpRepository, UserIpRecord } from '../../db/repositories/userIpRepo.ts';
+import type { UserSessionInfo } from '../../../shared/ipcTypes.ts';
 
 export interface ManagedUser extends PublicUser {
   quotaBytes: number | null;
@@ -161,6 +162,37 @@ export class AdminUserService {
 
   ipHistory(userId: number): UserIpRecord[] {
     return this.loginIps?.listForUser(userId) ?? [];
+  }
+
+  onlineSessions(userId: number): UserSessionInfo[] {
+    this.requireUser(userId);
+    const now = this.now();
+    const windowMs = this.settings.getLowLevel().onlineWindowSeconds * 1_000;
+    return this.sessions.listConnected(userId, now, windowMs).map((session) => ({
+      sessionId: session.idHash,
+      ip: session.ip,
+      userAgent: session.userAgent,
+      createdAt: session.createdAt,
+      lastSeenAt: session.lastSeenAt,
+      expiresAt: session.expiresAt,
+    }));
+  }
+
+  revokeSession(userId: number, sessionId: string, actor: AdminActor): boolean {
+    this.requireUser(userId);
+    const changed = this.sessions.revokeForUser(userId, sessionId, this.now());
+    if (changed) {
+      this.audit.record({
+        actorType: 'admin',
+        actorId: actor.id,
+        action: 'user.session.revoke',
+        result: 'success',
+        targetType: 'user',
+        targetId: String(userId),
+        detail: { session: sessionId.slice(0, 8) },
+      });
+    }
+    return changed;
   }
 
   async createAdmin(input: { username: string; password: string }): Promise<ManagedUser> {

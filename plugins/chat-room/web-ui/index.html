@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>聊天室</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #4f46e5;
+      --bubble: #eef2ff;
+      --danger: #dc2626;
+      --input: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #020617;
+        --panel: #0f172a;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --border: #1e293b;
+        --accent: #818cf8;
+        --bubble: #1e293b;
+        --danger: #fca5a5;
+        --input: #020617;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    body { display: flex; flex-direction: column; min-height: 100%; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); background: var(--panel); }
+    .title { margin: 0; font-size: 16px; }
+    .who { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    .status { padding: 8px 14px; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--border); background: var(--panel); white-space: pre-wrap; }
+    .status:empty { display: none; }
+    .status.error { color: var(--danger); }
+    .messages { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .empty { margin: auto; color: var(--muted); text-align: center; padding: 24px; }
+    .message { max-width: 88%; padding: 8px 11px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); align-self: flex-start; }
+    .message.mine { background: var(--bubble); align-self: flex-end; }
+    .meta { display: flex; align-items: baseline; gap: 8px; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+    .name { color: var(--text); font-weight: 600; }
+    .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .file-card { margin-top: 7px; padding: 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .file-info { min-width: 0; }
+    .file-name { font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+    .file-meta { color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .file-copy { flex: 0 0 auto; width: 34px; height: 34px; min-height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--accent); color: white; }
+    form { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--border); background: var(--panel); align-items: flex-end; }
+    textarea { flex: 1; min-height: 42px; max-height: 120px; resize: vertical; border: 1px solid var(--border); border-radius: 10px; background: var(--input); color: var(--text); padding: 9px 10px; font: inherit; }
+    button { border: 0; border-radius: 10px; padding: 0 16px; min-height: 42px; background: var(--accent); color: white; font: inherit; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.secondary { background: var(--panel); color: var(--text); border: 1px solid var(--border); font-weight: 500; }
+    button.icon-button { width: 42px; flex: 0 0 auto; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+    .icon-button svg, .file-copy svg { width: 18px; height: 18px; flex: 0 0 auto; }
+    button.ghost { min-height: 32px; padding: 0 10px; background: transparent; color: var(--muted); font-weight: 500; }
+    button.small { min-height: 32px; padding: 0 12px; font-size: 12px; }
+    .composer-actions { display: flex; gap: 6px; }
+    .hint { color: var(--muted); font-size: 11px; padding: 0 14px 8px; background: var(--panel); }
+    .hidden { display: none !important; }
+    .picker { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(2, 6, 23, .55); }
+    .picker-card { width: min(92vw, 520px); max-height: 82vh; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
+    .picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    .picker-head h2 { margin: 0; font-size: 14px; }
+    .picker-path { padding: 8px 14px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; border-bottom: 1px solid var(--border); }
+    .picker-list { flex: 1; min-height: 100px; overflow-y: auto; padding: 6px; }
+    .picker-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 0 9px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-weight: 500; text-align: left; }
+    .picker-row:hover { background: var(--bubble); }
+    .picker-row .entry-meta { color: var(--muted); font-size: 11px; flex: 0 0 auto; }
+    .picker-empty { color: var(--muted); font-size: 12px; padding: 18px 10px; text-align: center; }
+    .picker-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
+    @media (max-width: 480px) {
+      .message { max-width: 94%; }
+      header { padding: 10px; }
+      .messages { padding: 10px; }
+      form { padding: 10px; gap: 6px; flex-wrap: wrap; }
+      textarea { flex-basis: 100%; }
+      .composer-actions { margin-left: auto; }
+      button { padding: 0 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1 class="title">公共聊天室</h1>
+      <div class="who" id="who">等待宿主初始化...</div>
+    </div>
+  </header>
+  <div class="status" id="status" role="status"></div>
+  <main class="messages" id="messages" aria-live="polite"></main>
+  <div class="hint" id="hint"></div>
+  <form id="form">
+    <textarea id="text" maxlength="500" placeholder="输入消息，最多 500 字…" disabled></textarea>
+    <div class="composer-actions">
+      <button id="file-button" type="button" class="secondary icon-button" aria-label="分享文件" title="分享文件" disabled></button>
+      <button id="send" type="submit" disabled>发送</button>
+    </div>
+  </form>
+  <div id="picker" class="picker hidden" role="dialog" aria-modal="true" aria-label="选择网盘文件">
+    <div class="picker-card">
+      <div class="picker-head">
+        <h2 id="picker-title">选择网盘文件</h2>
+        <button id="picker-close" type="button" class="ghost">关闭</button>
+      </div>
+      <div id="picker-path" class="picker-path">根目录</div>
+      <div id="picker-list" class="picker-list"></div>
+      <div class="picker-foot">
+        <button id="picker-confirm" type="button" class="small hidden">复制到当前目录</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var token = '';
+      var currentUser = null;
+      var messages = [];
+      var seen = new Set();
+      var lastTime = 0;
+      var polling = false;
+      var sending = false;
+      var copyingId = 0;
+      var authError = '';
+      var maxAttachmentBytes = 0;
+      var pickerMode = null;
+      var pickerMessageId = null;
+      var pickerPath = '';
+      var statusEl = document.getElementById('status');
+      var whoEl = document.getElementById('who');
+      var listEl = document.getElementById('messages');
+      var form = document.getElementById('form');
+      var input = document.getElementById('text');
+      var sendButton = document.getElementById('send');
+      var fileButton = document.getElementById('file-button');
+      var hint = document.getElementById('hint');
+      var pickerEl = document.getElementById('picker');
+      var pickerTitle = document.getElementById('picker-title');
+      var pickerPathEl = document.getElementById('picker-path');
+      var pickerList = document.getElementById('picker-list');
+      var pickerConfirm = document.getElementById('picker-confirm');
+      var pickerClose = document.getElementById('picker-close');
+      var emptyEl = null;
+
+      function formatBytes(bytes) {
+        var value = Number(bytes) || 0;
+        if (value >= 1024 * 1024 * 1024) return (value / 1024 / 1024 / 1024).toFixed(1) + ' GB';
+        if (value >= 1024 * 1024) return (value / 1024 / 1024).toFixed(1) + ' MB';
+        if (value >= 1024) return (value / 1024).toFixed(1) + ' KB';
+        return value + ' B';
+      }
+      function createSvgIcon(kind) {
+        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.setAttribute('aria-hidden', 'true');
+        var paths = kind === 'folder'
+          ? ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z']
+          : ['M12 3v12', 'm7 10 5 5 5-5', 'M5 21h14'];
+        paths.forEach(function (d) {
+          var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', d);
+          svg.appendChild(path);
+        });
+        return svg;
+      }
+      function setStatus(message, isError) {
+        statusEl.textContent = message || '';
+        statusEl.className = 'status' + (isError ? ' error' : '');
+      }
+      function updateControls() {
+        var ready = Boolean(token && currentUser && !authError);
+        input.disabled = !ready;
+        sendButton.disabled = !ready || sending;
+        fileButton.disabled = !ready || sending;
+        whoEl.textContent = currentUser ? ('当前用户：' + currentUser.username) : '请先登录 CloudBox 后再使用聊天室';
+        updateHint();
+      }
+      function updateHint() {
+        var ready = Boolean(token && currentUser && !authError);
+        if (!ready) { hint.textContent = ''; return; }
+        hint.textContent = '公开聊天室 · 所有人可见 · 消息仅按纯文本显示' +
+          (maxAttachmentBytes > 0 ? ' · 支持从个人网盘分享文件（单个上限 ' + formatBytes(maxAttachmentBytes) + '）' : '');
+      }
+      function setAuthError(message) {
+        authError = message || '';
+        updateControls();
+        if (authError) setStatus(authError, true);
+      }
+      function updateCopyButtons() {
+        var buttons = listEl.querySelectorAll('button[data-copy-id]');
+        for (var i = 0; i < buttons.length; i += 1) {
+          buttons[i].disabled = copyingId === Number(buttons[i].dataset.copyId);
+        }
+      }
+      function createFileCard(message) {
+        var card = document.createElement('div');
+        card.className = 'file-card';
+        var info = document.createElement('div');
+        info.className = 'file-info';
+        var fileName = document.createElement('div');
+        fileName.className = 'file-name';
+        fileName.textContent = String(message.file.name || '未命名文件');
+        var fileMeta = document.createElement('div');
+        fileMeta.className = 'file-meta';
+        fileMeta.textContent = formatBytes(message.file.size);
+        info.appendChild(fileName);
+        info.appendChild(fileMeta);
+        var copyButton = document.createElement('button');
+        copyButton.type = 'button';
+        copyButton.className = 'file-copy';
+        copyButton.dataset.copyId = String(message.id);
+        copyButton.title = '复制到我的网盘';
+        copyButton.setAttribute('aria-label', '复制到我的网盘');
+        copyButton.appendChild(createSvgIcon('download'));
+        copyButton.addEventListener('click', function () { openPicker('target', message.id); });
+        card.appendChild(info);
+        card.appendChild(copyButton);
+        return card;
+      }
+      function addMessage(message) {
+        if (!message || seen.has(message.id)) return;
+        seen.add(message.id);
+        messages.push(message);
+        if (typeof message.time === 'number' && message.time > lastTime) lastTime = message.time;
+        if (messages.length > 200) messages = messages.slice(-200);
+        render();
+      }
+      function render() {
+        if (emptyEl) { emptyEl.remove(); emptyEl = null; }
+        // Only add new DOM nodes; every value goes through textContent, never innerHTML.
+        var existing = new Set(Array.from(listEl.children).map(function (node) { return node.dataset.id; }));
+        for (var i = 0; i < messages.length; i += 1) {
+          var message = messages[i];
+          if (existing.has(String(message.id))) continue;
+          var item = document.createElement('div');
+          item.className = 'message' + (currentUser && message.userId === currentUser.id ? ' mine' : '');
+          item.dataset.id = String(message.id);
+          var meta = document.createElement('div');
+          meta.className = 'meta';
+          var name = document.createElement('span');
+          name.className = 'name';
+          name.textContent = String(message.username || '未知用户');
+          var time = document.createElement('span');
+          time.textContent = new Date(message.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          meta.appendChild(name);
+          meta.appendChild(time);
+          var body = document.createElement('div');
+          body.className = 'body';
+          body.textContent = String(message.text || '');
+          item.appendChild(meta);
+          if (message.text) item.appendChild(body);
+          if (message.file && typeof message.file === 'object') item.appendChild(createFileCard(message));
+          listEl.appendChild(item);
+        }
+        updateCopyButtons();
+        if (messages.length === 0 && !emptyEl) {
+          emptyEl = document.createElement('div');
+          emptyEl.className = 'empty';
+          emptyEl.textContent = '还没有消息，来打个招呼吧。';
+          listEl.appendChild(emptyEl);
+        }
+        listEl.scrollTop = listEl.scrollHeight;
+      }
+      async function request(path, options) {
+        var headers = Object.assign({}, options && options.headers ? options.headers : {});
+        if (token) headers['x-auth-token'] = token;
+        var response = await fetch(path, Object.assign({}, options || {}, { headers: headers, credentials: 'omit' }));
+        var data = await response.json().catch(function () { return {}; });
+        if (!response.ok) {
+          var error = new Error(data.message || ('请求失败（HTTP ' + response.status + '）'));
+          error.status = response.status;
+          error.code = data.code;
+          throw error;
+        }
+        return data;
+      }
+      async function poll() {
+        if (polling || !token || authError) return;
+        polling = true;
+        try {
+          var path = '/api/plugins/chat-room/messages' + (lastTime > 0 ? '?since=' + encodeURIComponent(lastTime) : '');
+          var rows = await request(path);
+          if (Array.isArray(rows)) rows.forEach(addMessage);
+          if (rows && rows.length === 0 && messages.length === 0) render();
+          setStatus('');
+        } catch (cause) {
+          if (cause.status === 401) setAuthError('请先登录 CloudBox 后再使用聊天室');
+          else setStatus(cause.message || '消息加载失败', true);
+        } finally {
+          polling = false;
+        }
+      }
+      async function sendPayload(payload) {
+        if (sending || !token || !currentUser || authError) return false;
+        sending = true;
+        updateControls();
+        try {
+          var message = await request('/api/plugins/chat-room/send', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          addMessage(message);
+          input.value = '';
+          setStatus('');
+          return true;
+        } catch (cause) {
+          if (cause.status === 401) setAuthError('请先登录 CloudBox 后再使用聊天室');
+          else setStatus(cause.message || '发送失败', true);
+          return false;
+        } finally {
+          sending = false;
+          updateControls();
+          input.focus();
+        }
+      }
+      async function copyFileTo(messageId, targetDir) {
+        if (copyingId !== 0) return false;
+        copyingId = messageId;
+        updateCopyButtons();
+        setStatus('正在复制文件…');
+        try {
+          var result = await request('/api/plugins/chat-room/copy', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ messageId: messageId, targetDir: targetDir }),
+          });
+          var target = result && result.entry && result.entry.path ? result.entry.path : '目标目录';
+          setStatus('已复制到「' + target + '」');
+          return true;
+        } catch (cause) {
+          if (cause.status === 401) setAuthError('请先登录 CloudBox 后再使用聊天室');
+          else setStatus(cause.message || '复制文件失败', true);
+          return false;
+        } finally {
+          copyingId = 0;
+          updateCopyButtons();
+        }
+      }
+      function closePicker() {
+        pickerEl.classList.add('hidden');
+        pickerMode = null;
+        pickerMessageId = null;
+        pickerList.textContent = '';
+      }
+      async function loadPicker(dir) {
+        pickerList.textContent = '正在读取目录…';
+        try {
+          var data = await request('/api/plugins/chat-room/files?path=' + encodeURIComponent(dir || ''));
+          pickerPath = data.path || '';
+          pickerPathEl.textContent = pickerPath === '' ? '根目录' : pickerPath;
+          renderPicker(data);
+        } catch (cause) {
+          if (cause.status === 401) { setAuthError('请先登录 CloudBox 后再使用聊天室'); closePicker(); }
+          else { pickerList.textContent = ''; var p = document.createElement('div'); p.className = 'picker-empty'; p.textContent = cause.message || '读取目录失败'; pickerList.appendChild(p); }
+        }
+      }
+      function addPickerRow(label, meta, onClick, disabled) {
+        var row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'picker-row';
+        var name = document.createElement('span');
+        name.textContent = label;
+        row.appendChild(name);
+        if (meta) {
+          var extra = document.createElement('span');
+          extra.className = 'entry-meta';
+          extra.textContent = meta;
+          row.appendChild(extra);
+        }
+        row.disabled = Boolean(disabled);
+        row.addEventListener('click', onClick);
+        pickerList.appendChild(row);
+      }
+      function renderPicker(data) {
+        pickerList.textContent = '';
+        if (data.parent !== null && data.parent !== undefined) {
+          addPickerRow('⬆ 上一级目录', '', function () { void loadPicker(data.parent); }, false);
+        }
+        var entries = Array.isArray(data.entries) ? data.entries.slice() : [];
+        entries.sort(function (a, b) {
+          if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
+          return String(a.name).localeCompare(String(b.name), 'zh-CN');
+        });
+        entries.forEach(function (entry) {
+          if (entry.type === 'dir') {
+            addPickerRow('📁 ' + entry.name, '', function () { void loadPicker(entry.path); }, false);
+          } else if (pickerMode === 'source') {
+            addPickerRow('📄 ' + entry.name, formatBytes(entry.size), function () {
+              var path = entry.path;
+              closePicker();
+              void sendPayload({ text: input.value, filePath: path });
+            }, false);
+          }
+        });
+        if (pickerList.children.length === 0) {
+          var empty = document.createElement('div');
+          empty.className = 'picker-empty';
+          empty.textContent = pickerMode === 'source' ? '这个目录里没有可分享的文件' : '这个目录里没有子目录，可直接复制到当前目录';
+          pickerList.appendChild(empty);
+        }
+      }
+      function openPicker(mode, messageId) {
+        if (!token || !currentUser || authError) return;
+        pickerMode = mode;
+        pickerMessageId = messageId || null;
+        pickerTitle.textContent = mode === 'source' ? '选择要分享的网盘文件' : '选择复制到的网盘目录';
+        pickerConfirm.classList.toggle('hidden', mode !== 'target');
+        pickerEl.classList.remove('hidden');
+        void loadPicker('');
+      }
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        await sendPayload({ text: input.value });
+      });
+      fileButton.addEventListener('click', function () { openPicker('source', null); });
+      pickerClose.addEventListener('click', closePicker);
+      pickerEl.addEventListener('click', function (event) { if (event.target === pickerEl) closePicker(); });
+      pickerConfirm.addEventListener('click', async function () {
+        if (pickerMode !== 'target' || pickerMessageId === null) return;
+        var id = pickerMessageId;
+        var dir = pickerPath;
+        var ok = await copyFileTo(id, dir);
+        if (ok) closePicker();
+      });
+      input.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault();
+          form.requestSubmit();
+        }
+      });
+      window.addEventListener('message', async function (event) {
+        if (event.source !== window.parent) return;
+        var data = event.data || {};
+        if (data.type !== 'cloudbox:init') return;
+        token = typeof data.token === 'string' ? data.token : '';
+        currentUser = data.user && Number.isSafeInteger(data.user.id) ? { id: data.user.id, username: String(data.user.username || '') } : null;
+        authError = '';
+        if (!token || !currentUser) {
+          setAuthError('请先登录 CloudBox 后再使用聊天室');
+          return;
+        }
+        updateControls();
+        if (!currentUser.username) {
+          try { currentUser = await request('/api/plugins/chat-room/me'); } catch (cause) { if (cause.status === 401) { setAuthError('请先登录 CloudBox 后再使用聊天室'); return; } }
+          updateControls();
+        }
+        try {
+          var cfg = await request('/api/plugins/chat-room/config');
+          maxAttachmentBytes = Number(cfg.maxAttachmentBytes) || 0;
+        } catch (cause) { /* config is optional for older host versions */ }
+        updateControls();
+        await poll();
+      });
+      fileButton.appendChild(createSvgIcon('folder'));
+      updateControls();
+      window.setInterval(poll, 2000);
+    })();
+  </script>
+</body>
+</html>

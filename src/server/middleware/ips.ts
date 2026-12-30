@@ -121,6 +121,17 @@ function shouldSkip(req: Request): boolean {
   );
 }
 
+/**
+ * AI chat bodies contain arbitrary assistant Markdown/code. The generic SQLi
+ * comment rule matches Markdown horizontal rules (`---`) and code snippets,
+ * so scan the route metadata but never treat the conversation body as an
+ * attack payload. The AI route still has auth, rate limits and tool
+ * confirmations.
+ */
+function shouldSkipBody(req: Request): boolean {
+  return req.path === '/api/ai/chat';
+}
+
 function decodeOnce(value: string): string {
   try {
     return decodeURIComponent(value);
@@ -151,10 +162,12 @@ export function createIpsMiddleware(services: CoreServices): RequestHandler {
     }
     const candidates: unknown[] = [req.url, req.path, decodeOnce(req.path), req.headers['user-agent']];
     for (const value of Object.values(req.query)) candidates.push(value);
-    if (req.body !== undefined && typeof req.body !== 'string') {
-      candidates.push(req.body);
-    } else if (typeof req.body === 'string') {
-      candidates.push(req.body);
+    if (!shouldSkipBody(req)) {
+      if (req.body !== undefined && typeof req.body !== 'string') {
+        candidates.push(req.body);
+      } else if (typeof req.body === 'string') {
+        candidates.push(req.body);
+      }
     }
 
     let hit: { rule: IpsRule; payload: string } | null = null;

@@ -38,13 +38,37 @@ import { ShareService } from './services/shareService.ts';
 import { SettingsService, type SettingKey } from './services/settingsService.ts';
 import { SecurityPolicyService } from './services/securityPolicyService.ts';
 import { TaskService } from './services/taskService.ts';
+import { TrafficService } from './services/trafficService.ts';
+import { TrafficRepository } from './db/repositories/trafficRepo.ts';
 import type { RequestContext } from './services/fileService.ts';
 import { toPublicUser, toSessionUser } from './types/models.ts';
 import { UpdateService } from './services/updateService.ts';
+import { WebdavService } from './services/webdavService.ts';
+import { AdminPersonalizationService } from './services/admin/adminPersonalizationService.ts';
 import { SecretBox } from './security/secretBox.ts';
+import { getTrafficSnapshot } from './services/trafficLive.ts';
+import type { AdminPersonalizationKind, AdminPersonalizationUpdate } from '../shared/ipcTypes.ts';
+
+const PLUGIN_APPEARANCE_UPDATE_KEYS = new Set([
+  'enabled',
+  'accentColor',
+  'accentColorDark',
+  'accentColorLight',
+  'accentColorAuto',
+  'opacity',
+  'opacitySecondary',
+  'uiColorDark',
+  'uiColorLight',
+  'uiColorAuto',
+  'gradients',
+  'maskEnabled',
+  'maskOpacity',
+  'maskBlur',
+]);
 
 export interface CoreServices {
   db: Db;
+  dataDir: string;
   users: UserRepository;
   quotas: QuotaRepository;
   sessions: SessionRepository;
@@ -57,8 +81,10 @@ export interface CoreServices {
   files: FileService;
   shares: ShareService;
   guestLinks: GuestLinkService;
+  webdav: WebdavService;
   registration: RegistrationService;
   tasks: TaskService;
+  traffic: TrafficService;
   scan: ScanService;
   extraction: ExtractionService;
   compression: CompressionService;
@@ -93,6 +119,8 @@ export interface CreateCoreServicesOptions {
   secretLegacyPath?: string;
   aiClient?: AiChatClient;
   mailTransport?: MailTransport;
+  /** Enable the Windows typeperf disk sampler (production services only). */
+  diskMetrics?: boolean;
 }
 
 /**
@@ -113,7 +141,16 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
   const events = new EventBus();
   const securityPolicy = new SecurityPolicyService(db, settings, now);
   securityPolicy.onBan = (ban) => events.emit('security.banned', { ...ban });
-  const tasks = new TaskService({ now, storeFile: path.join(storageRoot, '.tasks.json') });
+  const tasks = new TaskService({
+    now,
+    storeFile: path.join(storageRoot, '.tasks.json'),
+    ttlMs: () => settings.getLowLevel().taskRetentionHours * 60 * 60 * 1_000,
+  });
+  const traffic = new TrafficService({
+    repo: new TrafficRepository(db),
+    now,
+    diskMetrics: options.diskMetrics === true,
+  });
   const pluginRoot = options.pluginRoot ?? path.join(storageRoot, '.plugins');
   const plugins = new PluginService({
     plugins: new PluginRepository(db),
@@ -145,6 +182,7 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     now,
   });
   const guestLinks = new GuestLinkService({ users, settings, storageRoot, now });
+  const webdav = new WebdavService({ users, settings, storageRoot, now });
   const registration = new RegistrationService({
     db,
     users,
@@ -176,7 +214,6 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     now,
   });
   const compression = new CompressionService({
-    files,
     storageRoot,
     settings,
     tasks,
@@ -196,6 +233,7 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     dataDir,
     aria2Binary: options.aria2Binary,
     aria2NextBinary: options.aria2NextBinary,
+    traffic,
   });
   const announcements = new AnnouncementService({ repo: new AnnouncementRepository(db), users, now });
   const secrets = new SecretBox(
@@ -238,6 +276,7 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
   });
 
   const pluginCtx = (): RequestContext => ({ ip: null, userAgent: 'cloudbox-plugin', requestId: `plugin-${Date.now()}` });
+  const appearance = new AdminPersonalizationService({ dataDir, settings, audit, events });
 
   plugins.setHost({
     getSystemStats: () => ({
@@ -248,6 +287,62 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
       uptimeSeconds: Math.round(process.uptime()),
       platform: process.platform,
     }),
+    getSystemOverview: (date) => {
+      const trafficHistory = traffic.getTrafficRateHistory();
+      const resourceHistory = traffic.getResourceHistory();
+      const latestTraffic = trafficHistory.at(-1);
+      const snapshot = getTrafficSnapshot();
+      return {
+        generatedAt: now?.() ?? Date.now(),
+        traffic: {
+          current: {
+            uploadedBytesPerSecond: latestTraffic?.uploadedBytesPerSecond ?? 0,
+            downloadedBytesPerSecond: latestTraffic?.downloadedBytesPerSecond ?? 0,
+          },
+          sinceStart: {
+            uploadedBytes: snapshot.uploadedBytes,
+            downloadedBytes: snapshot.downloadedBytes,
+          },
+          history: trafficHistory,
+        },
+        daily: traffic.getDaily(date),
+        resources: {
+          current: resourceHistory.at(-1) ?? null,
+          history: resourceHistory,
+        },
+      };
+    },
+    getAppearance: () => appearance.getPublic(),
+    updateAppearance: (pluginName, input) => {
+      if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+        throw new Error('外观更新参数必须是对象');
+      }
+      for (const key of Object.keys(input as Record<string, unknown>)) {
+        if (!PLUGIN_APPEARANCE_UPDATE_KEYS.has(key)) {
+          throw new Error(`不允许通过 appearance.update 修改字段：${key}`);
+        }
+      }
+      const updateInput = { ...(input as AdminPersonalizationUpdate) };
+      if (updateInput.opacity === undefined) updateInput.opacity = appearance.get().opacity;
+      appearance.update(updateInput, null, pluginName);
+      return appearance.getPublic();
+    },
+    applyAppearancePreset: (pluginName) => {
+      appearance.applyPreset(null, pluginName);
+      return appearance.getPublic();
+    },
+    resetAppearance: (pluginName) => {
+      appearance.reset(null, pluginName);
+      return appearance.getPublic();
+    },
+    importAppearanceAsset: (pluginName, kind, fileName, bytes) => {
+      appearance.importAsset(kind as AdminPersonalizationKind, fileName, bytes, null, pluginName);
+      return appearance.getPublic();
+    },
+    removeAppearanceAsset: (pluginName, kind) => {
+      appearance.removeAsset(kind as AdminPersonalizationKind, null, pluginName);
+      return appearance.getPublic();
+    },
     getBannedList: () => securityPolicy.listActive().map((ban) => ({ ...ban })),
     getSetting: (key) => settings.get(key as SettingKey),
     setSetting: (key, value) => {
@@ -302,6 +397,40 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
       const created = await shares.create(toSessionUser(user), filePath, 3_600, pluginCtx());
       return { token: created.token, url: `/api/public/s/${created.token}`, expiresAt: created.expiresAt };
     },
+    filePreparePreview: async (userId, filePath) => {
+      const user = users.findById(userId); if (user === null) throw new Error('用户不存在');
+      if (!settings.get('allow_user_preview_video')) throw new Error('管理员已关闭视频在线预览');
+      const target = await files.inspectFile(toSessionUser(user), filePath, pluginCtx(), 'file.preview');
+      return { absolutePath: target.absolutePath, name: target.name, size: target.size };
+    },
+    fileInspect: async (userId, filePath) => {
+      const user = users.findById(userId);
+      if (user === null) throw new Error('用户不存在');
+      const target = await files.inspectFile(toSessionUser(user), filePath, pluginCtx(), 'file.chat-attachment');
+      return {
+        path: target.relativePath,
+        name: target.name,
+        size: target.size,
+        modifiedAt: target.modifiedAt,
+      };
+    },
+    fileCopyShared: async (sourceUserId, sourcePath, targetUserId, targetDir, targetName, maxBytes) => {
+      const source = users.findById(sourceUserId);
+      if (source === null) throw new Error('源用户不存在');
+      const target = users.findById(targetUserId);
+      if (target === null || target.status !== 'active') throw new Error('目标用户不存在或已停用');
+      return files.copySharedFile(
+        toSessionUser(source),
+        sourcePath,
+        toSessionUser(target),
+        targetDir,
+        targetName,
+        maxBytes,
+        pluginCtx(),
+      );
+    },
+    trafficReport: (uploadedBytes, downloadedBytes, internalUploadedBytes, internalDownloadedBytes) =>
+      traffic.reportPluginTraffic(uploadedBytes, downloadedBytes, internalUploadedBytes, internalDownloadedBytes),
     downloadList: (userId) => {
       const rows = userId === undefined
         ? tasks.listAll(100).filter((task) => task.type === 'download')
@@ -331,6 +460,7 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
 
   return {
     db,
+    dataDir,
     users,
     quotas,
     sessions,
@@ -343,8 +473,10 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     files,
     shares,
     guestLinks,
+    webdav,
     registration,
     tasks,
+    traffic,
     scan,
     extraction,
     compression,

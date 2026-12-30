@@ -12,6 +12,25 @@ interface SettingDefinitions {
   'server.bind': { schema: z.ZodType<string>; fallback: string };
   'server.autoStart': { schema: z.ZodType<boolean>; fallback: boolean };
   'adminWeb.intranetOnly': { schema: z.ZodType<boolean>; fallback: boolean };
+  'adminPersonalization.accentColor': { schema: z.ZodType<string>; fallback: string };
+  'adminPersonalization.accentColorDark': { schema: z.ZodType<string>; fallback: string };
+  'adminPersonalization.accentColorLight': { schema: z.ZodType<string>; fallback: string };
+  'adminPersonalization.accentColorAuto': { schema: z.ZodType<boolean>; fallback: boolean };
+  'adminPersonalization.gradients.auto': { schema: z.ZodType<boolean>; fallback: boolean };
+  'adminPersonalization.gradients.colorDark': { schema: z.ZodType<string>; fallback: string };
+  'adminPersonalization.gradients.colorLight': { schema: z.ZodType<string>; fallback: string };
+  'adminPersonalization.enabled': { schema: z.ZodType<boolean>; fallback: boolean };
+  'adminPersonalization.opacity': { schema: z.ZodType<number>; fallback: number };
+  'adminPersonalization.opacitySecondary': { schema: z.ZodType<number>; fallback: number };
+  'adminPersonalization.uiColorDark': { schema: z.ZodType<string>; fallback: string };
+  'adminPersonalization.uiColorLight': { schema: z.ZodType<string>; fallback: string };
+  'adminPersonalization.uiColorAuto': { schema: z.ZodType<boolean>; fallback: boolean };
+  'adminPersonalization.maskEnabled': { schema: z.ZodType<boolean>; fallback: boolean };
+  'adminPersonalization.maskOpacity': { schema: z.ZodType<number>; fallback: number };
+  'adminPersonalization.maskBlur': { schema: z.ZodType<number>; fallback: number };
+  'adminPersonalization.backgroundDark': { schema: z.ZodType<string>; fallback: string };
+  'adminPersonalization.backgroundLight': { schema: z.ZodType<string>; fallback: string };
+  'adminPersonalization.font': { schema: z.ZodType<string>; fallback: string };
   'system.updateRepo': { schema: z.ZodType<string>; fallback: string };
   'startup.autoStart': { schema: z.ZodType<boolean>; fallback: boolean };
   'startup.startInTray': { schema: z.ZodType<boolean>; fallback: boolean };
@@ -91,6 +110,8 @@ interface SettingDefinitions {
   allow_user_direct_share: { schema: z.ZodType<boolean>; fallback: boolean };
   allow_user_archive_preview: { schema: z.ZodType<boolean>; fallback: boolean };
   allow_guest_mode: { schema: z.ZodType<boolean>; fallback: boolean };
+  allow_user_webdav: { schema: z.ZodType<boolean>; fallback: boolean };
+  allow_user_certificate: { schema: z.ZodType<boolean>; fallback: boolean };
   'user.defaultQuotaBytes': { schema: z.ZodType<number>; fallback: number };
   'scan.enabled': { schema: z.ZodType<boolean>; fallback: boolean };
   'scan.mode': { schema: z.ZodType<'api' | 'local'>; fallback: 'api' | 'local' };
@@ -108,6 +129,8 @@ interface SettingDefinitions {
   'hosting.mode': { schema: z.ZodType<'auto' | 'public'>; fallback: 'auto' | 'public' };
   'guest.addressMode': { schema: z.ZodType<'auto' | 'public'>; fallback: 'auto' | 'public' };
   'guest.base_url': { schema: z.ZodType<string>; fallback: string };
+  'webdav.addressMode': { schema: z.ZodType<'auto' | 'public'>; fallback: 'auto' | 'public' };
+  'webdav.base_url': { schema: z.ZodType<string>; fallback: string };
   'share.addressMode': { schema: z.ZodType<'auto' | 'public'>; fallback: 'auto' | 'public' };
   'share.base_url': { schema: z.ZodType<string>; fallback: string };
   'hosting.base_url': { schema: z.ZodType<string>; fallback: string };
@@ -196,6 +219,25 @@ const DEFINITIONS: SettingDefinitions = {
   allow_public_registration: { schema: z.boolean(), fallback: false },
   'network.trustProxy': { schema: z.boolean(), fallback: false },
   'network.baseDomain': { schema: z.string().max(255), fallback: '' },
+    'adminPersonalization.accentColor': { schema: z.string().max(16), fallback: '' },
+    'adminPersonalization.accentColorDark': { schema: z.string().max(16), fallback: '' },
+    'adminPersonalization.accentColorLight': { schema: z.string().max(16), fallback: '' },
+    'adminPersonalization.accentColorAuto': { schema: z.boolean(), fallback: false },
+    'adminPersonalization.gradients.auto': { schema: z.boolean(), fallback: false },
+    'adminPersonalization.gradients.colorDark': { schema: z.string().max(16), fallback: '' },
+    'adminPersonalization.gradients.colorLight': { schema: z.string().max(16), fallback: '' },
+    'adminPersonalization.enabled': { schema: z.boolean(), fallback: true },
+  'adminPersonalization.opacity': { schema: z.number().min(0.4).max(1), fallback: 1 },
+  'adminPersonalization.opacitySecondary': { schema: z.number().min(0.4).max(1), fallback: 1 },
+  'adminPersonalization.uiColorDark': { schema: z.string().max(16), fallback: '' },
+  'adminPersonalization.uiColorLight': { schema: z.string().max(16), fallback: '' },
+  'adminPersonalization.uiColorAuto': { schema: z.boolean(), fallback: false },
+  'adminPersonalization.maskEnabled': { schema: z.boolean(), fallback: false },
+  'adminPersonalization.maskOpacity': { schema: z.number().min(0).max(1), fallback: 0.35 },
+  'adminPersonalization.maskBlur': { schema: z.number().min(0).max(40), fallback: 8 },
+  'adminPersonalization.backgroundDark': { schema: z.string().max(4000), fallback: '' },
+  'adminPersonalization.backgroundLight': { schema: z.string().max(4000), fallback: '' },
+  'adminPersonalization.font': { schema: z.string().max(4000), fallback: '' },
   allow_user_preview_image: { schema: z.boolean(), fallback: true },
   allow_user_preview_video: { schema: z.boolean(), fallback: true },
   allow_user_preview_pdf: { schema: z.boolean(), fallback: true },
@@ -213,6 +255,8 @@ const DEFINITIONS: SettingDefinitions = {
   allow_user_direct_share: { schema: z.boolean(), fallback: true },
   allow_user_archive_preview: { schema: z.boolean(), fallback: true },
   allow_guest_mode: { schema: z.boolean(), fallback: false },
+  allow_user_webdav: { schema: z.boolean(), fallback: false },
+  allow_user_certificate: { schema: z.boolean(), fallback: true },
   'user.defaultQuotaBytes': { schema: z.number().int().min(0).max(1024 ** 5), fallback: 5 * 1024 ** 3 },
   'scan.enabled': { schema: z.boolean(), fallback: false },
   'scan.mode': { schema: z.enum(['api', 'local']), fallback: 'local' },
@@ -230,6 +274,8 @@ const DEFINITIONS: SettingDefinitions = {
   'hosting.mode': { schema: z.enum(['auto', 'public']), fallback: 'auto' },
   'guest.addressMode': { schema: z.enum(['auto', 'public']), fallback: 'auto' },
   'guest.base_url': { schema: z.string().max(500), fallback: '' },
+  'webdav.addressMode': { schema: z.enum(['auto', 'public']), fallback: 'auto' },
+  'webdav.base_url': { schema: z.string().max(500), fallback: '' },
   'share.addressMode': { schema: z.enum(['auto', 'public']), fallback: 'auto' },
   'share.base_url': { schema: z.string().max(500), fallback: '' },
   'hosting.base_url': { schema: z.string().max(500), fallback: '' },

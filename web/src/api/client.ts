@@ -63,6 +63,8 @@ export interface PublicSettings {
     allow_user_direct_share: boolean;
     allow_user_archive_preview: boolean;
     allow_guest_mode: boolean;
+    allow_user_webdav: boolean;
+    allow_user_certificate: boolean;
   };
   scan_enabled: boolean;
   upload_queue_concurrency: number;
@@ -72,6 +74,40 @@ export interface PublicSettings {
   hosting_mode: 'auto' | 'public';
   guest_address_mode: 'auto' | 'public';
   hosting_base_url: string;
+}
+
+export interface PublicPersonalizationAsset {
+  name: string;
+  mimeType: string;
+  size: number;
+  updatedAt: number;
+  url: string;
+}
+
+export interface GradientSettings {
+  auto: boolean;
+  colorDark: string;
+  colorLight: string;
+}
+
+export interface PublicPersonalization {
+  enabled: boolean;
+  accentColor: string;
+  accentColorDark: string;
+  accentColorLight: string;
+  accentColorAuto: boolean;
+  opacity: number;
+  opacitySecondary: number;
+  uiColorDark: string;
+  uiColorLight: string;
+  uiColorAuto: boolean;
+  gradients: GradientSettings;
+  maskEnabled: boolean;
+  maskOpacity: number;
+  maskBlur: number;
+  backgroundDark: PublicPersonalizationAsset | null;
+  backgroundLight: PublicPersonalizationAsset | null;
+  font: PublicPersonalizationAsset | null;
 }
 
 export type AnnouncementCategory = 'critical' | 'warning' | 'info';
@@ -103,6 +139,15 @@ export interface GuestLinkView {
 export interface GuestStatus {
   enabled: boolean;
   link: GuestLinkView | null;
+}
+
+export interface WebdavStatus {
+  available: boolean;
+  enabled: boolean;
+  username: string;
+  token: string | null;
+  expiresAt: number | null;
+  url: string;
 }
 
 export interface GuestPublicInfo {
@@ -357,6 +402,10 @@ export const api = {
     return request<PublicSettings>('/api/public/settings');
   },
 
+  async publicPersonalization(): Promise<PublicPersonalization> {
+    return request<PublicPersonalization>('/api/public/personalization');
+  },
+
   async register(username: string, password: string): Promise<PublicUser> {
     const result = await request<{ user: PublicUser }>('/api/auth/register', {
       method: 'POST',
@@ -495,6 +544,21 @@ export const api = {
 
   revokeGuestLink(): Promise<void> {
     return request<void>('/api/guest/link', { method: 'DELETE' });
+  },
+  webdavStatus(): Promise<WebdavStatus> {
+    return request<WebdavStatus>('/api/webdav/status');
+  },
+  enableWebdav(): Promise<WebdavStatus> {
+    return request<WebdavStatus>('/api/webdav/enable', { method: 'POST' });
+  },
+  disableWebdav(): Promise<WebdavStatus> {
+    return request<WebdavStatus>('/api/webdav/disable', { method: 'POST' });
+  },
+  resetWebdavToken(): Promise<WebdavStatus> {
+    return request<WebdavStatus>('/api/webdav/token', { method: 'POST' });
+  },
+  deleteWebdav(): Promise<WebdavStatus> {
+    return request<WebdavStatus>('/api/webdav', { method: 'DELETE' });
   },
 
   /** 访客公开接口（不需要登录，cb_guest Cookie 认证） */

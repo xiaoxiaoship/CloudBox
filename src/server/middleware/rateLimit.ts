@@ -28,21 +28,6 @@ interface LoginBucket {
 }
 
 const loginBuckets = new Map<string, LoginBucket>();
-let loginSettings: {
-  enabled: boolean;
-  limit: number | (() => number);
-  windowMs: number | (() => number);
-  lockMs: number | (() => number);
-} = {
-  enabled: true,
-  limit: 30,
-  windowMs: 15 * 60_000,
-  lockMs: 15 * 60_000,
-};
-
-function resolve(value: number | (() => number)): number {
-  return typeof value === 'function' ? value() : value;
-}
 
 export function listLimitedIps(now = Date.now()): LimitedIp[] {
   for (const [ip, entry] of limitedIps) {
@@ -127,10 +112,6 @@ export interface RateLimiters {
 export function createRateLimiters(options: {
   onAlert?: (info: RateLimitAlertInfo) => void;
   registerLimit?: () => number;
-  securityEnabled?: boolean;
-  loginLimit?: number | (() => number);
-  loginWindowMs?: number | (() => number);
-  loginLockMs?: number | (() => number);
   limits?: {
     api?: number;
     upload?: number;
@@ -144,13 +125,6 @@ export function createRateLimiters(options: {
   dynamicLimits?: () => { api?: number; upload?: number; shares?: number; shareDownload?: number; guest?: number; extract?: number; compress?: number; scan?: number };
 } = {}): RateLimiters {
   onRateLimitAlert = options.onAlert;
-  const securityEnabled = options.securityEnabled !== false;
-  loginSettings = {
-    enabled: securityEnabled,
-    limit: options.loginLimit ?? 30,
-    windowMs: options.loginWindowMs ?? 15 * 60_000,
-    lockMs: options.loginLockMs ?? options.loginWindowMs ?? 15 * 60_000,
-  };
 
   // Legacy per-IP login limiting is retired in favor of security.policy.
   // Keep the middleware shape so existing route wiring remains harmless.

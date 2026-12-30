@@ -97,7 +97,29 @@ const ctx = {
     set(key, value) { const config = readConfig(); config[key] = value; writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`, 'utf8'); },
   },
   schedule(expression, handler) { if (typeof expression !== 'string' || typeof handler !== 'function') throw new Error('schedule 参数不合法'); cronJobs.push({ expression, handler }); },
-  system: { getStats: () => callHost('system.getStats') },
+  system: {
+    getStats: () => callHost('system.getStats'),
+    getOverview: (input) => callHost('system.getOverview', input),
+  },
+  appearance: {
+    get: () => callHost('appearance.get'),
+    update: (input) => callHost('appearance.update', input),
+    applyPreset: () => callHost('appearance.applyPreset'),
+    reset: () => callHost('appearance.reset'),
+    importAsset: (kind, fileName, bytes) => {
+      let content;
+      if (bytes instanceof Uint8Array) {
+        content = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      } else if (bytes instanceof ArrayBuffer) {
+        content = Buffer.from(bytes);
+      } else {
+        throw new Error('appearance.importAsset 的 bytes 必须是 Uint8Array、Buffer 或 ArrayBuffer');
+      }
+      if (content.length === 0) throw new Error('素材内容不能为空');
+      return callHost('appearance.importAsset', kind, fileName, content.toString('base64'));
+    },
+    removeAsset: (kind) => callHost('appearance.removeAsset', kind),
+  },
   security: { getBannedList: () => callHost('security.getBannedList') },
   settings: {
     get: (key) => callHost('settings.get', key),
@@ -114,6 +136,20 @@ const ctx = {
     write: (userId, filePath, content) => callHost('file.write', userId, filePath, content),
     list: (userId, dir) => callHost('file.list', userId, dir),
     getUrl: (userId, filePath) => callHost('file.getUrl', userId, filePath),
+    preparePreview: (userId, filePath) => callHost('file.preparePreview', userId, filePath),
+    inspect: (userId, filePath) => callHost('file.inspect', userId, filePath),
+    copyShared: (input) => callHost(
+      'file.copyShared',
+      input.sourceUserId,
+      input.sourcePath,
+      input.targetUserId,
+      input.targetDir,
+      input.targetName,
+      input.maxBytes,
+    ),
+  },
+  traffic: {
+    report: (input) => callHost('traffic.report', input),
   },
   download: {
     list: (userId) => callHost('download.list', userId),
@@ -136,7 +172,10 @@ const ctx = {
     },
     injectPrompt(promptText) { return callHost('ai.injectPrompt', promptText); },
   },
-  ui: { registerComponent(component) { return callHost('ui.register', component); } },
+  ui: {
+    registerComponent(component) { return callHost('ui.register', component); },
+    resolveToken(token) { return callHost('ui.resolveToken', token); },
+  },
 
   createRouter,
   registerRouter(prefix, router) {

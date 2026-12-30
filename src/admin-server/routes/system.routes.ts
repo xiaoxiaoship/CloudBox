@@ -67,6 +67,18 @@ export function createAdminSystemRouter(
     res.status(204).end();
   });
 
+  router.get('/traffic', (req, res) => {
+    try {
+      const date = typeof req.query.date === 'string' ? req.query.date : undefined;
+      res.json(services.traffic.getDaily(date));
+    } catch (error) {
+      res.status(400).json({
+        code: 'INVALID_DATE',
+        message: error instanceof Error ? error.message : '日期不合法',
+      });
+    }
+  });
+
   router.get('/check-update', async (_req, res) => {
     res.json(updateManager ? await updateManager.check() : await services.update.check(version, 'server'));
   });

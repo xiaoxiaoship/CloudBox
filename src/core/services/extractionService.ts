@@ -20,9 +20,6 @@ import type { TaskService } from './taskService.ts';
 import { extractionGate } from '../../server/concurrency.ts';
 
 export const ARCHIVE_EXTENSIONS = ['.zip', '.7z', '.rar', '.tar.gz', '.tgz'];
-export const MAX_EXTRACT_FILES = 10_000;
-export const MAX_EXTRACT_TOTAL_BYTES = 50 * 1024 ** 3;
-export const SEVEN_ZIP_TIMEOUT_MS = 5 * 60_000;
 
 export function isArchiveName(name: string): boolean {
   const lower = name.toLowerCase();

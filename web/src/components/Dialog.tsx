@@ -9,7 +9,8 @@ interface DialogShellProps {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
-  width?: 'md' | 'lg';
+  width?: 'md' | 'lg' | 'xl';
+  scrollable?: boolean;
 }
 
 export function DialogShell({ title, description, onClose, children, footer, width = 'md' }: DialogShellProps) {
@@ -18,7 +19,7 @@ export function DialogShell({ title, description, onClose, children, footer, wid
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4 dark:bg-slate-950/70"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-[2px] sm:p-4 dark:bg-neutral-950/70"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -27,7 +28,7 @@ export function DialogShell({ title, description, onClose, children, footer, wid
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`w-full ${width === 'lg' ? 'max-w-3xl' : 'max-w-md'} rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6 dark:bg-slate-900 dark:ring-1 dark:ring-slate-800`}
+        className={`user-secondary-surface max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-6 dark:bg-neutral-900 dark:ring-1 dark:ring-slate-800 ${width === 'xl' ? 'max-w-6xl' : width === 'lg' ? 'max-w-3xl' : 'max-w-md'}`}
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
@@ -39,7 +40,7 @@ export function DialogShell({ title, description, onClose, children, footer, wid
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+            className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-neutral-800 dark:hover:text-slate-300"
             aria-label="关闭"
           >
             <XIcon className="h-5 w-5" />
@@ -96,7 +97,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onClose}
             disabled={pending}
-            className="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-neutral-800"
           >
             取消
           </button>
@@ -189,7 +190,7 @@ export function PromptDialog({
             type="button"
             onClick={onClose}
             disabled={pending}
-            className="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-neutral-800"
           >
             取消
           </button>
@@ -219,7 +220,7 @@ export function PromptDialog({
           onChange={(event) => setValue(event.target.value)}
           placeholder={placeholder}
           maxLength={255}
-          className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:ring-indigo-950/60"
+          className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-neutral-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:ring-indigo-950/60"
         />
         {error ? <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">{error}</p> : null}
       </form>

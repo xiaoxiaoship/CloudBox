@@ -104,6 +104,27 @@ CloudBox 管理端
 - 上传：服务器发出的流量。
 - 下载：服务器接收的流量。
 - 曲线每秒刷新，用于判断当前是否有传输。
+- 曲线数据由服务端每秒采样并临时保存在内存中，保留最近约 2 分钟；刷新、重新打开管理端或切换页面不会从头生成，服务重启后清空。
+- 统计口径包含用户 Web/WebDAV 的 HTTP 请求和响应正文、aria2 离线下载与做种增量，以及插件通过 `ctx.traffic.report` 上报的流量；实时流速按插件上报的总量计入，不区分主程序/插件。
+- 曲线左侧纵轴显示当前窗口的最大流速及分段刻度；底部累计值表示“自上次启动服务以来”的累计，服务重启后归零。
+
+### 每日流量
+
+- 位于实时流量下方，可按日期切换查看当天 24 小时柱状图，默认显示今天。
+- 数据由服务端 SQLite 表 `traffic_hourly` 持久化，按小时保存；服务重启不会丢失。
+- 图表底部显示当日流量中“内网网段”和“公网网段”的合计；主程序 HTTP 按请求 `req.ip` 分类，离线下载器默认归入公网；插件通过 `ctx.traffic.report` 的可选 `internalUploadedBytes` / `internalDownloadedBytes` 上报内网部分，未提供时默认归入公网。
+- 当日流量每 5 秒自动刷新，刷新时不会显示 Loading；历史日期只在切换日期时加载。
+- 底部显示累计上传/下载量，右侧“详细信息”打开弹窗，可查看当日和累计的内网/公网、来自插件流量、分享流量、frp 流量。内网/公网并排显示两个数值：白色来自主程序，灰色来自插件汇报，底部附颜色说明。分享流量包含直链分享、访客和 WebDAV 访问流量；分享流量和 frp 是独立维度，可能与内网/公网流量重叠；累计值按当前保留的每日流量行计算。
+- 历史数据在来源分类迁移之前默认归入公网；迁移后的新流量按实际来源分类。
+- 升级前已经持久化的每日流量行没有插件来源字段，无法回溯拆分，仍计入主程序；从本次迁移后的新上报开始单独统计插件流量。
+- 每日流量使用 `clearResourceCache()` 清理入口，保留期由“底层安全控制 → 每日流量保留天数（0=永久）”配置；默认永久保留，只有设置大于 0 天才按天数删除过期小时桶。审计日志另有“底层安全控制 → 审计日志保留天数（0=永久）”，默认 30 天，且仍受 `maxLogSizeMB` 大小上限裁剪；流量图与任务队列的 `taskRetentionHours`（默认 48 小时）无关。
+
+### CPU / RAM / 磁盘使用情况
+
+- 位于每日流量下方，CPU、RAM、磁盘读写速率、磁盘活动时间四个图表按两行两列排列，整体宽度与每日流量图一致。
+- 服务端每秒采样一次，页面显示最近 30 秒；服务器内存保留最近 1 分钟，仅保留在内存中，服务重启后清空。
+- 显示当前 CPU 使用率、RAM 已用/总量、磁盘读/写速率和 `% Disk Time` 活动时间。
+- Windows 磁盘指标由服务端常驻 `typeperf` 读取 `PhysicalDisk(_Total)` 的读/写字节每秒及 `% Disk Time`；非 Windows 环境磁盘值为 0。
 
 ### 本地 Web 服务
 
@@ -175,6 +196,7 @@ CloudBox 管理端
 - 监听端口。
 - 启动/停止/重启。
 - 定时启停（如设置工作时间段）。
+- 定时开关切换后立即保存；定时任务只在进入或离开设定时间窗口时自动启停在线模式，窗口内手动切换的在线状态不会被自动覆盖。
 - 自动启动/托盘相关选项在桌面版设置中。
 
 ### 4.2 TLS 证书
@@ -440,7 +462,9 @@ CloudBox Admin
 
 ### 1. Dashboard
 
-- Real-time server upload/download traffic.
+- Real-time server upload/download traffic (HTTP request/response bodies including WebDAV, aria2 download/seed deltas, and plugin-reported traffic), sampled every second with a left-side rate axis; the cumulative total is since the latest service start.
+- Daily traffic chart below real-time traffic: date switching, 24 hourly buckets persisted in SQLite, and a footer splitting today's traffic into private-network and public-network bytes. Downloader/plugin-reported traffic without a client IP is classified as public. Traffic retention is configured by the low-level security setting `trafficRetentionDays` (default 0 = keep forever); when greater than 0, `clearResourceCache()` removes rows older than that many days. Audit log retention is configured separately by `auditRetentionDays` (default 30; 0 = keep forever) and is still subject to the `maxLogSizeMB` size cap.
+- CPU / RAM usage cards below daily traffic: side-by-side 30-second charts from 1-second server-side samples; the server keeps a 1-minute in-memory window.
 - User Web online switch and port.
 - Local and LAN access URLs.
 - Online clients, normal users, used/quota, data directory.
@@ -461,7 +485,7 @@ CloudBox Admin
 
 ### 4. Network
 
-- **Local Web service**: online switch, port, start/stop/restart, schedule.
+- **Local Web service**: online switch, port, start/stop/restart, schedule. Toggling the schedule saves immediately; the scheduler only acts at time-window transitions, so a manual online/offline change inside a window is not overridden.
 - **TLS**: import certificate/key, inspect validity, private CA, mTLS, client certificate.
 - **Access URLs and QR**: LAN URLs and QR generation.
 - **DDNS**: Aliyun/Tencent/Cloudflare/Huawei Cloud, credentials, domain, IPv4/IPv6, TTL, start/stop/restart, logs, online-mode sync.
