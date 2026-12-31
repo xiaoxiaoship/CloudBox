@@ -2,7 +2,7 @@
 
 CloudBox 是一个运行在 Windows 本机/服务器上的私有网盘与文件管理服务。文件保存在自己的电脑或服务器上，局域网用户通过浏览器访问；需要公网访问时可配置 frp。
 
-当前版本：**1.1.0**
+当前版本：**1.1.1**
 
 CloudBox 提供两种运行形态，二者共用同一套用户、文件、安全策略和数据库，但管理入口与部署方式不同。
 
@@ -89,6 +89,7 @@ CloudBox 提供两种运行形态，二者共用同一套用户、文件、安�
 - ClamAV 本地扫描或 VirusTotal API。
 - 可选 AI 文件助手。
 - 插件系统：独立子进程、manifest、HTTP 路由、事件、私有 storage、Web 主题、自定义预览、Web 接管、管理页面。
+- 官方插件 `ssh-gateway`：管理员预置 SSH 目标，登录用户使用 Web 交互终端，远端程序使用独立 Bearer Token 执行受控命令。
 - GitHub Releases 更新检查，只提示不静默覆盖。
 - SQLite 在线备份；GUI 和 Web 均支持数据/网盘/插件目录迁移；Web 备份直接下载到浏览器设备。
 - 中文 / English 双语界面。
@@ -117,17 +118,21 @@ CloudBox 提供两种运行形态，二者共用同一套用户、文件、安�
 
 | 产物 | 用途 |
 |---|---|
-| `CloudBox-Setup-1.0.9-x64.exe` | 桌面版安装包（NSIS） |
-| `CloudBox-Portable-1.0.9-x64.exe` | 桌面版便携包 |
+| `CloudBox-Setup-1.1.1-x64.exe` | 桌面版安装包（NSIS） |
+| `CloudBox-Portable-1.1.1-x64.exe` | 桌面版便携包 |
+| `CloudBox-Server-1.1.1-x64.exe` | Windows Server 服务安装包 |
+| `CloudBox-Server-Portable-1.1.1-x64.zip` | Windows Server 便携包 |
+| `ssh-gateway-1.0.0.zip` | SSH 网关插件 |
 
-Server 安装包使用 `installer/` 下的脚本单独构建，不包含在本次桌面发布资产中。
+以上产物与 `SHA256SUMS-v1.1.1.txt` 一并提供；旧版本目录保留。
 
 ### 示例插件
 
-v1.0.9 Release 同时提供两个可下载示例插件：
+Release 同时提供以下可下载插件：
 
 | 插件 | 用途 | 安装位置 |
 |---|---|---|
+| `ssh-gateway-1.0.0.zip` | 管理员预置 SSH 目标，提供 Web 交互终端与受控 `/exec` API | CloudBox 插件管理页导入 |
 | `astrbot-bridge-1.0.0.zip` | CloudBox 端桥接插件，提供 Token 保护的 `/status`、`/bans`、`/settings`、`/frp` | CloudBox 插件管理页导入 |
 | `astrbot_plugin_cloudbox-1.0.0.zip` | AstrBot 端 Python 插件，提供 `/cb_*` 指令和 4 个 LLM Tools | AstrBot 插件管理页导入 |
 
@@ -141,6 +146,7 @@ v1.0.9 Release 同时提供两个可下载示例插件：
 源码位置：
 
 ```text
+plugins/ssh-gateway/
 resources/plugins/astrbot-bridge/
 artifacts/astrbot_plugin/
 ```
@@ -226,6 +232,7 @@ npm run e2e:electron
 - [清理机制](docs/CLEANUP_MECHANISMS.md)
 - [运行时进程清理](docs/RUNTIME_PROCESS_CLEANUP.md)
 - [v1.1.0 发布说明](docs/RELEASE_NOTES-v1.1.0.md)
+- [v1.1.1 发布说明](docs/RELEASE_NOTES-v1.1.1.md)
 - [v1.0.9 发布说明](docs/RELEASE_NOTES-v1.0.9.md)
 - [第三方组件声明](THIRD_PARTY_NOTICES.md)
 - [开发与交接指南](docs/HANDOVER.md)
@@ -315,7 +322,7 @@ CloudBox 的运行不依赖 DSH。DSH 是本项目开发阶段使用的开源智
 
 CloudBox is a private network drive and file management service for Windows. Files stay on your own computer or server; LAN users access them through a browser, and frp can be configured for public access.
 
-Current version: **1.0.9**
+Current version: **1.1.1**
 
 CloudBox has two runtime forms. They share the same users, files, security policy and SQLite database, but differ in management entry point and deployment.
 
@@ -395,6 +402,7 @@ CloudBox has two runtime forms. They share the same users, files, security polic
 - ClamAV local scan or VirusTotal API.
 - Optional AI assistant.
 - Plugins: isolated child process, manifest, HTTP routes, events, private storage, Web theme, custom preview, Web takeover and admin page.
+- Official `ssh-gateway` plugin: administrator-defined SSH targets, Web interactive terminals, and controlled remote command execution through independent Bearer tokens.
 - GitHub Releases update check without silent replacement.
 - SQLite online backup; GUI and Web directory migration; Web browser download.
 - Chinese / English UI.
@@ -487,6 +495,7 @@ npm run e2e:electron
 - [Cleanup mechanisms](docs/CLEANUP_MECHANISMS.md)
 - [Runtime process cleanup](docs/RUNTIME_PROCESS_CLEANUP.md)
 - [v1.1.0 release notes](docs/RELEASE_NOTES-v1.1.0.md)
+- [v1.1.1 release notes](docs/RELEASE_NOTES-v1.1.1.md)
 - [v1.0.9 release notes](docs/RELEASE_NOTES-v1.0.9.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)
 - [Development and handover guide](docs/HANDOVER.md)

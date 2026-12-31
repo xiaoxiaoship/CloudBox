@@ -19,6 +19,7 @@ export interface LowLevelSecurity {
   maxTextPreviewBytes: number;
   maxConcurrentExtractions: number;
   maxConcurrentScans: number;
+  maxScanFolderFiles: number;
   maxConcurrentHeavyPreviews: number;
   maxConcurrentPreviewsPerUser: number;
   maxLogSizeMB: number;
@@ -76,6 +77,10 @@ export interface LowLevelSecurity {
   adminInitTokenTtlHours: number;
   onlineWindowSeconds: number;
   taskRetentionHours: number;
+  hardwareAlertCpuPercent: number;
+  hardwareAlertMemoryPercent: number;
+  hardwareAlertDiskPercent: number;
+  hardwareAlertDurationSeconds: number;
   proxyTimeoutMs: number;
   frpHealthTimeoutSeconds: number;
   frpHealthIntervalSeconds: number;
@@ -107,6 +112,7 @@ export const DEFAULT_LOW_LEVEL_SECURITY: LowLevelSecurity = {
   maxTextPreviewBytes: 512 * 1024,
   maxConcurrentExtractions: 10,
   maxConcurrentScans: 10,
+  maxScanFolderFiles: 5_000,
   maxConcurrentHeavyPreviews: 10,
   maxConcurrentPreviewsPerUser: 10,
   maxLogSizeMB: 100,
@@ -164,6 +170,10 @@ export const DEFAULT_LOW_LEVEL_SECURITY: LowLevelSecurity = {
   adminInitTokenTtlHours: 24,
   onlineWindowSeconds: 300,
   taskRetentionHours: 48,
+  hardwareAlertCpuPercent: 90,
+  hardwareAlertMemoryPercent: 90,
+  hardwareAlertDiskPercent: 90,
+  hardwareAlertDurationSeconds: 300,
   proxyTimeoutMs: 3_000,
   frpHealthTimeoutSeconds: 3,
   frpHealthIntervalSeconds: 10,
@@ -199,7 +209,7 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
     'extractRateLimit', 'compressRateLimit', 'scanRateLimit', 'registrationLimit', 'maxFileBytes', 'maxAvatarBytes',
     'maxAdminBackgroundBytes', 'maxAdminFontBytes',
     'maxListEntries', 'maxBatchPaths', 'maxTransferPaths', 'maxTextPreviewBytes', 'maxConcurrentExtractions',
-    'maxConcurrentScans', 'maxConcurrentHeavyPreviews', 'maxConcurrentPreviewsPerUser', 'maxLogSizeMB', 'clamavMaxBytes', 'clamavTimeoutSeconds', 'uploadQueueConcurrency',
+    'maxConcurrentScans', 'maxScanFolderFiles', 'maxConcurrentHeavyPreviews', 'maxConcurrentPreviewsPerUser', 'maxLogSizeMB', 'clamavMaxBytes', 'clamavTimeoutSeconds', 'uploadQueueConcurrency',
     'uploadDrainBytes', 'shareMaxSeconds', 'extractMaxFiles', 'extractTotalBytes',
     'extractEntryBytes', 'extractCompressionRatio',
     'extractTimeoutSeconds', 'pluginPackageBytes', 'pluginPackageEntries',
@@ -212,6 +222,8 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
     'trafficRetentionDays', 'auditRetentionDays',
     'sessionTtlHours', 'adminSessionTtlHours', 'adminInitTokenTtlHours', 'onlineWindowSeconds',
     'taskRetentionHours',
+    'hardwareAlertCpuPercent', 'hardwareAlertMemoryPercent', 'hardwareAlertDiskPercent',
+    'hardwareAlertDurationSeconds',
     'proxyTimeoutMs', 'frpHealthTimeoutSeconds', 'frpHealthIntervalSeconds',
     'headersTimeoutMs', 'requestTimeoutMs', 'pluginStartTimeoutMs', 'pluginRequestTimeoutMs',
   ];
@@ -273,6 +285,11 @@ export function clampLowLevelSecurity(input: Partial<LowLevelSecurity>): LowLeve
     ['auditRetentionDays', 0, 36500],
     ['maxConcurrentHeavyPreviews', 1, 1_000],
     ['maxConcurrentPreviewsPerUser', 1, 1_000],
+    ['maxScanFolderFiles', 1, 100_000],
+    ['hardwareAlertCpuPercent', 1, 100],
+    ['hardwareAlertMemoryPercent', 1, 100],
+    ['hardwareAlertDiskPercent', 1, 100],
+    ['hardwareAlertDurationSeconds', 10, 86_400],
     ['maxBatchPaths', 1, 10_000],
     ['maxTransferPaths', 1, 10_000],
     ['maxLogSizeMB', 1, 100_000],

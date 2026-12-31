@@ -6,7 +6,12 @@ import { afterEach, describe, it } from 'node:test';
 import { closeDatabase, openDatabase, type Db } from '../../src/core/db/connection.ts';
 import { migrate } from '../../src/core/db/migrator.ts';
 import { TrafficRepository } from '../../src/core/db/repositories/trafficRepo.ts';
-import { TrafficService, isInternalAddress, localHourStart } from '../../src/core/services/trafficService.ts';
+import {
+  averageCpuFrequencyMHz,
+  TrafficService,
+  isInternalAddress,
+  localHourStart,
+} from '../../src/core/services/trafficService.ts';
 import { clearResourceCache } from '../../src/core/services/cacheCleanupService.ts';
 import { parseTypeperfLine } from '../../src/core/services/diskMetrics.ts';
 import { getTrafficSnapshot, resetTraffic } from '../../src/core/services/trafficLive.ts';
@@ -239,6 +244,7 @@ describe('persistent daily traffic', () => {
     assert.equal(traffic.at(-1)?.uploadedBytesPerSecond, 100);
     assert.equal(service.getResourceHistory().length, 2);
     assert.ok(service.getResourceHistory().at(-1)?.memoryTotalBytes);
+    assert.equal(typeof service.getResourceHistory().at(-1)?.cpuFrequencyMHz, 'number');
     for (let i = 0; i < 130; i += 1) {
       now += 1_000;
       service.sampleRuntime();
@@ -248,6 +254,13 @@ describe('persistent daily traffic', () => {
     service.resetTrafficRateHistory();
     assert.equal(service.getTrafficRateHistory().length, 1);
     resetTraffic();
+  });
+
+  it('averages valid CPU core speeds and treats unknown values as unavailable', () => {
+    assert.equal(averageCpuFrequencyMHz([]), 0);
+    assert.equal(averageCpuFrequencyMHz([{ speed: 0 }, { speed: Number.NaN }, { speed: -1 }]), 0);
+    assert.equal(averageCpuFrequencyMHz([{ speed: 0 }, { speed: 3400 }, { speed: 3600 }]), 3500);
+    assert.equal(averageCpuFrequencyMHz([{ speed: 3401.24 }, { speed: 3600 }]), 3500.6);
   });
 
   it('parses typeperf disk read/write/activity CSV samples', () => {

@@ -13,6 +13,7 @@ import type { LocalScanner, VirusTotalClient } from '../../src/core/services/sca
 import type { AiChatClient } from '../../src/core/services/aiService.ts';
 import type { MailTransport } from '../../src/core/services/mailService.ts';
 import { createApp } from '../../src/server/app.ts';
+import { attachPluginWebSockets } from '../../src/server/pluginWebSockets.ts';
 
 export const TEST_PASSWORD = 'Passw0rd!';
 
@@ -141,6 +142,7 @@ export async function createTestServer(
     webDist?: string | null;
     pluginChildScript?: string;
     pluginExecPath?: string;
+    pluginEnv?: NodeJS.ProcessEnv;
     aiClient?: AiChatClient;
     secretPath?: string;
     mailTransport?: MailTransport;
@@ -177,6 +179,7 @@ export async function createTestServer(
     pluginChildScript:
       options.pluginChildScript ?? path.resolve('src/plugin-runtime/child.cjs'),
     pluginExecPath: options.pluginExecPath ?? process.execPath,
+    pluginEnv: options.pluginEnv,
     aiClient: options.aiClient,
     secretPath: options.secretPath ?? path.join(dataDir, 'ai-secret.key'),
     mailTransport: options.mailTransport,
@@ -215,6 +218,7 @@ export async function createTestServer(
   });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
+  const pluginWebSockets = attachPluginWebSockets(server, services);
   const { port } = server.address() as AddressInfo;
 
   const baseUrl = `http://127.0.0.1:${port}`;
@@ -250,6 +254,7 @@ export async function createTestServer(
     tempDir,
     addUser,
     close: async () => {
+      pluginWebSockets.close();
       await services.plugins.stopAll().catch(() => {});
       server.closeAllConnections?.();
       server.close();

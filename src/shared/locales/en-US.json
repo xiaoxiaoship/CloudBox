@@ -67,7 +67,7 @@
     "helperAdminCreate": "Accounts are created by the administrator on the desktop app. Contact the administrator to reset a forgotten password.",
     "clickRegister": "Register",
     "certHint": "💡 Security warning on first visit? Download and install the root certificate.",
-    "webFooter": "CloudBox · Local multi-user drive · Files stay on this machine",
+    "webFooter": "CloudBox · Local multi-user drive",
     "loginFailed": "Sign-in failed. Try again later.",
     "enterCredentials": "Enter your username and password",
     "registerSuccess": "Registration successful. Please sign in."
@@ -96,7 +96,7 @@
     "modified": "Modified",
     "actions": "Actions",
     "storage": "Storage",
-    "footer": "Signed in as {{username}} · Files stay on this CloudBox server",
+    "footer": "Signed in as {{username}}",
     "targetDir": "Target folder: {{path}}",
     "createIn": "Will be created under “{{path}}”",
     "folderName": "Folder name",
@@ -526,6 +526,7 @@
       "security-alert": "Security alert",
       "security-restriction-triggered": "Security restriction triggered",
       "local-resource-alert": "Local resource alert",
+      "local-resource-alert-hint": "When enabled, a local resource alert email with device hardware details is sent when CPU, memory or disk activity stays above its threshold; adjust thresholds and duration in Low-level security → Hardware alerts.",
       "system-error": "System error",
       "save-email-settings": "Save email settings",
       "send-test-email": "Send test email",
@@ -592,6 +593,7 @@
   },
   "header": {
     "myDrive": "My Drive",
+    "restrictedAccess": "Restricted access",
     "aiSettings": "AI settings",
     "hostingSettings": "Site hosting settings",
     "changeUsername": "Change username",
@@ -608,7 +610,8 @@
   "userSettings": {
     "myShares": "My direct shares",
     "shareCount": "{{count}} items",
-    "noShares": "No direct shares yet"
+    "noShares": "No direct shares yet",
+    "securityModeReadOnly": "Security mode is enabled: you can view enabled user features, but account details and feature settings cannot be modified."
   },
   "share": {
     "title": "Share link",

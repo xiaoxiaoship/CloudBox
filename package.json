@@ -1,6 +1,6 @@
 {
   "name": "cloudbox",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "CloudBox - local multi-user network drive (Electron + Express + SQLite)",
   "author": "CloudBox",
@@ -41,6 +41,7 @@
     "e2e:electron:network": "node scripts/e2e-electron-network.ts",
     "e2e:electron:directories": "node scripts/e2e-electron-directories.ts",
     "e2e:electron:plugins": "node scripts/e2e-electron-plugins.ts",
+    "e2e:ssh-gateway": "node scripts/e2e-ssh-gateway.ts",
     "dist:win": "npm run build:web && npm run build:desktop && node scripts/patch-nsis-uninstaller.mjs && electron-builder --win"
   },
   "dependencies": {
@@ -73,6 +74,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^17.1.13",
+    "ws": "^8.23.4",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
@@ -88,6 +90,8 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/ssh2": "^1.15.6",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.2.1",
     "electron": "^45.2.3",
     "electron-builder": "^26.18.0",
@@ -95,6 +99,7 @@
     "jszip": "^3.10.2",
     "playwright-core": "^1.65.0",
     "selfsigned": "^5.5.0",
+    "ssh2": "^2.0.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.3.6"

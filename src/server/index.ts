@@ -1,11 +1,13 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
+import { createServer } from 'node:http';
 import { closeDatabase, openDatabase } from '../core/db/connection.ts';
 import { migrate } from '../core/db/migrator.ts';
 import { createCoreServices } from '../core/container.ts';
 import { logger, setLogLevel } from '../shared/logger.ts';
 import { getAppVersion } from '../shared/version.ts';
 import { createApp } from './app.ts';
+import { attachPluginWebSockets } from './pluginWebSockets.ts';
 import { loadServerConfig } from './config.ts';
 import { formatHostForUrl } from '../main/serverController.ts';
 
@@ -38,7 +40,9 @@ function bootstrap(): void {
 
   const app = createApp({ services, version: getAppVersion() });
 
-  const server = app.listen(config.port, config.bind, () => {
+  const server = createServer(app);
+  const pluginWebSockets = attachPluginWebSockets(server, services);
+  server.listen(config.port, config.bind, () => {
     const host = config.bind === '0.0.0.0' || config.bind === '::' ? 'localhost' : formatHostForUrl(config.bind);
     logger.info(`CloudBox 已启动：http://${host}:${config.port}/health`);
   });
@@ -69,6 +73,7 @@ function bootstrap(): void {
     }, 5_000);
     forceTimer.unref();
 
+    pluginWebSockets.close();
     server.close((closeError) => {
       if (closeError) {
         logger.error('关闭 HTTP 服务时出错', { message: closeError.message });

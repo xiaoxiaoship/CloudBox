@@ -64,7 +64,7 @@ export function Header() {
             CloudBox
           </span>
           <span className="ml-1 hidden rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-neutral-800 dark:text-slate-400 sm:inline">
-            {t('header.myDrive')}
+            {t(securityMode ? 'header.restrictedAccess' : 'header.myDrive')}
           </span>
         </div>
 

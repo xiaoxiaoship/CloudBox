@@ -1689,6 +1689,7 @@ export function SettingsPage({
           <label className="flex items-center gap-2"><input type="checkbox" checked={mail.events.resourceAlert} onChange={(e) => setMail((c) => ({ ...c, events: { ...c.events, resourceAlert: e.target.checked } }))} className="accent-indigo-500" />{t('admin.settings.local-resource-alert')}</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={mail.events.systemError} onChange={(e) => setMail((c) => ({ ...c, events: { ...c.events, systemError: e.target.checked } }))} className="accent-indigo-500" />{t('admin.settings.system-error')}</label>
         </div>
+        <p className="mt-2 text-[11px] text-slate-500">{t('admin.settings.local-resource-alert-hint')}</p>
         <div className="mt-4 flex gap-2">
           <button type="button" onClick={() => void saveMail()} disabled={mailPending} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{mailPending ? t('admin.settings.saving') : t('admin.settings.save-email-settings')}</button>
           <button type="button" onClick={() => void testMail()} className="rounded-xl border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-neutral-800">{t('admin.settings.send-test-email')}</button>

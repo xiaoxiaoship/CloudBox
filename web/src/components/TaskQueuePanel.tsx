@@ -20,7 +20,7 @@ function taskName(task: BackgroundTask): string {
   if (task.type === 'compress') return String(payload.archiveName ?? '压缩任务');
   if (task.type === 'extract') return String(payload.filePath ?? '解压任务').split('/').pop() ?? '解压任务';
   if (task.type === 'download') return String(payload.displayName ?? payload.name ?? '离线下载');
-  return String(payload.path ?? '查杀任务').split('/').pop() ?? '查杀任务';
+  return String(payload.path ?? '查杀任务').split('/').pop() || '查杀任务';
 }
 
 function progressOf(task: BackgroundTask, localProgress?: number): number {

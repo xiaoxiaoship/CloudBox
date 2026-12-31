@@ -317,6 +317,9 @@ export function createApp(options: CreateAppOptions): Express {
     const relative = Array.isArray(splat) ? splat.join('/') : (splat ?? '');
     const target = services.plugins.getUiAsset(name, relative === '' ? 'index.html' : relative);
     if (target === null) { res.status(404).end(); return; }
+    // Plugin UIs run in a sandboxed (opaque-origin) iframe, so their local
+    // scripts/styles are cross-origin even though they share the CloudBox URL.
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     // Plugin roots may live under a dot-directory (for example .plugins in
     // tests or portable installs); sendFile rejects dotfile path segments by
     // default even though this is an explicitly resolved plugin asset.
@@ -332,6 +335,7 @@ export function createApp(options: CreateAppOptions): Express {
       res.status(404).json({ code: 'PLUGIN_ASSET_NOT_FOUND', message: '插件资源不存在' });
       return;
     }
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.type(path.extname(target)).send(readFileSync(target));
   });
 

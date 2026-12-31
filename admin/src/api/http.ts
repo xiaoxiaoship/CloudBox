@@ -401,6 +401,26 @@ export function createHttpAdminApi(): AdminApi {
         method: 'POST',
         body: JSON.stringify(input.config),
       })),
+      adminRequest: (input) => resultOf(async () => {
+        const method = input.method.toUpperCase();
+        const headers: Record<string, string> = { 'content-type': 'application/json' };
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+          const csrf = readCookie('admin_csrf');
+          if (csrf) headers['x-csrf-token'] = csrf;
+        }
+        const response = await fetch(`/api/admin/plugins/${input.name}/proxy${input.path}`, {
+          method,
+          credentials: 'same-origin',
+          headers,
+          body: method === 'GET' || method === 'HEAD' ? undefined : JSON.stringify(input.body ?? null),
+        });
+        const text = await response.text();
+        let body: unknown = null;
+        if (text) {
+          try { body = JSON.parse(text); } catch { body = { message: text }; }
+        }
+        return { status: response.status, body };
+      }),
     },
   };
 }

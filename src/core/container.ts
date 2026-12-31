@@ -115,6 +115,8 @@ export interface CreateCoreServicesOptions {
   pluginRoot?: string;
   pluginChildScript?: string;
   pluginExecPath?: string;
+  /** Extra variables passed only to plugin child processes (never inherit the host env). */
+  pluginEnv?: NodeJS.ProcessEnv;
   secretPath?: string;
   secretLegacyPath?: string;
   aiClient?: AiChatClient;
@@ -150,6 +152,8 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     repo: new TrafficRepository(db),
     now,
     diskMetrics: options.diskMetrics === true,
+    events,
+    getLowLevel: () => settings.getLowLevel(),
   });
   const pluginRoot = options.pluginRoot ?? path.join(storageRoot, '.plugins');
   const plugins = new PluginService({
@@ -161,6 +165,7 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     startTimeoutMs: settings.getLowLevel().pluginStartTimeoutMs,
     requestTimeoutMs: settings.getLowLevel().pluginRequestTimeoutMs,
     settings,
+    childEnv: options.pluginEnv,
   });
   const auth = new AuthService({ users, sessions, settings, audit, loginIps, securityPolicy, now });
   const files = new FileService({
@@ -431,6 +436,49 @@ export function createCoreServices(options: CreateCoreServicesOptions): CoreServ
     },
     trafficReport: (uploadedBytes, downloadedBytes, internalUploadedBytes, internalDownloadedBytes) =>
       traffic.reportPluginTraffic(uploadedBytes, downloadedBytes, internalUploadedBytes, internalDownloadedBytes),
+    encryptSecret: (plaintext) => secrets.encrypt(plaintext),
+    decryptSecret: (ciphertext) => {
+      if (typeof ciphertext !== 'string' || !ciphertext.startsWith('enc:v1:')) {
+        throw new Error('密文格式不合法');
+      }
+      const plaintext = secrets.decrypt(ciphertext);
+      if (plaintext === '') throw new Error('密文无法解密');
+      return plaintext;
+    },
+    recordPluginAudit: (pluginName, event) => {
+      const input = event as {
+        actorType?: 'admin' | 'user' | 'system' | 'anonymous';
+        actorId?: number | null;
+        action?: string;
+        result?: 'success' | 'denied' | 'error';
+        targetType?: string | null;
+        targetId?: string | null;
+        targetPath?: string | null;
+        ip?: string | null;
+        userAgent?: string | null;
+        requestId?: string | null;
+        detail?: unknown;
+      };
+      return audit.record({
+        actorType: input.actorType ?? 'system',
+        actorId: input.actorId ?? null,
+        action: `plugin.${pluginName}.${input.action ?? 'event'}`,
+        result: input.result ?? 'success',
+        targetType: input.targetType ?? null,
+        targetId: input.targetId ?? null,
+        targetPath: input.targetPath ?? null,
+        ip: input.ip ?? null,
+        userAgent: input.userAgent ?? null,
+        requestId: input.requestId ?? null,
+        detail: input.detail,
+      });
+    },
+    listPluginAudit: (pluginName, options) =>
+      audit.list({
+        limit: options.limit,
+        offset: options.offset,
+        actionPrefix: `plugin.${pluginName}.`,
+      }),
     downloadList: (userId) => {
       const rows = userId === undefined
         ? tasks.listAll(100).filter((task) => task.type === 'download')

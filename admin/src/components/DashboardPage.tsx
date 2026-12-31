@@ -15,6 +15,7 @@ import {
   UsersIcon,
 } from './Icons.tsx';
 import { formatBytes, formatDate } from '../lib/format.ts';
+import { formatCpuFrequency } from '../lib/cpuFrequency.ts';
 
 const TRAFFIC_CHART_WIDTH = 760;
 const TRAFFIC_CHART_HEIGHT = 160;
@@ -659,7 +660,12 @@ function ResourceUsagePanel({ server }: { server: ServerStatus | null }) {
         <p className="mt-1 text-xs text-slate-500">{t('admin.dashboard.resourceHint')}</p>
       </div>
       <div className="mt-3 grid gap-3 md:grid-cols-2">
-        {chart('CPU', (point) => point.cpuPercent, '#38bdf8', current ? `${current.cpuPercent.toFixed(1)}%` : '-')}
+        {chart('CPU', (point) => point.cpuPercent, '#38bdf8', current ? (
+          <span className="inline-flex items-baseline gap-2">
+            <span className="text-[11px] font-medium text-slate-400">{formatCpuFrequency(current.cpuFrequencyMHz)}</span>
+            <span>{`${current.cpuPercent.toFixed(1)}%`}</span>
+          </span>
+        ) : '-')}
         {chart('RAM', (point) => point.memoryPercent, '#a78bfa', current ? `${current.memoryPercent.toFixed(1)}% (${formatBytes(current.memoryUsedBytes)} / ${formatBytes(current.memoryTotalBytes)})` : '-')}
       </div>
       <div className="mt-3 grid gap-3 md:grid-cols-2">

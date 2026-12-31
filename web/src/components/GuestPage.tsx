@@ -7,6 +7,8 @@ import {
   type GuestPublicInfo,
 } from '../api/client.ts';
 import { applyTheme, readStoredTheme, writeStoredTheme, type ThemePreference } from '../lib/theme.ts';
+import { finishUserAppearanceBoot } from '../lib/personalization.ts';
+import { useUserPersonalization } from '../lib/useUserPersonalization.ts';
 import { formatBytes, formatDate } from '../lib/format.ts';
 import { Breadcrumbs } from './Breadcrumbs.tsx';
 import { AlertIcon, CloudIcon, FileIcon, FolderIcon, RefreshIcon, Spinner } from './Icons.tsx';
@@ -66,6 +68,8 @@ export default function GuestPage({ token }: { token: string }) {
   const [listing, setListing] = useState<FileListing | null>(null);
   const [listingLoading, setListingLoading] = useState(false);
   const [theme, setTheme] = useState<ThemePreference>(() => readStoredTheme());
+  const appearanceReady = useUserPersonalization();
+  const pageGradient = phase === 'ready' ? 'user-home-gradient' : 'user-login-gradient';
 
   useEffect(() => {
     applyTheme(theme);
@@ -77,8 +81,15 @@ export default function GuestPage({ token }: { token: string }) {
   }, [theme]);
 
   useEffect(() => {
-    document.title = '访客访问 - CloudBox';
+    document.title = 'CloudBox访客访问';
   }, []);
+
+  // Wait for both the shared appearance bootstrap and the initial guest state
+  // (ready / password prompt / blocked). Without this, the static startup
+  // overlay only disappears via its 30-second safety timer.
+  useEffect(() => {
+    if (appearanceReady && phase !== 'loading') finishUserAppearanceBoot();
+  }, [appearanceReady, phase]);
 
   const changeTheme = (next: ThemePreference): void => {
     writeStoredTheme(next);
@@ -165,7 +176,7 @@ export default function GuestPage({ token }: { token: string }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-neutral-950 dark:text-slate-100">
+    <div className={`${pageGradient} min-h-screen bg-slate-50 text-slate-900 dark:bg-neutral-950 dark:text-slate-100`}>
       <header className="border-b border-slate-200 bg-white/85 backdrop-blur dark:border-slate-800 dark:bg-neutral-950/85">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
@@ -173,8 +184,8 @@ export default function GuestPage({ token }: { token: string }) {
               <CloudIcon className="h-5 w-5" />
             </div>
             <span className="truncate text-base font-semibold tracking-tight">CloudBox</span>
-            <span className="ml-1 hidden rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 sm:inline">
-              访客访问 · 只读
+            <span className="ml-1 hidden rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-neutral-800 dark:text-slate-400 sm:inline">
+              访客只读
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -296,26 +307,31 @@ export default function GuestPage({ token }: { token: string }) {
                 {listing?.entries.map((entry) => (
                   <li key={entry.path}>
                     <div className="grid grid-cols-[1fr_auto] items-center gap-2 px-4 py-2.5 text-sm transition hover:bg-slate-50 dark:hover:bg-neutral-800/60 sm:grid-cols-[1fr_6rem_9rem_4.5rem]">
-                      {entry.type === 'dir' ? (
-                        <button
-                          type="button"
-                          onClick={() => void loadFiles(entry.path)}
-                          disabled={listingLoading}
-                          className="flex min-w-0 items-center gap-2 text-left text-slate-700 transition hover:text-indigo-600 disabled:opacity-60 dark:text-slate-200 dark:hover:text-indigo-400"
-                          title={entry.name}
-                        >
-                          <FolderIcon className="h-4 w-4 shrink-0 text-amber-500" />
-                          <span className="truncate">{entry.name}</span>
-                        </button>
-                      ) : (
-                        <span className="flex min-w-0 items-center gap-2 text-slate-700 dark:text-slate-200" title={entry.name}>
-                          <FileIcon className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
-                          <span className="truncate">{entry.name}</span>
-                        </span>
-                      )}
+                      <div className="min-w-0">
+                        {entry.type === 'dir' ? (
+                          <button
+                            type="button"
+                            onClick={() => void loadFiles(entry.path)}
+                            disabled={listingLoading}
+                            className="flex min-w-0 items-center gap-2 text-left text-slate-700 transition hover:text-indigo-600 disabled:opacity-60 dark:text-slate-200 dark:hover:text-indigo-400"
+                            title={entry.name}
+                          >
+                            <FolderIcon className="h-4 w-4 shrink-0 text-amber-500" />
+                            <span className="truncate">{entry.name}</span>
+                          </button>
+                        ) : (
+                          <span className="flex min-w-0 items-center gap-2 text-slate-700 dark:text-slate-200" title={entry.name}>
+                            <FileIcon className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
+                            <span className="truncate">{entry.name}</span>
+                          </span>
+                        )}
+                        <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 sm:hidden">
+                          {entry.type === 'dir' ? '文件夹 · ' : ''}{formatBytes(entry.size ?? 0)} · {formatDate(entry.modifiedAt)}
+                        </p>
+                      </div>
 
                       <span className="hidden justify-self-end text-xs text-slate-500 dark:text-slate-400 sm:block">
-                        {entry.type === 'dir' ? '—' : formatBytes(entry.size)}
+                        {formatBytes(entry.size ?? 0)}
                       </span>
 
                       <span className="hidden justify-self-end text-xs text-slate-500 dark:text-slate-400 sm:block">

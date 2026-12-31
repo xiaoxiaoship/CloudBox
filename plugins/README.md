@@ -459,3 +459,11 @@ Plugins can read appearance from the backend with `await ctx.appearance.get()`, 
 ## Security boundary
 
 Plugins cannot modify WAF policy, security mode, bans or counters; cannot read other plugins' storage; cannot bypass `safePath`.
+
+## 参考实现：ssh-gateway
+
+`plugins/ssh-gateway` 演示了较完整的插件安全桥用法：`ctx.secrets`（宿主 SecretBox 加解密）、`ctx.audit.record/list`（本插件前缀审计）、`ctx.registerWebSocket`（一次性 ticket 与 Origin 校验的 WebSocket）、`webUiRequiresEnabled`（禁用后关闭 Web 入口）以及管理端插件 API 代理/父窗口消息桥。完整说明见 [ssh-gateway/README.md](./ssh-gateway/README.md)，通用 API 见 [docs/PLUGIN_API.md](../docs/PLUGIN_API.md) 第 18 节（中英文）。
+
+## Reference implementation: ssh-gateway
+
+`plugins/ssh-gateway` demonstrates the host security bridges: `ctx.secrets` (host SecretBox operations), `ctx.audit.record/list` (plugin-prefixed host audit), `ctx.registerWebSocket` (one-time ticket + Origin-checked WebSocket), `webUiRequiresEnabled` (block the Web entry while disabled), and the admin plugin API proxy/parent postMessage bridge. See [ssh-gateway/README.md](./ssh-gateway/README.md) and section 18 (Chinese and English) of [docs/PLUGIN_API.md](../docs/PLUGIN_API.md).

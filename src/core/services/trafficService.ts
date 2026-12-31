@@ -10,6 +10,14 @@ import { getTrafficSnapshot, recordDownloadBytes, recordUploadBytes } from './tr
 import { DiskMetricsSampler } from './diskMetrics.ts';
 import { isIP } from 'node:net';
 import os from 'node:os';
+import type { LowLevelSecurity } from '../../shared/lowLevelSecurity.ts';
+import type { EventBus } from './eventBus.ts';
+import {
+  averageResourceUsage,
+  HardwareAlertTracker,
+  HARDWARE_ALERT_AVERAGE_WINDOW_MS,
+} from './hardwareAlert.ts';
+import { getDeviceHardwareInfo } from './hardwareInfo.ts';
 
 export function localHourStart(ms: number): number {
   const date = new Date(ms);
@@ -55,6 +63,19 @@ export function isInternalAddress(ip: string | null | undefined): boolean {
   return false;
 }
 
+/** Average the per-logical-core MHz values reported by the OS; 0 means unknown. */
+export function averageCpuFrequencyMHz(cpus: ReadonlyArray<{ speed?: number }>): number {
+  let total = 0;
+  let count = 0;
+  for (const cpu of cpus) {
+    if (typeof cpu.speed === 'number' && Number.isFinite(cpu.speed) && cpu.speed > 0) {
+      total += cpu.speed;
+      count += 1;
+    }
+  }
+  return count === 0 ? 0 : Math.round((total / count) * 10) / 10;
+}
+
 /**
  * Persists application-level traffic counters in hourly SQLite buckets.
  * The in-memory live counters in trafficLive.ts remain the source for the
@@ -74,14 +95,29 @@ export class TrafficService {
   private readonly timer: NodeJS.Timeout;
   private readonly sampleTimer: NodeJS.Timeout;
   private readonly diskSampler: DiskMetricsSampler | null;
+  private readonly events: EventBus | null;
+  private readonly getLowLevel: (() => LowLevelSecurity) | null;
+  private readonly hardwareAlertTracker: HardwareAlertTracker | null;
   private trafficHistory: TrafficRatePoint[] = [];
   private resourceHistory: ResourceUsagePoint[] = [];
   private lastTrafficSample: { at: number; uploaded: number; downloaded: number };
   private lastCpuSample: { idle: number; total: number } | null = null;
 
-  constructor(options: { repo: TrafficRepository; now?: () => number; flushIntervalMs?: number; diskMetrics?: boolean }) {
+  constructor(options: {
+    repo: TrafficRepository;
+    now?: () => number;
+    flushIntervalMs?: number;
+    diskMetrics?: boolean;
+    events?: EventBus;
+    getLowLevel?: () => LowLevelSecurity;
+  }) {
     this.repo = options.repo;
     this.now = options.now ?? Date.now;
+    this.events = options.events ?? null;
+    this.getLowLevel = options.getLowLevel ?? null;
+    this.hardwareAlertTracker = this.events !== null && this.getLowLevel !== null
+      ? new HardwareAlertTracker()
+      : null;
     this.timer = setInterval(() => this.flush(), options.flushIntervalMs ?? 5_000);
     this.timer.unref?.();
     const snapshot = getTrafficSnapshot();
@@ -252,6 +288,7 @@ export class TrafficService {
     this.trimHistory(now);
     this.resourceHistory.push(this.readResourceUsage(now));
     this.trimResourceHistory(now);
+    this.emitHardwareAlerts(now);
   }
 
   /** Clear only the traffic curve (the user-facing server was restarted/reset). */
@@ -302,6 +339,7 @@ export class TrafficService {
       if (totalDelta > 0) cpuPercent = Math.min(100, Math.max(0, (1 - idleDelta / totalDelta) * 100));
     }
     this.lastCpuSample = { idle, total };
+    const cpuFrequencyMHz = averageCpuFrequencyMHz(cpus);
     const memoryTotalBytes = os.totalmem();
     const memoryUsedBytes = Math.max(0, memoryTotalBytes - os.freemem());
     const memoryPercent = memoryTotalBytes > 0 ? (memoryUsedBytes / memoryTotalBytes) * 100 : 0;
@@ -311,6 +349,7 @@ export class TrafficService {
     return {
       at,
       cpuPercent: Math.round(cpuPercent * 10) / 10,
+      cpuFrequencyMHz,
       memoryPercent: Math.round(memoryPercent * 10) / 10,
       memoryUsedBytes,
       memoryTotalBytes,
@@ -318,6 +357,48 @@ export class TrafficService {
       diskWriteBytesPerSecond: disk.writeBytesPerSecond,
       diskActivityPercent: disk.activityPercent,
     };
+  }
+
+  private emitHardwareAlerts(at: number): void {
+    if (this.hardwareAlertTracker === null || this.events === null || this.getLowLevel === null) return;
+    const average = averageResourceUsage(this.resourceHistory);
+    if (average === null) return;
+    const low = this.getLowLevel();
+    const durationMs = low.hardwareAlertDurationSeconds * 1_000;
+    const alerts = this.hardwareAlertTracker.sample(average, at, {
+      cpuPercent: low.hardwareAlertCpuPercent,
+      memoryPercent: low.hardwareAlertMemoryPercent,
+      diskPercent: low.hardwareAlertDiskPercent,
+      durationMs,
+    });
+    if (alerts.length === 0) return;
+
+    const hardware = getDeviceHardwareInfo();
+    const labels = { cpu: 'CPU 使用率', memory: '内存使用率', disk: '磁盘活动时间' } as const;
+    for (const alert of alerts) {
+      const label = labels[alert.metric];
+      this.events.emit('resource.alert', {
+        alertType: 'hardware',
+        category: '本地设备硬件',
+        resource: `hardware.${alert.metric}`,
+        alertKey: `hardware.${alert.metric}`,
+        message: `${label}持续高于阈值：最近 60 秒平均 ${alert.valuePercent}%，阈值 ${alert.thresholdPercent}%`,
+        metric: alert.metric,
+        metricLabel: label,
+        valuePercent: alert.valuePercent,
+        thresholdPercent: alert.thresholdPercent,
+        durationSeconds: Math.round(alert.durationMs / 1_000),
+        sampleWindowSeconds: Math.round(HARDWARE_ALERT_AVERAGE_WINDOW_MS / 1_000),
+        cpuPercent: average.cpuPercent,
+        memoryPercent: average.memoryPercent,
+        diskActivityPercent: average.diskActivityPercent,
+        hostname: hardware.hostname,
+        os: `${hardware.osType} ${hardware.osRelease} (${hardware.arch})`,
+        cpuModel: hardware.cpuModel,
+        cpuCores: hardware.cpuCores,
+        memoryTotalBytes: hardware.memoryTotalBytes,
+      });
+    }
   }
 
   pruneBefore(cutoffMs: number): number {

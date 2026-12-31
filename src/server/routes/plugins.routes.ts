@@ -5,6 +5,12 @@ import path from 'node:path';
 import type { CoreServices } from '../../core/container.ts';
 import { requestContext } from '../http/context.ts';
 import { sendInline } from '../http/download.ts';
+import { requestOrigin } from '../http/origin.ts';
+
+function publicOriginOf(req: Request): string | null {
+  const origin = requestOrigin(req);
+  return origin === null ? null : `${origin.protocol}://${origin.host}`;
+}
 
 /**
  * A plugin can return a private-storage file descriptor instead of a JSON
@@ -75,13 +81,16 @@ export function createExternalPluginsRouter(services: CoreServices): Router {
     // therefore use an explicit bearer header, with token validation done by
     // the plugin via ctx.ui.resolveToken().
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Headers', 'x-auth-token, content-type');
+    res.setHeader('Access-Control-Allow-Headers', 'x-auth-token, authorization, content-type');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    // Sandboxed slot iframes have an opaque origin; Helmet's default CORP
+    // same-origin would block their CORS fetch responses even with ACAO "*".
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     if (req.method === 'OPTIONS') {
       res.status(204).end();
       return;
     }
-    if (req.get('x-auth-token') === undefined) {
+    if (req.get('x-auth-token') === undefined && req.get('authorization') === undefined) {
       next();
       return;
     }
@@ -95,7 +104,7 @@ export function createExternalPluginsRouter(services: CoreServices): Router {
     }
     const headers: Record<string, string> = {};
     for (const [key, value] of Object.entries(req.headers)) {
-      if (typeof value === 'string' && key !== 'cookie' && key !== 'authorization') headers[key] = value;
+      if (typeof value === 'string' && key !== 'cookie') headers[key] = value;
     }
 
     try {
@@ -107,6 +116,7 @@ export function createExternalPluginsRouter(services: CoreServices): Router {
         body: req.body ?? null,
         user: null,
         ip: req.ip ?? null,
+        publicOrigin: publicOriginOf(req),
       });
       if (response === null) {
         res.status(404).json({ code: 'PLUGIN_NOT_RUNNING', message: '插件未启用或未运行' });
@@ -194,6 +204,7 @@ export function createPluginsRouter(
           ? { id: req.user.id, username: req.user.username, role: req.user.role }
           : null,
         ip: req.ip ?? null,
+        publicOrigin: publicOriginOf(req),
         ...(fileContent === undefined ? {} : { fileContent }),
       });
       if (response === null) {

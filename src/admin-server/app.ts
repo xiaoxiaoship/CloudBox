@@ -101,6 +101,31 @@ export function createAdminApp(options: AdminAppOptions): Express {
     res.end(asset.bytes);
   });
 
+  /**
+   * Sandboxed plugin admin pages have an opaque origin, so their relative
+   * script/style requests do not carry the admin cookie. The UI shell is not
+   * secret data; serve those static files publicly with a CSP that only allows
+   * framing by the admin origin. All plugin data APIs remain session + CSRF
+   * authenticated through /api/admin/plugins/:name/proxy/*.
+   */
+  app.get('/plugin-admin-ui/:name/*splat', (req, res) => {
+    const name = Array.isArray(req.params.name) ? req.params.name[0] ?? '' : (req.params.name ?? '');
+    const splat = req.params.splat;
+    const relative = Array.isArray(splat) ? splat.join('/') : (splat ?? 'index.html');
+    const target = options.services.plugins.getAdminUiPath(name, relative);
+    if (target === null) {
+      res.status(404).json({ code: 'PLUGIN_ADMIN_NOT_FOUND', message: '插件管理页面不存在' });
+      return;
+    }
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
+    );
+    res.sendFile(path.resolve(target), { dotfiles: 'allow' });
+  });
+
   if (options.adminAuth !== undefined && options.initToken !== undefined) {
     const csrf = createAdminCsrf(options.services.audit);
     const requireAdmin = createRequireAdmin(options.adminAuth);

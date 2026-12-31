@@ -162,6 +162,7 @@ const api: CloudboxApi = {
     openAdmin: (input) => invoke(IPC.pluginsOpenAdmin, input),
     getConfig: (input) => invoke(IPC.pluginsGetConfig, input),
     setConfig: (input) => invoke(IPC.pluginsSetConfig, input),
+    adminRequest: (input) => invoke(IPC.pluginsAdminRequest, input),
   },
 };
 

@@ -64,7 +64,7 @@ export class AuditService {
     return this.repo.deleteRenameEvents(userId, since);
   }
 
-  list(options: { limit?: number; offset?: number } = {}): AuditLogRecord[] {
+  list(options: { limit?: number; offset?: number; actionPrefix?: string } = {}): AuditLogRecord[] {
     return this.repo.list(options);
   }
 

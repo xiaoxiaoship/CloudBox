@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SSH 网关 · 管理</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div id="bridge-warning" class="bridge-warning hidden">
+    请从 CloudBox 管理端「插件」页面打开 SSH 网关配置；此页面不接受直接访问。
+  </div>
+  <div id="shell">
+    <header class="page-header">
+      <div>
+        <div class="eyebrow">CLOUDBOX PLUGIN</div>
+        <h1>SSH 网关</h1>
+        <p class="subtitle">管理预置 SSH 目标、TOFU 主机指纹、API Token 与运行限制。</p>
+      </div>
+      <div class="header-side">
+        <div id="overview" class="overview"></div>
+        <button id="refresh-button" type="button" class="btn ghost">刷新</button>
+      </div>
+    </header>
+
+    <section id="secret-panel" class="secret-panel hidden" aria-live="polite">
+      <div class="secret-title">请立即保存 API Token 明文</div>
+      <p>此明文只显示这一次；关闭或刷新页面后无法再次查看，服务端只保存哈希。</p>
+      <div class="secret-row">
+        <input id="secret-value" readonly aria-label="新生成的 API Token" />
+        <button id="copy-secret" type="button" class="btn secondary">复制</button>
+        <button id="hide-secret" type="button" class="btn ghost">我已保存，隐藏</button>
+      </div>
+    </section>
+
+    <nav class="tabs" aria-label="SSH 网关管理">
+      <button type="button" class="tab" data-tab="targets">SSH 目标</button>
+      <button type="button" class="tab" data-tab="tokens">API Token</button>
+      <button type="button" class="tab" data-tab="settings">资源与安全</button>
+      <button type="button" class="tab" data-tab="audit">审计记录</button>
+    </nav>
+
+    <main id="content" class="content"></main>
+    <div id="modal-root"></div>
+    <div id="toast" class="toast hidden" role="status"></div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "ssh-gateway",
+  "version": "1.0.0",
+  "description": "CloudBox SSH 网关：管理员预置 SSH 目标，用户通过 Web 交互终端连接，远端应用使用独立 API Token 执行受控命令。",
+  "author": "CloudBox",
+  "tokenAuth": true,
+  "webUiRequiresEnabled": true,
+  "scopes": []
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <title>SSH 网关</title>
+  <link rel="stylesheet" href="xterm.css" />
+  <link rel="stylesheet" href="app.css" />
+  <script src="boot.js"></script>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">SSH</span>
+        <div class="brand-text">
+          <h1>SSH 网关</h1>
+          <p id="who">等待 CloudBox 身份…</p>
+        </div>
+      </div>
+      <div class="toolbar">
+        <label class="sr-only" for="target-select">SSH 目标</label>
+        <select id="target-select" aria-label="SSH 目标" disabled>
+          <option value="">加载目标…</option>
+        </select>
+        <button id="connect-button" type="button" class="primary" disabled>连接</button>
+        <button id="disconnect-button" type="button" class="danger" disabled>断开</button>
+      </div>
+    </header>
+
+    <div class="status-row" role="status" aria-live="polite">
+      <span id="status-dot" class="status-dot"></span>
+      <span id="status-text">正在加载…</span>
+      <span id="target-meta" class="target-meta"></span>
+    </div>
+
+    <main class="terminal-shell" id="terminal-shell">
+      <div id="terminal" aria-label="交互式 SSH 终端"></div>
+      <div id="empty-state" class="empty-state">
+        <div class="empty-icon" aria-hidden="true">›_</div>
+        <strong>选择目标并连接</strong>
+        <span>终端支持完整 shell，移动端可点击按钮展开键盘输入。</span>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span id="session-info">未连接</span>
+      <span class="footer-note">仅记录会话元数据，不记录终端输入输出</span>
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

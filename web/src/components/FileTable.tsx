@@ -321,7 +321,7 @@ export function FileTable({
                     <ArchiveIcon className="h-4 w-4" />
                   </button>
                 ) : null}
-                {entry.type === 'file' && allowScan ? (
+                {allowScan ? (
                   <button
                     type="button"
                     onClick={() => onScan(entry)}

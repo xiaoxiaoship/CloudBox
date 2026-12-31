@@ -17,8 +17,8 @@
 
 :root {
   color-scheme: dark;
-  /* 宽度不足时保留最小可用宽度；侧栏/顶栏固定，只有右侧内容区滚动。 */
-  --app-min-width: 1320px;
+  /* 与默认 1180px 窗口和最小 980px 窗口匹配，避免默认打开时出现页面级横向滚动。 */
+  --app-min-width: 960px;
   --admin-ui-opacity: 1;
   --admin-secondary-opacity: 1;
   --admin-surface-950: #020617;

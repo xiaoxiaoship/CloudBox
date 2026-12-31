@@ -11,13 +11,14 @@ import { GuestSettingsDialog } from './GuestSettingsDialog.tsx';
 import { WebdavSettingsDialog } from './WebdavSettingsSection.tsx';
 import { ShareManagementDialog } from './ShareManagementDialog.tsx';
 
-function SettingsFeatureCard({ title, description, button, icon, onOpen, ariaLabel }: {
+function SettingsFeatureCard({ title, description, button, icon, onOpen, ariaLabel, disabled = false }: {
   title: string;
   description: ReactNode;
   button: string;
   icon?: ReactNode;
   onOpen: () => void;
   ariaLabel: string;
+  disabled?: boolean;
 }) {
   return (
     <section className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700" aria-label={ariaLabel}>
@@ -26,7 +27,7 @@ function SettingsFeatureCard({ title, description, button, icon, onOpen, ariaLab
         <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">{title}</h3>
       </div>
       <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">{description}</p>
-      <button type="button" onClick={onOpen} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-neutral-800">{button}</button>
+      <button type="button" onClick={onOpen} disabled={disabled} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-neutral-800">{button}</button>
     </section>
   );
 }
@@ -62,13 +63,13 @@ export function UserSettingsDialog({ onClose }: { onClose: () => void }) {
       setGuestAddressMode(settings.guest_address_mode);
       setWebdavEnabled(settings.permissions.allow_user_webdav === true);
       setAllowDirectShare(settings.permissions.allow_user_direct_share === true);
-      setAiEnabled(settings.ai_enabled === true && !securityMode);
-      setHostingEnabled(settings.hosting_enabled === true && !securityMode);
+      setAiEnabled(settings.ai_enabled === true);
+      setHostingEnabled(settings.hosting_enabled === true);
     }).catch(() => {
       // 公开设置读取失败时保持所有功能卡片隐藏
     });
     return () => { cancelled = true; };
-  }, [securityMode]);
+  }, []);
 
   const saveName = async (): Promise<void> => {
     setPending(true);
@@ -92,16 +93,16 @@ export function UserSettingsDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
-          <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void changeAvatar(file); }} />
+          <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" disabled={securityMode} className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void changeAvatar(file); }} />
           <div className="relative h-14 w-14 shrink-0">
-            <button type="button" onClick={() => fileInput.current?.click()} className="user-avatar-gradient h-full w-full overflow-hidden rounded-full text-lg font-semibold text-white" title="更换头像">
+            <button type="button" onClick={() => fileInput.current?.click()} disabled={securityMode || pending} className="user-avatar-gradient h-full w-full overflow-hidden rounded-full text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60" title="更换头像" aria-label="更换头像">
               {user?.avatarDataUrl ? <img src={user.avatarDataUrl} alt="" className="h-full w-full object-cover" /> : (user?.displayName || user?.username || 'U').slice(0, 1).toUpperCase()}
             </button>
             <button
               type="button"
               onClick={() => fileInput.current?.click()}
-              disabled={pending}
-              className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-indigo-600 text-white shadow-md transition hover:bg-indigo-500 disabled:opacity-60 dark:border-slate-900"
+              disabled={pending || securityMode}
+              className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-indigo-600 text-white shadow-md transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-900"
               aria-label="修改头像"
               title="修改头像"
             >
@@ -119,11 +120,16 @@ export function UserSettingsDialog({ onClose }: { onClose: () => void }) {
         </div>
         <label className="block text-xs text-slate-500">用户名
           <div className="mt-1 flex gap-2">
-            <input value={username} onChange={(event) => setUsername(event.target.value)} className="user-dialog-field min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700" />
-            <button type="button" onClick={() => void saveName()} disabled={pending || !username.trim()} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs text-white disabled:opacity-50">保存</button>
+            <input aria-label="用户名" value={username} disabled={securityMode} onChange={(event) => setUsername(event.target.value)} className="user-dialog-field min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700" />
+            <button type="button" onClick={() => void saveName()} disabled={securityMode || pending || !username.trim()} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs text-white disabled:cursor-not-allowed disabled:opacity-50">保存</button>
           </div>
         </label>
         {error ? <p className="text-xs text-rose-500">{error}</p> : null}
+        {securityMode ? (
+          <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+            {t('userSettings.securityModeReadOnly')}
+          </p>
+        ) : null}
 
         <div className="grid grid-cols-1 items-start gap-4">
           {guestEnabled ? (
@@ -133,6 +139,7 @@ export function UserSettingsDialog({ onClose }: { onClose: () => void }) {
               button="打开访客模式设置"
               onOpen={() => setGuestOpen(true)}
               ariaLabel="访客模式"
+              disabled={securityMode}
             />
           ) : null}
           {webdavEnabled ? (
@@ -142,6 +149,7 @@ export function UserSettingsDialog({ onClose }: { onClose: () => void }) {
               button="打开 WebDAV 设置"
               onOpen={() => setWebdavOpen(true)}
               ariaLabel="WebDAV 访问"
+              disabled={securityMode}
             />
           ) : null}
           {allowDirectShare ? (
@@ -151,6 +159,7 @@ export function UserSettingsDialog({ onClose }: { onClose: () => void }) {
               button="打开直链分享管理"
               onOpen={() => setSharesOpen(true)}
               ariaLabel="直链分享管理"
+              disabled={securityMode}
             />
           ) : null}
           {aiEnabled ? (
@@ -160,6 +169,7 @@ export function UserSettingsDialog({ onClose }: { onClose: () => void }) {
               button="打开 AI 设置"
               onOpen={() => setAiSettingsOpen(true)}
               ariaLabel="AI 助手设置"
+              disabled={securityMode}
             />
           ) : null}
           {hostingEnabled ? (
@@ -169,6 +179,7 @@ export function UserSettingsDialog({ onClose }: { onClose: () => void }) {
               button="打开站点托管"
               onOpen={() => setHostingOpen(true)}
               ariaLabel="站点托管设置"
+              disabled={securityMode}
             />
           ) : null}
         </div>

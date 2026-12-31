@@ -3,7 +3,7 @@
  * 插件 GUI / iframe / CSS 注入 E2E（开发版 Electron）。
  */
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { _electron as electron, chromium } from 'playwright-core';
@@ -18,6 +18,17 @@ async function main(): Promise<void> {
   cpSync('resources/plugins/dark-neon-theme', path.join(pluginRoot, 'dark-neon-theme'), {
     recursive: true,
   });
+  // Stage only the runtime pieces of ssh-gateway so this E2E also proves that
+  // its admin iframe works through the Electron plugin-admin:// scheme and
+  // parent postMessage bridge without workspace node_modules.
+  const sshSource = path.resolve('plugins/ssh-gateway');
+  const sshDestination = path.join(pluginRoot, 'ssh-gateway');
+  mkdirSync(sshDestination, { recursive: true });
+  for (const file of ['manifest.json', 'index.js', 'server.bundle.cjs', 'package.json']) {
+    copyFileSync(path.join(sshSource, file), path.join(sshDestination, file));
+  }
+  cpSync(path.join(sshSource, 'admin-ui'), path.join(sshDestination, 'admin-ui'), { recursive: true });
+  cpSync(path.join(sshSource, 'web-ui'), path.join(sshDestination, 'web-ui'), { recursive: true });
 
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
@@ -59,10 +70,22 @@ async function main(): Promise<void> {
     await win.getByText('插件 ai-summary 已启用').waitFor();
     await win.getByText('运行中', { exact: true }).waitFor();
 
-    await win.getByRole('button', { name: '配置界面' }).click();
+    const aiCard = win.locator('section').filter({ has: win.getByRole('switch', { name: '启用 ai-summary' }) });
+    await aiCard.getByRole('button', { name: '配置界面' }).click();
     const frame = win.frameLocator('iframe[title="ai-summary 插件配置"]');
     await frame.getByText('AI Summary 插件配置').waitFor({ timeout: 10_000 });
     await win.screenshot({ path: 'artifacts/e2e-plugin-admin-iframe.png' });
+    await win.getByText('关闭', { exact: true }).last().click();
+
+    const sshSwitch = win.getByRole('switch', { name: '启用 ssh-gateway' });
+    await sshSwitch.click();
+    await win.getByText('插件 ssh-gateway 已启用').waitFor();
+    const sshCard = win.locator('section').filter({ has: win.getByRole('switch', { name: '启用 ssh-gateway' }) });
+    await sshCard.getByRole('button', { name: '配置界面' }).click();
+    const sshFrame = win.frameLocator('iframe[title="ssh-gateway 插件配置"]');
+    await sshFrame.locator('h2').filter({ hasText: 'SSH 目标' }).waitFor({ timeout: 20_000 });
+    await sshFrame.getByText('还没有 SSH 目标').waitFor({ timeout: 10_000 });
+    await win.screenshot({ path: 'artifacts/e2e-plugin-admin-ssh-gateway.png' });
     await win.getByText('关闭', { exact: true }).last().click();
 
     const themeSwitch = win.getByRole('switch', { name: '启用 dark-neon-theme' });

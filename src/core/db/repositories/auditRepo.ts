@@ -41,6 +41,8 @@ function mapAudit(row: AuditDbRow): AuditLogRecord {
 export interface ListAuditOptions {
   limit?: number;
   offset?: number;
+  /** Restrict to actions beginning with this exact prefix. */
+  actionPrefix?: string;
 }
 
 export class AuditRepository {
@@ -80,10 +82,15 @@ export class AuditRepository {
   list(options: ListAuditOptions = {}): AuditLogRecord[] {
     const limit = Math.min(Math.max(1, Math.trunc(options.limit ?? 50)), 500);
     const offset = Math.max(0, Math.trunc(options.offset ?? 0));
+    const actionPrefix = options.actionPrefix;
 
-    const rows = this.db
-      .prepare(`SELECT ${COLUMNS} FROM audit_logs ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?`)
-      .all(limit, offset) as AuditDbRow[];
+    const rows = (actionPrefix === undefined || actionPrefix === ''
+      ? this.db
+        .prepare(`SELECT ${COLUMNS} FROM audit_logs ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?`)
+        .all(limit, offset)
+      : this.db
+        .prepare(`SELECT ${COLUMNS} FROM audit_logs WHERE action LIKE ? ESCAPE '\\' ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?`)
+        .all(`${actionPrefix.replace(/[\\%_]/g, '\\$&')}%`, limit, offset)) as AuditDbRow[];
 
     return rows.map(mapAudit);
   }

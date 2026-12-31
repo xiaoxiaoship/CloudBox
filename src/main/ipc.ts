@@ -1749,6 +1749,35 @@ export function registerIpc(context: IpcContext): void {
     },
   );
 
+  register(
+    IPC.pluginsAdminRequest,
+    z.object({
+      name: z.string().regex(/^[a-z][a-z0-9-]{1,63}$/),
+      method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+      path: z.string().min(1).max(2_048),
+      body: z.unknown().optional(),
+    }),
+    async (input) => {
+      const admin = actor();
+      if (input.path.includes('..') || /[\r\n]/.test(input.path)) {
+        throw new Error('插件管理接口路径不合法');
+      }
+      if (JSON.stringify(input.body ?? null).length > 256 * 1024) {
+        throw new Error('插件管理请求体过大');
+      }
+      const response = await context.services.plugins.proxyAdmin(input.name, {
+        method: input.method,
+        path: input.path,
+        body: input.body ?? null,
+        admin: { id: admin.id, username: admin.username },
+      });
+      if (response === null) {
+        return { status: 404, body: { code: 'PLUGIN_NOT_RUNNING', message: '插件未启用或未运行' } };
+      }
+      return { status: response.status, body: response.body };
+    },
+  );
+
   register(IPC.pluginsRemove, z.object({ name: z.string().min(1) }), async (input) => {
     const admin = actor();
     const result = await context.services.plugins.uninstall(input.name);

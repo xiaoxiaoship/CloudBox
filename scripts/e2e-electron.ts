@@ -78,6 +78,20 @@ async function main(): Promise<void> {
     await win.getByRole('heading', { name: '服务概览' }).waitFor();
     console.log('3. 管理员创建并登录成功');
     await win.screenshot({ path: shot('electron-dashboard-offline.png') });
+    const defaultLayout = (await win.evaluate(`(() => ({
+      innerWidth: window.innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      minWidth: Number.parseFloat(getComputedStyle(document.documentElement).minWidth)
+    }))()`)) as { innerWidth: number; scrollWidth: number; minWidth: number };
+    assert.ok(
+      defaultLayout.minWidth < defaultLayout.innerWidth,
+      `管理端最小页面宽度 ${defaultLayout.minWidth} 必须小于默认窗口宽度 ${defaultLayout.innerWidth}`,
+    );
+    assert.ok(
+      defaultLayout.scrollWidth <= defaultLayout.innerWidth,
+      `默认窗口出现页面级横向溢出：${defaultLayout.scrollWidth} > ${defaultLayout.innerWidth}`,
+    );
+    console.log('3.1 默认窗口非缩放显示，无页面级横向溢出');
 
     await win.locator('#server-port').fill(String(PORT));
     await win.getByRole('button', { name: '保存端口' }).click();

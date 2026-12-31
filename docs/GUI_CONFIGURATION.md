@@ -382,6 +382,7 @@ token 文件：
 | 文本预览上限 | 512 KiB | 字节 |
 | 解压并发 | 10 | 个 |
 | 查杀并发 | 10 | 个 |
+| 文件夹查杀最大文件数 | 5000 | 个 |
 | 本地 ClamAV 大小上限 | 100 MiB | 字节 |
 | 本地 ClamAV 超时 | 300 | 秒 |
 | 前端并发上传数 | 10 | 个 |
@@ -391,6 +392,19 @@ token 文件：
 移动/复制批量上限默认 500，可在底层安全控制中调整，允许范围 1–10000；路由仅保留 10000 项的请求解析防护上限，实际批量限制由该设置动态决定。
 
 删除批量上限默认 100，可在底层安全控制中调整，允许范围 1–10000；删除操作的实际批量限制由该设置动态决定。
+
+#### 硬件告警
+
+硬件告警读取服务端已有的 1 秒 CPU/RAM/磁盘采样，先用最近 60 秒的平均值消除单次尖峰，再判断是否持续达到阈值。触发后复用 `resource.alert` 事件；仅在“邮件通知”开启并勾选“本地资源告警”时发送邮件。邮件包含设备主机名、操作系统、CPU 型号与核心数、物理内存总量、当前 CPU/内存/磁盘活动占用，以及触发阈值和持续时间。
+
+| 字段 | 默认值 | 单位 |
+|---|---:|---|
+| CPU 告警阈值 | 90 | % |
+| 内存告警阈值 | 90 | % |
+| 磁盘活动告警阈值 | 90 | % |
+| 告警持续时间 | 300 | 秒 |
+
+同一资源的一次连续过载只告警一次，回落到阈值以下后重新计数；服务休眠或采样中断超过 10 秒也会重置连续计数，避免把未采样时段误判为持续过载。
 
 #### 生命周期与网络
 
@@ -506,6 +520,11 @@ v1.0.9 起，功能控制顶部依次为：
 - ClamAV 目录
 - 本地模式超过大小上限返回 `skipped`
 - `infected` 文件禁止下载、分享、解压
+- 支持对文件夹递归查杀，逐文件写入查杀结果，因此被标记的 `infected` 子文件仍会被下载、分享和解压拦截
+- 本地 ClamAV 优先对目录执行一次递归扫描并解析逐文件结果；自定义扫描器不支持目录扫描时回退为逐文件扫描
+- 文件夹内文件数上限由“底层安全控制 → 文件夹查杀最大文件数”控制（默认 5000）；超过上限会拒绝发起并提示缩小范围
+- API 模式下超过 32 MiB 的文件、或本地模式下超过本地 ClamAV 大小上限的文件会记为跳过；过大的文件不会标记为安全
+- 文件夹改名、移动或复制时，子文件的查杀记录会随新路径迁移；删除文件夹会清理其下全部查杀记录，避免移动已隔离文件后反而解除拦截
 
 ### 5.4 AI 服务
 
@@ -541,6 +560,8 @@ v1.0.9 起，功能控制顶部依次为：
 - 发件人、告警接收邮箱
 - 事件：新用户注册、安全告警、安全限制触发、本地资源告警、系统错误
 - 发送测试邮件
+
+“本地资源告警”包含 CPU、内存或磁盘活动持续过载时发送的设备硬件告警，详见“底层安全控制 → 硬件告警”。
 
 密码使用 AES-256-GCM 加密；无法解密时需重新填写授权码。
 
@@ -1091,11 +1112,25 @@ Notes:
 | Text preview limit | 512 KiB | bytes |
 | Extraction concurrency | 10 | tasks |
 | Scan concurrency | 10 | tasks |
+| Max files per folder scan | 5000 | files |
 | Local ClamAV size limit | 100 MiB | bytes |
 | Local ClamAV timeout | 300 | seconds |
 | Front-end concurrent uploads | 10 | uploads |
 | Upload drain limit | 16 MiB | bytes |
 | Share validity limit | 7200 | seconds |
+
+##### Hardware alerts
+
+Hardware alerts reuse the existing 1-second CPU/RAM/disk samples. The service evaluates the average over the last 60 seconds to ignore a single spike, then requires the average to stay at or above the threshold for the configured duration. The existing `resource.alert` event is reused; an email is sent only when “Email notifications” is enabled and “Local resource alert” is checked. The email includes the device hostname, operating system, CPU model and core count, total physical memory, current CPU/memory/disk activity, threshold and duration.
+
+| Field | Default | Unit |
+|---|---:|---|
+| CPU alert threshold | 90 | % |
+| Memory alert threshold | 90 | % |
+| Disk activity alert threshold | 90 | % |
+| Alert duration | 300 | seconds |
+
+Each continuous overload episode triggers one alert and re-arms after the metric drops below its threshold. A sampling gap longer than 10 seconds (for example after system sleep) also resets the streak instead of treating the unsampled time as sustained load.
 
 ##### Lifecycle and network
 
@@ -1211,6 +1246,11 @@ When disabled, the front end hides the entry and the backend interface returns 4
 - ClamAV directory
 - In local mode, files over the size limit return `skipped`
 - `infected` files cannot be downloaded, shared or extracted
+- Folders are scanned recursively and results are stored per file, so infected child files stay blocked for download, share and extraction
+- Local ClamAV prefers one recursive directory scan and parses per-file results; custom scanners without directory support fall back to per-file scanning
+- The maximum number of files in a folder scan is controlled by “Low-level security → Max files per folder scan” (default 5000); larger folders are rejected with a request to narrow the scope
+- Files over 32 MiB in API mode, or over the local ClamAV size limit in local mode, are recorded as skipped rather than clean
+- Renaming, moving or copying a folder carries child scan records to the new path; deleting a folder clears all records beneath it, so moving a quarantined file cannot silently remove its block
 
 #### 5.4 AI Service
 
@@ -1246,6 +1286,8 @@ When disabled, the front end hides the entry and the backend interface returns 4
 - Sender, alert recipient email
 - Events: new user registration, security alert, security restriction trigger, local resource alert, system error
 - Send test email
+
+“Local resource alert” includes device hardware alerts when CPU, memory or disk activity stays overloaded; see “Low-level security → Hardware alerts”.
 
 The password is encrypted with AES-256-GCM; if it cannot be decrypted, the authorization code must be re-entered.
 

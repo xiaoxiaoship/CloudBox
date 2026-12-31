@@ -35,6 +35,7 @@ function createRouter() {
   };
 }
 const routes = [];
+const wsRoutes = new Map();
 const aiHandlers = new Map();
 const eventHandlers = new Map();
 const configFile = path.join(storageDir, 'config.json');
@@ -121,6 +122,16 @@ const ctx = {
     removeAsset: (kind) => callHost('appearance.removeAsset', kind),
   },
   security: { getBannedList: () => callHost('security.getBannedList') },
+  secrets: {
+    encrypt: (plaintext) => callHost('secrets.encrypt', plaintext),
+    decrypt: (ciphertext) => callHost('secrets.decrypt', ciphertext),
+  },
+  audit: {
+    /** Records an event under the host audit log as `plugin.<manifest.name>.<action>`. */
+    record: (event) => callHost('audit.record', event),
+    /** Lists only this plugin's own audit events. */
+    list: (options) => callHost('audit.list', options || {}),
+  },
   settings: {
     get: (key) => callHost('settings.get', key),
     set: (key, value) => callHost('settings.set', key, value),
@@ -178,6 +189,10 @@ const ctx = {
   },
 
   createRouter,
+  registerWebSocket(routePath, handlers) {
+    if (!handlers || typeof handlers !== 'object') throw new Error('registerWebSocket 需要 handler 对象');
+    wsRoutes.set(normalizePart(routePath), handlers);
+  },
   registerRouter(prefix, router) {
     let cleanPrefix = normalizePart(prefix);
     const own = `/api/plugins/${manifest.name}`;
@@ -298,6 +313,82 @@ process.on('message', (message) => {
     );
     return;
   }
+  if (message.type === 'ws-authorize') {
+    const handler = wsRoutes.get(normalizePart(message.path));
+    if (!handler) {
+      send({ type: 'ws-authorize-result', id: message.id, ok: false, status: 404, code: 'PLUGIN_WEBSOCKET_NOT_FOUND', message: '插件 WebSocket 路由不存在' });
+      return;
+    }
+    Promise.resolve()
+      .then(() => (typeof handler.authorize === 'function' ? handler.authorize(message.meta || {}) : { ok: true }))
+      .then(
+        (decision) => {
+          if (decision === true || decision === undefined) {
+            send({ type: 'ws-authorize-result', id: message.id, ok: true, status: 101, code: '', message: '' });
+            return;
+          }
+          if (decision && typeof decision === 'object' && decision.ok === true) {
+            send({ type: 'ws-authorize-result', id: message.id, ok: true, status: 101, code: '', message: '' });
+            return;
+          }
+          const denied = decision && typeof decision === 'object' ? decision : {};
+          send({
+            type: 'ws-authorize-result',
+            id: message.id,
+            ok: false,
+            status: Number.isInteger(denied.status) && denied.status >= 400 && denied.status <= 599 ? denied.status : 403,
+            code: typeof denied.code === 'string' ? denied.code : 'PLUGIN_WEBSOCKET_DENIED',
+            message: typeof denied.message === 'string' ? denied.message : '插件拒绝 WebSocket 连接',
+          });
+        },
+        (error) => {
+          send({
+            type: 'ws-authorize-result',
+            id: message.id,
+            ok: false,
+            status: 403,
+            code: 'PLUGIN_WEBSOCKET_DENIED',
+            message: error instanceof Error ? error.message : '插件拒绝 WebSocket 连接',
+          });
+        },
+      );
+    return;
+  }
+  if (message.type === 'ws-open') {
+    const handler = wsRoutes.get(normalizePart(message.path));
+    const conn = createWebSocketConnection(message.id);
+    wsConnections.set(message.id, { handler, conn });
+    try {
+      if (handler && typeof handler.onOpen === 'function') handler.onOpen(conn, message.meta || {});
+    } catch (error) {
+      send({ type: 'ws-close', id: message.id, code: 1011, reason: 'PLUGIN_WEBSOCKET_ERROR' });
+      send({ type: 'log', level: 'error', args: [error instanceof Error ? error.message : String(error)] });
+    }
+    return;
+  }
+  if (message.type === 'ws-message') {
+    const entry = wsConnections.get(message.id);
+    if (!entry) return;
+    try {
+      if (typeof entry.handler?.onMessage === 'function') {
+        entry.handler.onMessage(entry.conn, message.data, message.isBinary === true);
+      }
+    } catch (error) {
+      send({ type: 'log', level: 'error', args: [error instanceof Error ? error.message : String(error)] });
+    }
+    return;
+  }
+  if (message.type === 'ws-close') {
+    const entry = wsConnections.get(message.id);
+    if (!entry) return;
+    wsConnections.delete(message.id);
+    try {
+      if (typeof entry.handler?.onClose === 'function') entry.handler.onClose(entry.conn, message.code, message.reason);
+    } catch (error) {
+      send({ type: 'log', level: 'error', args: [error instanceof Error ? error.message : String(error)] });
+    }
+    return;
+  }
   if (message.type === 'event') {
     for (const handler of eventHandlers.get(message.event) || []) {
       try {
@@ -308,8 +399,38 @@ process.on('message', (message) => {
     }
     return;
   }
-  if (message.type === 'shutdown') process.exit(0);
+  if (message.type === 'shutdown') {
+    void shutdown();
+    return;
+  }
 });
+
+const wsConnections = new Map();
+function createWebSocketConnection(id) {
+  return {
+    id,
+    send(data) {
+      if (typeof data === 'string') send({ type: 'ws-send', id, data, isBinary: false });
+      else send({ type: 'ws-send', id, data: Buffer.from(data).toString('base64'), isBinary: true });
+    },
+    close(code = 1000, reason = '') {
+      send({ type: 'ws-close', id, code: Number.isInteger(code) ? code : 1000, reason: String(reason || '').slice(0, 123) });
+    },
+  };
+}
+
+let deactivate = null;
+let shuttingDown = false;
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  try {
+    if (typeof deactivate === 'function') await deactivate();
+  } catch (error) {
+    send({ type: 'log', level: 'error', args: ['插件清理失败', error instanceof Error ? error.message : String(error)] });
+  }
+  process.exit(0);
+}
 
 (async () => {
   try {
@@ -317,7 +438,9 @@ process.on('message', (message) => {
     const mod = require(entry);
     const activate = typeof mod === 'function' ? mod : mod.activate;
     if (typeof activate !== 'function') throw new Error('插件 index.js 必须导出 activate(ctx) 函数');
-    await activate(ctx);
+    const result = await activate(ctx);
+    if (typeof result === 'function') deactivate = result;
+    else if (typeof mod.deactivate === 'function') deactivate = mod.deactivate;
     send({ type: 'ready', routeCount: routes.length });
   } catch (error) {
     send({ type: 'fatal', message: error && error.stack ? error.stack : String(error) });

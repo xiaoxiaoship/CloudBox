@@ -45,6 +45,51 @@ export function createAdminPluginsRouter(
     }
   });
 
+  /**
+   * Authenticated plugin-admin API bridge. Only an admin session (mounted by
+   * createAdminApp) plus CSRF can reach it, and it is scoped to the named
+   * plugin; the plugin must still check `req.admin === true` on its routes.
+   */
+  router.all('/:name/proxy/*splat', csrf, async (req, res) => {
+    const name = nameOf(req.params.name);
+    const splat = req.params.splat;
+    const suffix = Array.isArray(splat) ? splat.join('/') : (splat ?? '');
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(req.query)) {
+      if (typeof value === 'string') query.set(key, value);
+    }
+    const queryString = query.toString();
+    const path = `/${suffix}${queryString === '' ? '' : `?${queryString}`}`;
+    if (path.length > 2_000 || /[\r\n]/.test(path)) {
+      res.status(400).json({ code: 'PLUGIN_ADMIN_PATH_INVALID', message: '插件管理接口路径不合法' });
+      return;
+    }
+    const admin = res.locals.adminUser as { id: number; username: string };
+    try {
+      const response = await services.plugins.proxyAdmin(name, {
+        method: req.method,
+        path,
+        body: req.body ?? null,
+        admin: { id: admin.id, username: admin.username },
+        ip: req.ip ?? null,
+      });
+      if (response === null) {
+        res.status(404).json({ code: 'PLUGIN_NOT_RUNNING', message: '插件未启用或未运行' });
+        return;
+      }
+      if (typeof response.body === 'string') {
+        res.status(response.status).set(response.headers).send(response.body);
+      } else {
+        res.status(response.status).set(response.headers).json(response.body);
+      }
+    } catch (error) {
+      res.status(502).json({
+        code: 'PLUGIN_ADMIN_PROXY_FAILED',
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
   router.post('/:name/config', csrf, async (req, res) => {
     try {
       const config = await services.plugins.setConfig(
@@ -110,7 +155,19 @@ export function createAdminPluginsRouter(
       res.status(404).json({ code: 'PLUGIN_ADMIN_NOT_FOUND', message: '插件管理页面不存在' });
       return;
     }
-    res.sendFile(path.resolve(target));
+    // The admin UI is embedded in a sandboxed opaque-origin iframe.
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    // The admin app frames this page same-origin. Override Helmet's global
+    // frame-ancestors 'none' and allow the inline style attributes used by the
+    // plugin's own UI while keeping scripts self-hosted and network access off.
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
+    );
+    // Plugin roots may live under a dot-directory (for example .plugins in
+    // tests or portable installs); sendFile rejects dotfile path segments by
+    // default even though this is an explicitly resolved plugin asset.
+    res.sendFile(path.resolve(target), { dotfiles: 'allow' });
   });
 
   return router;

@@ -459,6 +459,7 @@ export interface TrafficRatePoint {
 export interface ResourceUsagePoint {
   at: number;
   cpuPercent: number;
+  cpuFrequencyMHz: number;
   memoryPercent: number;
   memoryUsedBytes: number;
   memoryTotalBytes: number;
@@ -808,6 +809,13 @@ export interface CloudboxApi {
     getConfig: (input: { name: string }) => Promise<Result<Record<string, unknown>>>;
     setConfig: (input: { name: string; config: Record<string, unknown> }) => Promise<Result<Record<string, unknown>>>;
     setScopes: (input: { name: string; scopes: string[] }) => Promise<Result<PluginInfo[]>>;
+    /** Admin-authenticated proxy to a plugin's own admin API (never an arbitrary URL). */
+    adminRequest: (input: {
+      name: string;
+      method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+      path: string;
+      body?: unknown;
+    }) => Promise<Result<{ status: number; body: unknown }>>;
   };
 }
 
@@ -938,4 +946,5 @@ export const IPC = {
   pluginsGetConfig: 'plugins:get-config',
   pluginsSetConfig: 'plugins:set-config',
   pluginsSetScopes: 'plugins:set-scopes',
+  pluginsAdminRequest: 'plugins:admin-request',
 } as const;

@@ -8,8 +8,8 @@ function cls(className?: string): string {
 
 export function CloudIcon({ className }: IconProps) {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={cls(className)} aria-hidden="true">
-      <path d="M6.5 19a4.5 4.5 0 0 1-.53-8.97A6.5 6.5 0 0 1 18.4 9.1 4 4 0 0 1 18 17H6.5Z" />
+    <svg viewBox="6 3.62 20.05 20.05" fill="currentColor" className={cls(className)} aria-hidden="true">
+      <path d="M10 20h12a4 4 0 0 0 .6-7.96A6 6 0 0 0 11.2 11 3.5 3.5 0 0 0 10 20Z" />
     </svg>
   );
 }

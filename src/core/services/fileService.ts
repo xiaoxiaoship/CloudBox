@@ -522,8 +522,7 @@ export class FileService {
       }
 
       await renameWithRetry(source.absolutePath, target.absolutePath);
-      this.scans.clear(user.id, source.relativePath);
-      this.scans.clear(user.id, targetRelative);
+      this.scans.moveWithPrefix(user.id, source.relativePath, targetRelative);
       const info = await lstat(target.absolutePath);
       this.auditSuccess(user, 'file.rename', source.relativePath, ctx, {
         newPath: targetRelative,
@@ -647,8 +646,7 @@ export class FileService {
               { cause: error instanceof Error ? error.message : String(error) },
             );
           }
-          this.scans.clear(user.id, source.relativePath);
-          this.scans.clear(user.id, targetRelative);
+          this.scans.moveWithPrefix(user.id, source.relativePath, targetRelative);
           this.auditSuccess(user, 'file.move', source.relativePath, ctx, {
             newPath: targetRelative,
             size: sourceBytes,
@@ -662,7 +660,7 @@ export class FileService {
               errorOnExist: true,
             });
             if (sourceBytes > 0) this.quotas.addUsed(user.id, sourceBytes, this.now());
-            this.scans.clear(user.id, targetRelative);
+            this.scans.copyWithPrefix(user.id, source.relativePath, targetRelative);
             this.auditSuccess(user, 'file.copy', source.relativePath, ctx, {
               newPath: targetRelative,
               size: sourceBytes,
@@ -726,7 +724,7 @@ export class FileService {
 
           freedBytes += size;
           deleted.push(resolved.relativePath);
-          this.scans.clear(user.id, resolved.relativePath);
+          this.scans.clearWithPrefix(user.id, resolved.relativePath);
           this.auditSuccess(user, 'file.delete', resolved.relativePath, ctx, { size });
           this.events?.emit('file.deleted', {
             userId: user.id,
@@ -891,6 +889,85 @@ export class FileService {
       size: info.size,
       modifiedAt: Math.trunc(info.mtimeMs),
     };
+  }
+
+  /** Resolve a scan target without rejecting files already marked infected. */
+  async inspectForScan(
+    user: SessionUser,
+    relativePath: string,
+    ctx: RequestContext,
+  ): Promise<{ target: DownloadTarget; isDirectory: boolean }> {
+    const resolved = this.resolve(user, relativePath, { expect: 'any' }, 'file.scan', ctx);
+    const info = await lstat(resolved.absolutePath);
+    return {
+      target: {
+        absolutePath: resolved.absolutePath,
+        relativePath: resolved.relativePath,
+        name: resolved.relativePath === '' ? '' : path.basename(resolved.absolutePath),
+        size: info.size,
+        modifiedAt: Math.trunc(info.mtimeMs),
+      },
+      isDirectory: info.isDirectory(),
+    };
+  }
+
+  /**
+   * Collect regular files under a directory for recursive scanning. Symlinks,
+   * junctions and hidden downloader temporary directories are not traversed.
+   */
+  async collectScanFiles(
+    user: SessionUser,
+    relativePath: string,
+    ctx: RequestContext,
+    maxFiles: number,
+  ): Promise<{ targets: DownloadTarget[]; truncated: boolean }> {
+    const root = this.resolve(user, relativePath, { expect: 'dir' }, 'file.scan', ctx);
+    const limit = Number.isSafeInteger(maxFiles) && maxFiles > 0 ? maxFiles : 1;
+    const targets: DownloadTarget[] = [];
+    let truncated = false;
+
+    const walk = async (absoluteDir: string, relativeDir: string): Promise<void> => {
+      if (truncated) return;
+      let rows;
+      try {
+        rows = await readdir(absoluteDir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      rows.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+      for (const row of rows) {
+        if (truncated) return;
+        if (row.name === '.cloudbox-downloads' || row.isSymbolicLink()) continue;
+        const absolute = path.join(absoluteDir, row.name);
+        let info;
+        try {
+          info = await lstat(absolute);
+        } catch {
+          continue;
+        }
+        if (info.isSymbolicLink()) continue;
+        const relative = relativeDir === '' ? row.name : `${relativeDir}/${row.name}`;
+        if (info.isDirectory()) {
+          await walk(absolute, relative);
+          continue;
+        }
+        if (!info.isFile()) continue;
+        if (targets.length >= limit) {
+          truncated = true;
+          return;
+        }
+        targets.push({
+          absolutePath: absolute,
+          relativePath: relative,
+          name: row.name,
+          size: info.size,
+          modifiedAt: Math.trunc(info.mtimeMs),
+        });
+      }
+    };
+
+    await walk(root.absolutePath, root.relativePath);
+    return { targets, truncated };
   }
 
   /**

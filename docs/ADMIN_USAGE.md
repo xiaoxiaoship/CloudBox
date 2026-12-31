@@ -123,8 +123,10 @@ CloudBox 管理端
 
 - 位于每日流量下方，CPU、RAM、磁盘读写速率、磁盘活动时间四个图表按两行两列排列，整体宽度与每日流量图一致。
 - 服务端每秒采样一次，页面显示最近 30 秒；服务器内存保留最近 1 分钟，仅保留在内存中，服务重启后清空。
+- CPU 卡片在占用百分比左侧显示当前 CPU 频率；频率与 CPU 使用率在同一次每秒采样中写入同一个 1 分钟内存历史。频率取操作系统报告的各逻辑核心速度平均值，部分平台可能报告基础/标称频率而非实时加速频率；无法取得时显示 `-`。
 - 显示当前 CPU 使用率、RAM 已用/总量、磁盘读/写速率和 `% Disk Time` 活动时间。
 - Windows 磁盘指标由服务端常驻 `typeperf` 读取 `PhysicalDisk(_Total)` 的读/写字节每秒及 `% Disk Time`；非 Windows 环境磁盘值为 0。
+- 硬件告警：CPU、内存或磁盘活动时间按最近 60 秒平均占用判断，达到阈值并持续指定时间后发出 `resource.alert`。在“邮件通知”勾选“本地资源告警”后，邮件会附带设备主机名、操作系统、CPU 型号/核心数、物理内存总量和当前占用。阈值与持续时间在“底层安全控制 → 硬件告警”配置，默认 90% / 90% / 90%、持续 300 秒。
 
 ### 本地 Web 服务
 
@@ -168,6 +170,7 @@ CloudBox 管理端
 - **调整配额**：新配额低于已用空间时不会删除文件，但用户无法继续上传。
 - **重置密码**：该用户所有会话立即失效。
 - **禁用/启用**：禁用后无法登录。
+- **安全模式**：开启后该用户只能预览和下载；用户 Web 页眉显示“受限访问”，管理员已启用的用户功能仍会在用户设置中列出，但入口与账号资料均不可修改。
 - **IP 历史**：查看最近登录来源。
 - **删除用户**：
   - 可选择同时删除该用户全部文件。
@@ -330,7 +333,7 @@ CloudBox 管理端
 7. **文件压缩**：用户压缩权限。
 8. **直链分享**：直链分享开关、地址模式、独立公网基础地址。
 9. **访客模式**：访客链接开关、地址模式、独立基础地址。
-10. **安全查杀**：本地 ClamAV / VirusTotal、API Key、大小上限。
+10. **安全查杀**：本地 ClamAV / VirusTotal、API Key、大小上限；支持对文件夹递归查杀并逐文件记录结果。
 11. **AI 服务**：总开关、管理员共享/用户自填、Base URL、模型、Key、每日限额。
 12. **内嵌静态托管**：
     - 总开关。
@@ -465,6 +468,8 @@ CloudBox Admin
 - Real-time server upload/download traffic (HTTP request/response bodies including WebDAV, aria2 download/seed deltas, and plugin-reported traffic), sampled every second with a left-side rate axis; the cumulative total is since the latest service start.
 - Daily traffic chart below real-time traffic: date switching, 24 hourly buckets persisted in SQLite, and a footer splitting today's traffic into private-network and public-network bytes. Downloader/plugin-reported traffic without a client IP is classified as public. Traffic retention is configured by the low-level security setting `trafficRetentionDays` (default 0 = keep forever); when greater than 0, `clearResourceCache()` removes rows older than that many days. Audit log retention is configured separately by `auditRetentionDays` (default 30; 0 = keep forever) and is still subject to the `maxLogSizeMB` size cap.
 - CPU / RAM usage cards below daily traffic: side-by-side 30-second charts from 1-second server-side samples; the server keeps a 1-minute in-memory window.
+- The CPU card shows the current CPU frequency to the left of the usage percentage. Frequency is sampled in the same 1-second resource point and stored in the same 1-minute in-memory history; it is the average MHz reported by the OS for the logical cores. Some platforms may report base/nominal rather than live boosted clocks, and `-` is shown when unavailable.
+- Hardware alerts evaluate the 60-second average CPU, memory and disk activity against configurable thresholds (default 90% for 300 seconds). Once “Local resource alert” is enabled under Email notifications, alerts include the device hostname, OS, CPU model/cores, total physical memory and current usage.
 - User Web online switch and port.
 - Local and LAN access URLs.
 - Online clients, normal users, used/quota, data directory.
@@ -476,6 +481,7 @@ CloudBox Admin
 - Create users with quota; empty/0 means unlimited.
 - Search, sort, batch enable/disable/delete.
 - Adjust quota, reset password (invalidates sessions), disable, inspect IP history, delete account with or without files.
+- **Security mode**: users can only preview and download. Their Web header shows “Restricted access”, and features enabled by the administrator remain listed in user settings while all modification controls are disabled.
 
 ### 3. Files
 

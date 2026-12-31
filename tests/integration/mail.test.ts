@@ -72,4 +72,61 @@ describe('mail alerts', () => {
     await t.services.mail.drain();
     assert.ok(sent >= 1);
   });
+
+  it('hardware resource alerts include device identification and keep a stable cooldown', async () => {
+    const messages: Array<{ subject: string; text: string }> = [];
+    t = await createTestServer({
+      mailTransport: {
+        async send(message) {
+          messages.push({ subject: message.subject, text: message.text });
+        },
+      },
+    });
+    t.services.mail.save({
+      enabled: true,
+      host: 'smtp.example.com',
+      port: 587,
+      secure: false,
+      user: 'u@example.com',
+      pass: 'secret',
+      from: 'u@example.com',
+      to: 'admin@example.com',
+      eventUserRegistered: false,
+      eventSecurityAlert: false,
+      eventSecurityLimit: false,
+      eventResourceAlert: true,
+      eventSystemError: false,
+    });
+    const alert = {
+      alertType: 'hardware',
+      alertKey: 'hardware:cpu',
+      resource: 'hardware:cpu',
+      hostname: 'TEST-PC',
+      os: 'Windows_NT 10.0.26100 (x64)',
+      cpuModel: 'Test CPU 9000',
+      cpuCores: 8,
+      memoryTotalBytes: 16 * 1024 ** 3,
+      metricLabel: 'CPU 使用率',
+      valuePercent: 97.5,
+      thresholdPercent: 90,
+      durationSeconds: 300,
+      sampleWindowSeconds: 60,
+      cpuPercent: 97.5,
+      memoryPercent: 55,
+      diskActivityPercent: 20,
+      message: 'CPU 使用率持续高于阈值',
+    };
+    t.services.mail.notify('resource.alert', alert);
+    t.services.mail.notify('resource.alert', { ...alert, valuePercent: 96.2 });
+    await t.services.mail.drain();
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0]?.subject, 'CloudBox：本地资源告警');
+    const text = messages[0]?.text ?? '';
+    assert.match(text, /设备名称：TEST-PC/);
+    assert.match(text, /处理器：Test CPU 9000/);
+    assert.match(text, /CPU 核心数：8/);
+    assert.match(text, /物理内存：16\.0 GB/);
+    assert.match(text, /最近 60 秒平均：97\.5%/);
+    assert.match(text, /持续时间：300 秒/);
+  });
 });

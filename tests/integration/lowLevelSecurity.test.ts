@@ -48,6 +48,11 @@ describe('low-level security defaults', () => {
     assert.equal(parsed.webdavTokenTtlHours, 24);
     assert.equal(parsed.trafficRetentionDays, 0);
     assert.equal(parsed.auditRetentionDays, 30);
+    assert.equal(parsed.maxScanFolderFiles, 5_000);
+    assert.equal(parsed.hardwareAlertCpuPercent, 90);
+    assert.equal(parsed.hardwareAlertMemoryPercent, 90);
+    assert.equal(parsed.hardwareAlertDiskPercent, 90);
+    assert.equal(parsed.hardwareAlertDurationSeconds, 300);
   });
 
   it('bounds admin lifetimes and resource limits', () => {
@@ -69,6 +74,16 @@ describe('low-level security defaults', () => {
     assert.equal(clamped.extractTimeoutSeconds, 10);
     assert.equal(clamped.adminSessionTtlHours, 168);
     assert.equal(clamped.adminInitTokenTtlHours, 168);
+  });
+
+  it('bounds folder scan and hardware alert thresholds', () => {
+    assert.equal(clampLowLevelSecurity({ maxScanFolderFiles: 0 }).maxScanFolderFiles, 5_000);
+    assert.equal(clampLowLevelSecurity({ maxScanFolderFiles: 1_000_000 }).maxScanFolderFiles, 100_000);
+    assert.equal(clampLowLevelSecurity({ hardwareAlertCpuPercent: 1000 }).hardwareAlertCpuPercent, 100);
+    assert.equal(clampLowLevelSecurity({ hardwareAlertMemoryPercent: 0 }).hardwareAlertMemoryPercent, 90);
+    assert.equal(clampLowLevelSecurity({ hardwareAlertDiskPercent: 101 }).hardwareAlertDiskPercent, 100);
+    assert.equal(clampLowLevelSecurity({ hardwareAlertDurationSeconds: 1 }).hardwareAlertDurationSeconds, 10);
+    assert.equal(clampLowLevelSecurity({ hardwareAlertDurationSeconds: 999_999 }).hardwareAlertDurationSeconds, 86_400);
   });
 
   it('clamps the task queue retention window', () => {

@@ -78,6 +78,68 @@ export class ScanRepository {
       .run(userId, filePath);
   }
 
+  /** List only the exact path and its descendants, using POSIX path boundaries. */
+  listWithPrefix(userId: number, filePath: string): FileScanRecord[] {
+    const rows = filePath === ''
+      ? this.db
+        .prepare('SELECT * FROM file_scans WHERE user_id = ?')
+        .all(userId) as ScanRow[]
+      : this.db
+        .prepare(
+          `SELECT * FROM file_scans
+           WHERE user_id = ?
+             AND (file_path = ? OR substr(file_path, 1, ?) = ?)`,
+        )
+        .all(userId, filePath, filePath.length + 1, `${filePath}/`) as ScanRow[];
+    return rows.map(mapRow);
+  }
+
+  clearWithPrefix(userId: number, filePath: string): void {
+    if (filePath === '') {
+      this.db.prepare('DELETE FROM file_scans WHERE user_id = ?').run(userId);
+      return;
+    }
+    this.db
+      .prepare(
+        `DELETE FROM file_scans
+         WHERE user_id = ?
+           AND (file_path = ? OR substr(file_path, 1, ?) = ?)`,
+      )
+      .run(userId, filePath, filePath.length + 1, `${filePath}/`);
+  }
+
+  /** Follow a folder rename/move so an infected child cannot lose its status. */
+  moveWithPrefix(userId: number, sourcePath: string, targetPath: string): void {
+    if (sourcePath === '' || sourcePath === targetPath) return;
+    const move = this.db.transaction(() => {
+      const rows = this.listWithPrefix(userId, sourcePath);
+      this.clearWithPrefix(userId, targetPath);
+      const update = this.db.prepare(
+        'UPDATE file_scans SET file_path = ? WHERE user_id = ? AND file_path = ?',
+      );
+      for (const row of rows) {
+        update.run(`${targetPath}${row.filePath.slice(sourcePath.length)}`, userId, row.filePath);
+      }
+    });
+    move();
+  }
+
+  /** Copy scan verdicts to a duplicated folder; the source records stay intact. */
+  copyWithPrefix(userId: number, sourcePath: string, targetPath: string): void {
+    if (sourcePath === '' || sourcePath === targetPath) return;
+    const copy = this.db.transaction(() => {
+      const rows = this.listWithPrefix(userId, sourcePath);
+      this.clearWithPrefix(userId, targetPath);
+      for (const row of rows) {
+        this.upsert({
+          ...row,
+          filePath: `${targetPath}${row.filePath.slice(sourcePath.length)}`,
+        });
+      }
+    });
+    copy();
+  }
+
   isInfected(userId: number, filePath: string): boolean {
     return this.get(userId, filePath)?.status === 'infected';
   }

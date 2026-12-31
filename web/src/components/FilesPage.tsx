@@ -46,6 +46,17 @@ type DialogState =
   | { kind: 'transfer'; mode: 'copy' | 'move'; entries: FileEntry[] }
   | null;
 
+interface FolderScanTaskResult {
+  directory?: boolean;
+  clean?: number;
+  skipped?: number;
+  failed?: number;
+  infectedFiles?: string[];
+  skippedFiles?: Array<{ filePath: string; reason: string }>;
+  failedFiles?: Array<{ filePath: string; error: string }>;
+  reason?: string;
+}
+
 const PRIMARY_BUTTON =
   'inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50';
 const SECONDARY_BUTTON =
@@ -92,7 +103,12 @@ export function FilesPage() {
     kind: 'info' | 'success' | 'error';
     text: string;
   } | null>(null);
-  const [scanAlert, setScanAlert] = useState<{ name: string } | null>(null);
+  const [scanAlert, setScanAlert] = useState<{
+    name: string;
+    infectedFiles?: string[];
+    skipped?: number;
+    failed?: number;
+  } | null>(null);
   const [hosting, setHosting] = useState<HostingSettings | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<FileEntry[] | null>(null);
@@ -171,7 +187,7 @@ export function FilesPage() {
   const syncQueue = (): void => { window.dispatchEvent(new Event('cloudbox:tasks-changed')); };
 
   const waitForTask = async (taskId: string): Promise<BackgroundTask> => {
-    for (let attempt = 0; attempt < 120; attempt += 1) {
+    for (let attempt = 0; attempt < 900; attempt += 1) {
       const task = await api.task(taskId);
       if (['completed', 'clean', 'infected', 'skipped', 'failed'].includes(task.status)) {
         return task;
@@ -229,15 +245,42 @@ export function FilesPage() {
       const { taskId } = await api.scan(entry.path);
       syncQueue();
       const task = await waitForTask(taskId);
+      const result = (task.result !== null && typeof task.result === 'object'
+        ? task.result
+        : {}) as FolderScanTaskResult;
+      const isFolder = result.directory === true;
       if (task.status === 'infected') {
-        setScanAlert({ name: entry.name });
+        setScanAlert(isFolder
+          ? {
+              name: entry.name,
+              infectedFiles: Array.isArray(result.infectedFiles) ? result.infectedFiles : [],
+              skipped: result.skipped,
+              failed: result.failed,
+            }
+          : { name: entry.name });
         setActionNotice(null);
       } else if (task.status === 'clean') {
-        setActionNotice({ kind: 'success', text: `${entry.name} 未发现威胁` });
+        setActionNotice({
+          kind: 'success',
+          text: isFolder
+            ? `${entry.name}：已扫描 ${result.clean ?? 0} 个文件，未发现威胁`
+            : `${entry.name} 未发现威胁`,
+        });
+      } else if (task.status === 'skipped') {
+        setActionNotice({
+          kind: 'error',
+          text: isFolder
+            ? `${entry.name}：${result.clean ?? 0} 个文件安全，${result.skipped ?? 0} 个文件因大小上限或扫描器未返回结果而跳过`
+            : result.reason === 'LOCAL_SCAN_FILE_TOO_LARGE'
+              ? '文件超过本地查杀大小上限，已跳过'
+              : '查杀已跳过',
+        });
       } else {
         setActionNotice({
           kind: 'error',
-          text: task.error ?? '查杀失败，请检查查杀引擎配置',
+          text: task.error ?? (isFolder
+            ? `${result.failed ?? 0} 个文件扫描失败`
+            : '查杀失败，请检查查杀引擎配置'),
         });
       }
     } catch (cause) {
@@ -368,10 +411,35 @@ export function FilesPage() {
         {scanAlert ? (          <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
             <AlertIcon className="mt-0.5 h-5 w-5 shrink-0" />
             <div className="flex-1">
-              <p className="font-semibold">发现病毒：{scanAlert.name}</p>
-              <p className="mt-0.5 text-xs">
-                该文件已被标记为 infected，下载、分享和解压均会被服务端强制拦截。
+              <p className="font-semibold">
+                {scanAlert.infectedFiles ? `文件夹 ${scanAlert.name} 发现风险文件` : `发现病毒：${scanAlert.name}`}
               </p>
+              {scanAlert.infectedFiles ? (
+                <>
+                  <p className="mt-0.5 text-xs">
+                    已发现 {scanAlert.infectedFiles.length} 个风险文件，下载、分享和解压均会被服务端强制拦截。
+                  </p>
+                  {scanAlert.infectedFiles.length > 0 ? (
+                    <ul className="mt-1 space-y-0.5 text-[11px] text-rose-600 dark:text-rose-200">
+                      {scanAlert.infectedFiles.slice(0, 5).map((filePath) => (
+                        <li key={filePath} className="break-all">{filePath}</li>
+                      ))}
+                      {scanAlert.infectedFiles.length > 5 ? <li>…另有 {scanAlert.infectedFiles.length - 5} 个文件</li> : null}
+                    </ul>
+                  ) : null}
+                  {scanAlert.skipped || scanAlert.failed ? (
+                    <p className="mt-1 text-[11px]">
+                      {scanAlert.skipped ? `${scanAlert.skipped} 个文件被跳过` : ''}
+                      {scanAlert.skipped && scanAlert.failed ? '，' : ''}
+                      {scanAlert.failed ? `${scanAlert.failed} 个文件扫描失败` : ''}
+                    </p>
+                  ) : null}
+                </>
+              ) : (
+                <p className="mt-0.5 text-xs">
+                  该文件已被标记为 infected，下载、分享和解压均会被服务端强制拦截。
+                </p>
+              )}
             </div>
             <button
               type="button"

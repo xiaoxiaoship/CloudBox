@@ -24,6 +24,7 @@
 ├── 15. Overview metrics for plugins
 ├── 16. 主题、字体与外观同步
 ├── 17. 插件可读写的宿主设置
+├── 18. 安全桥接：SecretBox、审计、WebSocket 与管理端 API
 ```
 
 ---
@@ -1128,3 +1129,178 @@ await ctx.appearance.reset();
 ## 17. Host settings allowlist (1.1.0) — English
 
 `ctx.settings.get/set` accepts only the allowlisted non-security keys listed in section 17 above (public registration, default quota, preview/extract/scan/compress/download/BT/direct-share/archive-preview/guest-mode/WebDAV/certificate user flags). `allow_user_webdav` and `allow_user_certificate` are new in 1.1.0; `allow_user_download` and `allow_user_bt` were also added to keep the user-feature allowlist complete.
+
+---
+
+## 18. 安全桥接：SecretBox、宿主审计、WebSocket 与管理端 API（新增）
+
+这些是通用插件运行时扩展，不包含任何具体业务逻辑；`plugins/ssh-gateway` 是首个使用者。
+
+### 18.1 生命周期与 Web 入口
+
+- `activate(ctx)` 可以返回一个清理函数（同步或异步）。子进程收到 `shutdown` 时会先执行它，再退出；清理函数适合关闭连接、定时器和内存中的票据。
+- `manifest.json` 支持 `"webUiRequiresEnabled": true`。声明后，插件被禁用/停止时 `/plugin-web/{name}/...` 的所有 `web-ui` 资源返回 404；未声明该字段的既有插件保持原来的静态资源行为。`tokenAuth: true` 仍用于启用 `X-Auth-Token` 和 `Authorization: Bearer` 外部路由。
+
+### 18.2 `ctx.secrets.encrypt/decrypt`
+
+```js
+const ciphertext = await ctx.secrets.encrypt('plain secret');
+const plaintext = await ctx.secrets.decrypt(ciphertext);
+```
+
+- 使用宿主 SecretBox（AES-256-GCM）加解密；插件进程拿不到密钥文件路径或密钥本身。
+- 参数都必须是字符串；加密内容上限 64 KiB。`decrypt` 只接受由 `encrypt` 产生的 `enc:v1:` 密文，格式错误或无法解密时抛错。插件应把密文写入自己的私有 storage，日志、错误响应和前端 API 不得回显明文或密文。
+
+### 18.3 `ctx.audit.record/list`
+
+```js
+await ctx.audit.record({
+  action: 'target.create',
+  result: 'success',              // success | denied | error
+  actorType: 'admin',             // admin | user | system | anonymous
+  actorId: 3,
+  targetType: 'ssh-target',
+  targetId: 'tgt_123',
+  ip: '192.168.1.20',
+  detail: { targetName: 'MC VM' },
+});
+const ownEvents = await ctx.audit.list({ limit: 100, offset: 0 });
+```
+
+- `action` 只使用点号/连字符等标识符；宿主实际写入 `plugin.{name}.{action}`。`ctx.audit.list` 只能读取本插件自己的事件（同一前缀），`limit` 1–500。
+- API Token 调用方请使用 `actorType: 'system'`，并在 `detail` 中写入 `apiTokenId`/`apiTokenName` 以保留可归属身份；宿主审计模型为 `admin | user | system | anonymous`。
+- `detail` 会截断过深/过长内容，并自动屏蔽名为 password、passphrase、privateKey、secret、authorization、token、ciphertext、credential 的键（以及含 password/passphrase/privateKey/secret/authorization/credential 的键名）。插件仍不应写入终端输入输出、Token 明文或凭据。
+
+### 18.4 `ctx.registerWebSocket(path, handlers)`
+
+```js
+ctx.registerWebSocket('/ws', {
+  async authorize(meta) {
+    // meta: { path, origin, ip, query, secure, host }
+    if (!validOneTimeTicket(meta.query.ticket, meta.origin)) {
+      return { ok: false, status: 401, code: 'TICKET_INVALID', message: '票据无效' };
+    }
+    return { ok: true };
+  },
+  onOpen(conn, meta) {
+    conn.send('hello');                 // string -> text frame; Buffer/Uint8Array -> binary frame
+    conn.close(1000, 'done');
+  },
+  onMessage(conn, data, isBinary) {},
+  onClose(conn, code, reason) {},
+});
+```
+
+- WebSocket URL 为 `/api/plugins/{name}{path}`。宿主在升级前检查插件已启用且运行，并在 `authorize` 返回后再次检查，再转发握手；插件停用/卸载/子进程退出时宿主关闭该插件全部 WebSocket。插件必须自己校验一次性票据、来源 Origin、资源限制与权限。
+- `authorize` 可返回 `{ ok: false, status, code, message }`；宿主用该 HTTP 状态拒绝升级。`conn.send/close` 是异步发送到宿主的消息；`onClose` 在客户端关闭或宿主关闭时触发。宿主不把浏览器的 Cookie 或 Authorization 头传给插件 WebSocket 处理函数。
+- WebSocket 升级不经过 Express 的 `/api` 限流、IPS 与 WAF 中间件。插件应在 `authorize`/`onOpen` 中完成自己的来源、票据、限流与并发检查；不要无条件允许任意 Origin。
+- `onOpen`/`onMessage` 中的异步错误不会替插件自动结束连接；请在插件内 `try/catch` 并调用 `conn.close()`。
+
+### 18.5 管理端插件 API 鉴权桥
+
+管理端 sandbox iframe（Electron 的 `plugin-admin://`，或 Web 管理端的 `/plugin-admin-ui/{name}/index.html`）没有管理端 Cookie，也没有 preload。Web 管理端只在公开路径提供不含秘密数据的静态 UI 文件（CSP 限制只能由管理端源嵌入）；插件数据 API 仍必须鉴权。宿主提供以下通用桥，插件必须自行在服务端校验 `req.admin === true`：
+
+- Web 管理端：`/api/admin/plugins/{name}/proxy/*`，仅管理员会话 + CSRF 可访问，转发到子进程的同名路径（含查询串），并注入 `req.admin = true`、`req.user = { id, username, role: 'admin' }`、`req.ip`。普通 `/api/plugins/{name}/admin/*` 不会带 `admin` 断言。
+- Electron / 管理端渲染层：`api.plugins.adminRequest({ name, method, path, body })`（IPC `plugins:admin-request`），同样经管理员会话校验后转发。
+- 管理端 iframe 可通过父窗口消息使用该桥（`PluginsPage.tsx` 已实现）：
+
+```js
+parent.postMessage({
+  type: 'cloudbox:plugin-admin-request', id: 'req-1', plugin: 'my-plugin',
+  method: 'POST', path: '/admin/thing', body: { enabled: true },
+}, '*');
+// 父窗口验证 event.source === 当前 iframe.contentWindow 且 plugin 与当前插件一致，
+// 只代理该插件自己的管理 API，然后回传：
+// { type: 'cloudbox:plugin-admin-response', id: 'req-1', ok: true, status: 200, body: {...} }
+// 父窗口/桥接失败时 ok: false、status: 502、error: '...'。
+```
+
+父窗口不会把任意管理端 API 暴露给 iframe。不要把管理员密码、管理会话 Cookie 或 Token 放进 URL。
+
+### 18.6 外部路由的 `Authorization: Bearer`
+
+- 对声明 `tokenAuth: true` 的插件，外部路由同时接受 `X-Auth-Token` 与 `Authorization: Bearer ...`，并将后者原样转发给插件；响应带 `Access-Control-Allow-Origin: *` 和允许的 `x-auth-token, authorization, content-type` 头。`/api` 全局限流、IPS/WAF 仍在外部路由之前执行。
+- 普通会话插件路由仍会剥离 `Authorization`，不会把它当作 CloudBox 登录凭据。`X-Auth-Token` 的身份解析仍由插件调用 `ctx.ui.resolveToken` 完成。
+
+---
+
+## 18. Security bridges: SecretBox, host audit, WebSocket and admin API (new)
+
+These are generic plugin-runtime capabilities; no application-specific logic lives in core. `plugins/ssh-gateway` is the first consumer.
+
+### 18.1 Lifecycle and Web entry
+
+- `activate(ctx)` may return a cleanup function (sync or async). The child runs it when it receives `shutdown`, before exiting; close connections, timers and in-memory tickets there.
+- `manifest.json` supports `"webUiRequiresEnabled": true`. When declared, all `/plugin-web/{name}/...` `web-ui` assets return 404 while the plugin is disabled/stopped. Existing plugins that do not declare it keep the previous static-asset behavior. `tokenAuth: true` still enables the `X-Auth-Token` and `Authorization: Bearer` external route.
+
+### 18.2 `ctx.secrets.encrypt/decrypt`
+
+```js
+const ciphertext = await ctx.secrets.encrypt('plain secret');
+const plaintext = await ctx.secrets.decrypt(ciphertext);
+```
+
+- Uses the host SecretBox (AES-256-GCM); the plugin process never receives key material or its file path.
+- Inputs must be strings; encrypted content is capped at 64 KiB. `decrypt` only accepts `enc:v1:` ciphertext produced by `encrypt` and fails closed on malformed/undecryptable input. Store ciphertext only in plugin-private storage; never expose plaintext or ciphertext in logs, errors or frontend APIs.
+
+### 18.3 `ctx.audit.record/list`
+
+```js
+await ctx.audit.record({
+  action: 'target.create', result: 'success', actorType: 'admin', actorId: 3,
+  targetType: 'ssh-target', targetId: 'tgt_123', ip: '192.168.1.20',
+  detail: { targetName: 'MC VM' },
+});
+const ownEvents = await ctx.audit.list({ limit: 100, offset: 0 });
+```
+
+- The host writes `plugin.{name}.{action}`. `ctx.audit.list` is restricted to the plugin's own prefix; `limit` is 1–500.
+- API-token callers use `actorType: 'system'` and put `apiTokenId`/`apiTokenName` in `detail`; the host audit model remains `admin | user | system | anonymous`.
+- `detail` is depth/length limited and redacts keys named password, passphrase, privateKey, secret, authorization, token, ciphertext or credential (and keys containing password/passphrase/privateKey/secret/authorization/credential). Plugins must still avoid terminal I/O, plaintext tokens and credentials in audit.
+
+### 18.4 `ctx.registerWebSocket(path, handlers)`
+
+```js
+ctx.registerWebSocket('/ws', {
+  async authorize(meta) {
+    // meta: { path, origin, ip, query, secure, host }
+    if (!validOneTimeTicket(meta.query.ticket, meta.origin)) {
+      return { ok: false, status: 401, code: 'TICKET_INVALID', message: 'invalid ticket' };
+    }
+    return { ok: true };
+  },
+  onOpen(conn, meta) { conn.send('hello'); conn.close(1000, 'done'); },
+  onMessage(conn, data, isBinary) {},
+  onClose(conn, code, reason) {},
+});
+```
+
+- URL: `/api/plugins/{name}{path}`. The host verifies enabled/running before the upgrade and again after `authorize`, then routes the socket. It closes all WebSockets when the plugin is disabled, uninstalled or the child exits. The plugin must validate single-use tickets, Origin, permissions and limits itself.
+- `authorize` may reject with `{ ok: false, status, code, message }`. `conn.send/close` send messages asynchronously through the host. The host does not pass browser Cookie or Authorization headers to WebSocket handlers.
+- WebSocket upgrades bypass Express `/api` rate limiting, IPS and WAF. Enforce ticket/origin/resource checks in `authorize`/`onOpen`; never allow arbitrary Origins.
+
+### 18.5 Admin plugin API bridge
+
+Admin UI iframes (the Electron `plugin-admin://` scheme or Web `/plugin-admin-ui/{name}/index.html`) have no admin cookie and no preload. On Web, only non-secret static UI files are served at a public path (CSP limits framing to the admin origin); plugin data APIs remain authenticated. The host provides these generic bridges; the plugin must check `req.admin === true` server-side:
+
+- Web admin: `/api/admin/plugins/{name}/proxy/*` requires an admin session + CSRF, forwards the same path and query string to the child, and sets `req.admin = true`, `req.user = { id, username, role: 'admin' }`, and `req.ip`. The regular `/api/plugins/{name}/admin/*` route never asserts `admin`.
+- Electron/admin renderer: `api.plugins.adminRequest({ name, method, path, body })` (IPC `plugins:admin-request`), authenticated by the admin session before forwarding.
+- Sandboxed admin iframes use the parent-window bridge implemented in `PluginsPage.tsx`:
+
+```js
+parent.postMessage({
+  type: 'cloudbox:plugin-admin-request', id: 'req-1', plugin: 'my-plugin',
+  method: 'POST', path: '/admin/thing', body: { enabled: true },
+}, '*');
+// The parent verifies event.source === the active iframe window and that the plugin
+// matches the active plugin, calls only that plugin's admin API, then replies:
+// { type: 'cloudbox:plugin-admin-response', id: 'req-1', ok: true, status: 200, body: {...} }
+// Bridge errors: ok: false, status: 502, error: '...'.
+```
+
+The parent never forwards arbitrary admin APIs. Never place admin passwords, admin session cookies or tokens in URLs.
+
+### 18.6 External route `Authorization: Bearer`
+
+- For plugins declaring `tokenAuth: true`, the external route accepts both `X-Auth-Token` and `Authorization: Bearer ...` and forwards the latter unchanged. Responses carry `Access-Control-Allow-Origin: *` and allow `x-auth-token, authorization, content-type`. Global `/api` limits, IPS and WAF still run before the external route.
+- Regular session plugin routes still strip `Authorization`; it is never used as a CloudBox login credential. `X-Auth-Token` identity resolution remains the plugin's `ctx.ui.resolveToken` responsibility.

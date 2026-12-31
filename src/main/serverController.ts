@@ -4,6 +4,7 @@ import { createServer as createHttpsServer } from 'node:https';
 import os from 'node:os';
 import type { CoreServices } from '../core/container.ts';
 import { createApp } from '../server/app.ts';
+import { attachPluginWebSockets } from '../server/pluginWebSockets.ts';
 import { getTrafficSnapshot, resetTraffic } from '../core/services/trafficLive.ts';
 import { ProxyProtocolServer } from './proxyProtocolServer.ts';
 import type { ResourceUsagePoint, TrafficRatePoint } from '../shared/ipcTypes.ts';
@@ -112,6 +113,7 @@ export class ServerController {
 
   private server: Server | null = null;
   private proxyFront: ProxyProtocolServer | null = null;
+  private pluginWebSockets: ReturnType<typeof attachPluginWebSockets> | null = null;
   private activePort: number | null = null;
   private activeProtocol: ServerProtocol | null = null;
   private configuredPort: number;
@@ -263,6 +265,7 @@ export class ServerController {
       );
     }
 
+    const pluginWebSockets = attachPluginWebSockets(instance, this.services);
     try {
       const server = await new Promise<Server>((resolve, reject) => {
         instance.once('listening', () => resolve(instance));
@@ -318,12 +321,14 @@ export class ServerController {
 
       this.server = server;
       this.proxyFront = proxyFront;
+      this.pluginWebSockets = pluginWebSockets;
       this.activePort = port;
       this.activeProtocol = protocol;
       this.configuredPort = port;
       this.startedAt = Date.now();
       this.lastError = null;
     } catch (error) {
+      pluginWebSockets.close();
       await this.proxyFront?.stop().catch(() => {});
       this.proxyFront = null;
       this.server = null;
@@ -339,6 +344,8 @@ export class ServerController {
     this.services.traffic.flush();
     const server = this.server;
     const front = this.proxyFront;
+    this.pluginWebSockets?.close();
+    this.pluginWebSockets = null;
     this.server = null;
     this.proxyFront = null;
     this.activePort = null;

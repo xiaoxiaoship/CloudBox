@@ -52,6 +52,7 @@ const SECTIONS: Array<{
       { key: 'maxLogSizeMB', label: '软件日志保存上限', unit: 'MB' },
       { key: 'maxConcurrentExtractions', label: '解压并发', unit: '个' },
       { key: 'maxConcurrentScans', label: '查杀并发', unit: '个' },
+      { key: 'maxScanFolderFiles', label: '文件夹查杀最大文件数', unit: '个', min: 1, max: 100_000 },
       { key: 'compressConcurrent', label: '压缩并发', unit: '个' },
       { key: 'maxConcurrentHeavyPreviews', label: '重度预览全局并发', unit: '个' },
       { key: 'maxConcurrentPreviewsPerUser', label: '单用户预览并发', unit: '个' },
@@ -89,6 +90,16 @@ const SECTIONS: Array<{
       { key: 'webdavTokenTtlHours', label: 'WebDAV 令牌有效期（0=不限）', unit: '小时', min: 0, max: 168 },
       { key: 'clamavMaxBytes', label: '本地 ClamAV 大小上限', unit: '字节' },
       { key: 'clamavTimeoutSeconds', label: '本地 ClamAV 超时', unit: '秒' },
+    ],
+  },
+  {
+    title: '硬件告警',
+    hint: '按最近 60 秒平均占用计算；CPU、内存或磁盘活动达到阈值并持续指定时间后，发送设备硬件告警邮件。',
+    fields: [
+      { key: 'hardwareAlertCpuPercent', label: 'CPU 告警阈值', unit: '%', min: 1, max: 100 },
+      { key: 'hardwareAlertMemoryPercent', label: '内存告警阈值', unit: '%', min: 1, max: 100 },
+      { key: 'hardwareAlertDiskPercent', label: '磁盘活动告警阈值', unit: '%', min: 1, max: 100 },
+      { key: 'hardwareAlertDurationSeconds', label: '告警持续时间', unit: '秒', min: 10, max: 86_400 },
     ],
   },
   {

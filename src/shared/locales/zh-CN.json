@@ -67,7 +67,7 @@
     "helperAdminCreate": "账号由管理员在桌面端创建。若忘记密码，请联系管理员重置。",
     "clickRegister": "点击注册",
     "certHint": "💡 首次访问遇到安全警告？请点击下载并安装根证书",
-    "webFooter": "CloudBox · 本地多用户网盘 · 文件仅保存在本机",
+    "webFooter": "CloudBox · 本地多用户网盘",
     "loginFailed": "登录失败，请稍后重试",
     "enterCredentials": "请输入用户名和密码",
     "registerSuccess": "注册成功，请登录"
@@ -96,7 +96,7 @@
     "modified": "修改时间",
     "actions": "操作",
     "storage": "存储空间",
-    "footer": "已登录为 {{username}} · 文件保存在本机 CloudBox 服务中",
+    "footer": "已登录为 {{username}}",
     "targetDir": "目标目录：{{path}}",
     "createIn": "将在「{{path}}」下创建",
     "folderName": "文件夹名称",
@@ -526,6 +526,7 @@
       "security-alert": "安全告警",
       "security-restriction-triggered": "安全限制触发",
       "local-resource-alert": "本地资源告警",
+      "local-resource-alert-hint": "开启后，CPU、内存或磁盘活动持续达到阈值时会发送本地资源告警邮件，并附带主机、系统、CPU 型号、核心数和物理内存总量等设备硬件信息；阈值与持续时间可在“底层安全控制 → 硬件告警”中调整。",
       "system-error": "系统错误",
       "save-email-settings": "保存邮件设置",
       "send-test-email": "发送测试邮件",
@@ -592,6 +593,7 @@
   },
   "header": {
     "myDrive": "我的网盘",
+    "restrictedAccess": "受限访问",
     "aiSettings": "AI 个人设置",
     "hostingSettings": "站点托管设置",
     "changeUsername": "修改用户名",
@@ -608,7 +610,8 @@
   "userSettings": {
     "myShares": "我的直链分享",
     "shareCount": "{{count}} 条",
-    "noShares": "暂无直链分享"
+    "noShares": "暂无直链分享",
+    "securityModeReadOnly": "安全模式已开启：仅可查看已启用的用户功能，账号资料和功能设置不可修改。"
   },
   "share": {
     "title": "分享直链",

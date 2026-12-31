@@ -76,6 +76,48 @@ async function main(): Promise<void> {
     assert.equal(await page.getByLabel('解压 bundle.zip').count(), 0);
     assert.equal(await page.getByLabel('查杀 eicar.txt').count(), 0);
 
+    // 安全模式下仍列出管理员已启用的功能，但所有修改入口都必须禁用。
+    t.services.settings.set('allow_guest_mode', true, null);
+    t.services.settings.set('allow_user_webdav', true, null);
+    t.services.settings.set('allow_user_direct_share', true, null);
+    t.services.settings.set('ai.enabled', true, null);
+    t.services.settings.set('hosting.enabled', true, null);
+    t.services.users.setSecurityMode(t.user.id, true, Date.now());
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('heading', { name: '我的文件' }).waitFor();
+    assert.equal(await page.getByText('我的网盘', { exact: true }).count(), 0);
+    assert.equal(await page.getByText('受限访问', { exact: true }).count(), 1);
+    await page.screenshot({ path: path.resolve('artifacts/e2e-security-mode-header.png') });
+
+    await page.getByTitle('用户设置').click();
+    const settingsDialog = page.getByRole('dialog', { name: '用户设置', exact: true });
+    await settingsDialog.waitFor();
+    await settingsDialog.getByText('安全模式已开启：仅可查看已启用的用户功能，账号资料和功能设置不可修改。', { exact: true }).waitFor();
+    const featureCards = [
+      ['访客模式', '打开访客模式设置'],
+      ['WebDAV 访问', '打开 WebDAV 设置'],
+      ['直链分享管理', '打开直链分享管理'],
+      ['AI 助手设置', '打开 AI 设置'],
+      ['站点托管设置', '打开站点托管'],
+    ];
+    for (const [card, button] of featureCards) {
+      const region = settingsDialog.getByRole('region', { name: card, exact: true });
+      await region.waitFor();
+      assert.equal(
+        await region.getByRole('button', { name: button, exact: true }).isDisabled(),
+        true,
+        `${card} 在安全模式下应保持展示但禁止修改`,
+      );
+    }
+    assert.equal(await settingsDialog.getByLabel('用户名', { exact: true }).isDisabled(), true);
+    assert.equal(await settingsDialog.getByRole('button', { name: '保存', exact: true }).isDisabled(), true);
+    assert.equal(await settingsDialog.getByRole('button', { name: '更换头像', exact: true }).isDisabled(), true);
+    assert.equal(await settingsDialog.getByRole('button', { name: '修改头像', exact: true }).isDisabled(), true);
+    assert.equal(await settingsDialog.locator('input[type=file]').isDisabled(), true);
+    await page.screenshot({ path: path.resolve('artifacts/e2e-security-mode.png') });
+    await settingsDialog.getByRole('button', { name: '关闭', exact: true }).click();
+    console.log('✔ 安全模式受限访问与用户设置只读展示通过');
+
     const download = await t.client.request('/api/files/download?path=eicar.txt');
     assert.equal(download.status, 403);
     console.log('✔ 权限 / 解压 / 查杀 Web E2E 通过');

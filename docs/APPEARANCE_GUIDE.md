@@ -1,6 +1,6 @@
 # CloudBox 外观系统开发规范
 
-> 适用范围：管理端（含桌面 GUI 与 Web Admin）和用户 Web。  
+> 适用范围：管理端（含桌面 GUI 与 Web Admin）、用户 Web 和访客只读页。  
 > 目的：新增页面、窗口、弹窗、浮层或外观配置时，自动继承现有主题色、UI 底色、一级/二级窗口不透明度、背景图与蒙版，避免出现“旧开关不跟随主题色”“新窗口文字也变透明”等问题。  
 > 相关文档：[插件 API 外观章节](PLUGIN_API.md)、[开发与交接指南](HANDOVER.md)、[架构说明](ARCHITECTURE.md)。
 
@@ -19,7 +19,7 @@
    - 文字、按钮、输入框不要再加 `opacity`；
    - 大段内容/图片/文本/PDF/Office/视频等需要保持完全不透明的载体使用 `.user-preview-surface`、`.user-preview-media-surface`、`.user-preview-surface-inset` 等预览表面类；这些类基于 `--user-base-*` 跟随 UI 底色，但不叠加二级窗口不透明度。
    - 账户设置等门户对话框内的输入框/只读字段使用 `.user-dialog-field`，示例代码块使用 `.user-dialog-code`；两者基于 `--user-base-*` 跟随 UI 底色并叠加二级窗口不透明度，警示框保留语义色。
-5. **用户 Web 一级窗口**：不透明度由 `#root { opacity: var(--user-ui-opacity) }` 控制。新增主界面内容不要覆写 `#root` 的 `opacity`。
+5. **用户 Web / 访客页一级窗口**：不透明度由 `#root { opacity: var(--user-ui-opacity) }` 控制。新增主界面内容不要覆写 `#root` 的 `opacity`。
 6. **管理端一级窗口**：表面不透明度由 `html.admin-surface-opacity` 下的 `bg-neutral-950/900` 表面类混色实现，不使用 `#root` 整体 `opacity`。新表面沿用既有 `bg-neutral-950/900` 类。
 7. **背景图与蒙版**：位于 `#admin-personalization-bg-layer` / `#user-personalization-bg-layer` 绝对定位层，随页面一起滚动；对应 `*-personalization-bg`、`*-personalization-bg-next` 两个双缓冲图层与 `*-personalization-mask` 在其内部。新增全屏容器不要在 `#root` 外层加不透明底色把背景盖住。
 8. **UI 底色**：管理端和用户 Web 都会覆盖 `body`/空白画布与 `#root` 内列出的表面类；新组件沿用已有表面类，不要另造硬编码背景色。
@@ -30,7 +30,7 @@
 所有主题色、UI 底色、一级/二级不透明度、背景图、蒙版与字体的应用都集中在：
 
 - 管理端：`admin/src/lib/personalization.ts` 的 `applyAdminPersonalization()` 与 `reapplyAdminPersonalizationBackground()`
-- 用户 Web：`web/src/lib/personalization.ts` 的 `applyUserPersonalization()` 与 `reapplyUserPersonalizationBackground()`
+- 用户 Web / 访客页：`web/src/lib/personalization.ts` 的 `applyUserPersonalization()` 与 `reapplyUserPersonalizationBackground()`；两个页面通过 `web/src/lib/useUserPersonalization.ts` 共享首次加载、10 秒轮询、显隐/焦点恢复和清理逻辑
 
 新组件**不要**自行修改 `<html>` 上的 `--color-indigo-*`、`--admin-*` / `--user-*` 变量、`dataset` 或 `admin-surface-opacity` 等 class。需要新增随主题切换的样式时，扩展上述函数，并注意：
 
@@ -284,6 +284,8 @@ root.dataset.adminAccent=custom   自动/手动主题色生效
 
 有自定义背景图和 UI 底色时，`html.user-has-background[data-user-ui-color] #root > div:first-child` 必须显式保持 `background-color: transparent !important; background-image: none !important;`。否则 UI 底色规则的选择器优先级高于 `html.user-has-background #root > div:first-child`，会把页面根容器填成 UI 底色，即使蒙版透明度为 0 背景图仍被遮住。管理端对应的外壳透明规则已经覆盖这种情况，用户 Web 需要保持同等处理。
 
+独立访客只读页（`GuestPage`）与用户 Web 共用同一套外观链路：使用 `useUserPersonalization()` 加载和轮询公开个性化配置，主页面根容器使用 `.user-home-gradient`，密码/锁定与错误页使用 `.user-login-gradient`，并沿用既有 `bg-slate-50` / `dark:bg-neutral-900` 表面类；因此主题色、渐变对应色、UI 底色、字体、背景图、蒙版和一级窗口不透明度与对应的用户 Web 登录页/主页保持一致。访客页必须在“个性化首次加载完成”且“访客初始状态已确定（ready / locked / blocked）”后调用 `finishUserAppearanceBoot()`；不要只依赖 `appearance-init.js` 的 30 秒安全定时器，否则页面虽已加载完成，启动遮罩仍会停留很久。
+
 二级窗口必须渲染到 `#root` 外，避免继承这个 `opacity`：
 
 - `DialogShell`：`createPortal(..., document.body)`
@@ -417,7 +419,7 @@ createPortal(
 - 背景层 `#...-personalization-bg-layer` 为 `position: fixed; inset: 0; min-width: var(--app-min-width); z-index: 0; overflow: hidden`；用户 Web 另设 `min-height: var(--app-min-height)`。`body` 不再作为定位祖先
 - 背景图与蒙版在层内均为 `position: absolute; inset: 0`
 - `#root { position: relative; z-index: 1 }`
-- 常规内容滚动时背景层固定于视口不动；当浏览器窗口小于最小页面尺寸（管理端宽度 1320px、用户 Web 360×480）时，背景层尺寸取 `max(浏览器视口, 最小页面窗口)`，由两端各自的 `lib/backgroundLayerViewport.ts` 按“仅显示最小页面窗口所需”的滚动偏移平移背景层，使背景图和蒙版随页面平移。不要按整页内容高度/宽度拉伸背景，也不要让超出最小窗口后的内容滚动继续移动背景
+- 常规内容滚动时背景层固定于视口不动；当浏览器窗口小于最小页面尺寸（管理端宽度 960px、用户 Web 360×480）时，背景层尺寸取 `max(浏览器视口, 最小页面窗口)`，由两端各自的 `lib/backgroundLayerViewport.ts` 按“仅显示最小页面窗口所需”的滚动偏移平移背景层，使背景图和蒙版随页面平移。不要按整页内容高度/宽度拉伸背景，也不要让超出最小窗口后的内容滚动继续移动背景
 - 外层 `overflow: hidden` 裁剪模糊产生的 `scale()` 放大，避免额外滚动区域
 - 背景图通过独立的 `Image` 预加载并等待 `decode()` 完成后，才设置到当前隐藏的双缓冲槽位并取消 `hidden`；大图不会边下载边逐片显示。切换主题时旧图保持可见，新图完整加载并解码后在同一同步步骤中显示新槽位、隐藏旧槽位，避免先隐藏旧图再加载新图造成空帧闪出 UI 底色
 - 背景素材 URL 使用版本号 `?v=updatedAt`，服务端返回 `Cache-Control: public, max-age=31536000, immutable`；不要移除版本号或改成 `no-store`，否则主题切换和刷新会重复下载大图。浏览器首次加载后，同一版本素材应从内存/磁盘缓存命中
@@ -462,7 +464,7 @@ createPortal(
 - [ ] 检查 UI 底色、主题色、自动取色后的颜色
 - [ ] 检查蒙版开关、蒙版不透明度、背景模糊
 
-### 7.2 用户 Web（web）
+### 7.2 用户 Web（web）与访客页
 
 - [ ] 一级窗口仍由 `#root { opacity: var(--user-ui-opacity) }` 控制
 - [ ] 二级窗口通过 `createPortal(..., document.body)` 渲染到 `#root` 外
@@ -474,6 +476,7 @@ createPortal(
 - [ ] 主界面卡片/面板使用既有 `bg-white` / `bg-slate-50` / `dark:bg-neutral-900` 等表面类，以便继承 UI 底色
 - [ ] 二级窗口外层使用 `user-secondary-surface`，文件预览等内容载体使用 `user-preview-surface` 系列并跟随 UI 底色
 - [ ] 检查一级/二级不透明度、主题色（深/浅可不同）、自动取色、UI 底色、蒙版
+- [ ] 访客页主页面使用 `.user-home-gradient`、密码/锁定页使用 `.user-login-gradient`，并调用 `finishUserAppearanceBoot()`；确认启动遮罩在访客初始状态和外观加载完成后立即消失，而不是等待 30 秒兜底
 
 ### 7.3 浏览器实测建议
 
@@ -544,7 +547,9 @@ createPortal(
 | `../admin/src/components/GradientSettingsDialog.tsx` | “其他设置”渐变对应色子窗 |
 | `../admin/src/components/Dialog.tsx` | 管理端二级窗口组件 |
 | `../web/src/lib/personalization.ts` | 用户 Web 外观应用 |
+| `../web/src/lib/useUserPersonalization.ts` | 用户 Web 与访客页共享的外观加载/轮询 |
 | `../web/src/styles.css` | 用户 Web 表面色、二级窗口、透明度 |
+| `../web/src/components/GuestPage.tsx` | 访客只读页（复用用户 Web 外观与启动完成逻辑） |
 | `../web/src/components/Dialog.tsx` | 用户 Web 二级窗口 |
 | `../web/src/components/PreviewModal.tsx` | 用户 Web 预览二级窗口参考实现 |
 | `../docs/PLUGIN_API.md` | 插件可读外观字段与 iframe 消息 |

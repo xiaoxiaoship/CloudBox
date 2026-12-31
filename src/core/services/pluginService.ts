@@ -35,6 +35,8 @@ export interface PluginManifest {
   scopes?: string[];
   /** Allow token-only external calls to this plugin's HTTP routes. */
   tokenAuth?: boolean;
+  /** Refuse to serve web-ui assets while the plugin is disabled or stopped. */
+  webUiRequiresEnabled?: boolean;
 }
 
 export interface PluginStatus extends PluginRecord {
@@ -108,6 +110,12 @@ export interface PluginHost {
     internalUploadedBytes: number,
     internalDownloadedBytes: number,
   ): unknown;
+  /** Encrypt with CloudBox's host SecretBox without exposing key material or paths. */
+  encryptSecret(plaintext: string): string;
+  /** Decrypt a value previously produced by encryptSecret; invalid input must fail closed. */
+  decryptSecret(ciphertext: string): string;
+  recordPluginAudit(pluginName: string, event: Record<string, unknown>): unknown;
+  listPluginAudit(pluginName: string, options: { limit?: number; offset?: number }): unknown;
 }
 
 export interface PluginFrpController {
@@ -128,6 +136,10 @@ export interface PluginRequest {
   ip?: string | null;
   /** Populated by the host after a safePath read for /preview routes. */
   fileContent?: string;
+  /** Host-derived public origin (protocol + Host) for origin-bound browser flows. */
+  publicOrigin?: string | null;
+  /** Asserted only by an administrator-authenticated plugin proxy route. */
+  admin?: boolean;
 }
 
 export interface PluginResponse {
@@ -140,7 +152,30 @@ interface ChildState {
   child: ChildProcess;
   ready: boolean;
   pending: Map<string, { resolve: (value: PluginResponse) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>;
+  wsPending: Map<string, { resolve: (value: WebSocketAuthorization) => void; timer: NodeJS.Timeout }>;
   logs: string[];
+}
+
+export interface WebSocketAuthorization {
+  ok: boolean;
+  status: number;
+  code: string;
+  message: string;
+}
+
+export interface PluginWebSocketMeta {
+  path: string;
+  origin: string | null;
+  ip: string | null;
+  query: Record<string, string>;
+  secure: boolean;
+  host: string | null;
+}
+
+export interface PluginWebSocketTransport {
+  closePlugin(name: string, code?: number, reason?: string): void;
+  sendToClient(name: string, id: string, data: string, isBinary: boolean): void;
+  closeClient(name: string, id: string, code: number, reason: string): void;
 }
 
 export const MAX_PLUGIN_PACKAGE_BYTES = 20 * 1024 * 1024;
@@ -200,6 +235,37 @@ function assertPluginSetting(key: string, value?: unknown): void {
 function assertPluginSettingWrite(key: string, value: unknown): void {
   if (value === undefined) throw new Error(`设置 ${key} 缺少 value`);
   assertPluginSetting(key, value);
+}
+
+const PLUGIN_AUDIT_ACTOR_TYPES = new Set(['admin', 'user', 'system', 'anonymous']);
+const PLUGIN_AUDIT_RESULTS = new Set(['success', 'denied', 'error']);
+const SENSITIVE_AUDIT_KEY = /^(?:password|passphrase|privatekey|secret|authorization|token|ciphertext|credential)$/i;
+const SENSITIVE_AUDIT_KEY_PART = /password|passphrase|private.?key|secret|authorization|credential/i;
+
+/** Keep plugin-supplied audit details bounded and strip obvious credential fields. */
+function sanitizePluginAuditDetail(value: unknown, depth = 0): unknown {
+  if (depth > 4) return '[truncated]';
+  if (value === null || typeof value !== 'object') {
+    if (typeof value === 'string' && value.length > 2_000) return `${value.slice(0, 2_000)}…`;
+    return value;
+  }
+  if (Array.isArray(value)) return value.slice(0, 50).map((item) => sanitizePluginAuditDetail(item, depth + 1));
+  const output: Record<string, unknown> = {};
+  let index = 0;
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (index >= 80) break;
+    index += 1;
+    output[key] = SENSITIVE_AUDIT_KEY.test(key) || SENSITIVE_AUDIT_KEY_PART.test(key)
+      ? '[redacted]'
+      : sanitizePluginAuditDetail(item, depth + 1);
+  }
+  return output;
+}
+
+function optionalString(value: unknown, max: number): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') throw new Error('审计字段必须是字符串');
+  return value.slice(0, max);
 }
 
 function safeRelativePath(value: string): string {
@@ -280,6 +346,7 @@ function parseManifestText(text: string): PluginManifest {
     binaryPreviews: normalizePreviews(manifest.binaryPreviews),
     ...(typeof manifest.adminUrl === 'string' ? { adminUrl: manifest.adminUrl } : {}),
     ...(manifest.tokenAuth === true ? { tokenAuth: true } : {}),
+    ...(manifest.webUiRequiresEnabled === true ? { webUiRequiresEnabled: true } : {}),
     config: normalizeConfigSchema(manifest.config),
     scopes: normalizeScopes(manifest.scopes),
   };
@@ -324,9 +391,11 @@ export class PluginService {
   private readonly startTimeoutMs: number;
   private readonly requestTimeoutMs: number;
   private readonly settings: SettingsService | null;
+  private readonly childEnv: NodeJS.ProcessEnv;
   private readonly children = new Map<string, ChildState>();
   private host: PluginHost | null = null;
   private frpController: PluginFrpController | null = null;
+  private wsTransport: PluginWebSocketTransport | null = null;
   private readonly uiSlots = new Map<string, PluginUiSlot[]>();
   private readonly aiTools = new Map<string, PluginAiTool>();
   private readonly promptInjections = new Map<string, string>();
@@ -342,6 +411,8 @@ export class PluginService {
     startTimeoutMs?: number;
     requestTimeoutMs?: number;
     settings?: SettingsService;
+    /** Extra environment only passed to plugin children (used by tests/deployments). */
+    childEnv?: NodeJS.ProcessEnv;
   }) {
     this.plugins = options.plugins;
     this.events = options.events;
@@ -353,6 +424,7 @@ export class PluginService {
     this.startTimeoutMs = options.startTimeoutMs ?? 10_000;
     this.requestTimeoutMs = options.requestTimeoutMs ?? 15_000;
     this.settings = options.settings ?? null;
+    this.childEnv = options.childEnv ?? {};
     mkdirSync(this.pluginRoot, { recursive: true });
     this.events.on('file.uploaded', (payload) => this.broadcast('file.uploaded', payload));
     this.events.on('file.deleted', (payload) => this.broadcast('file.deleted', payload));
@@ -373,6 +445,14 @@ export class PluginService {
 
   setFrpController(controller: PluginFrpController): void {
     this.frpController = controller;
+  }
+
+  setWebSocketTransport(transport: PluginWebSocketTransport | null): void {
+    this.wsTransport = transport;
+  }
+
+  getWebSocketTransport(): PluginWebSocketTransport | null {
+    return this.wsTransport;
   }
 
   private appendPluginLog(state: ChildState, name: string, data: unknown, isError: boolean): void {
@@ -658,6 +738,7 @@ export class PluginService {
       TEMP: process.env.TEMP,
       TMP: process.env.TMP,
       CLOUDBOX_PLUGIN_NAME: name,
+      ...this.childEnv,
     };
     if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = '1';
 
@@ -670,7 +751,7 @@ export class PluginService {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     });
 
-    const state: ChildState = { child, ready: false, pending: new Map(), logs: [] };
+    const state: ChildState = { child, ready: false, pending: new Map(), wsPending: new Map(), logs: [] };
     this.children.set(name, state);
 
     child.stdout?.on('data', (data) => this.appendPluginLog(state, name, data, false));
@@ -733,6 +814,38 @@ export class PluginService {
         }
         return;
       }
+      if (message?.type === 'ws-authorize-result') {
+        const pending = state.wsPending.get(message.id);
+        if (pending) {
+          state.wsPending.delete(message.id);
+          clearTimeout(pending.timer);
+          pending.resolve({
+            ok: message.ok === true,
+            status: Number.isInteger(message.status) ? message.status : (message.ok === true ? 101 : 403),
+            code: typeof message.code === 'string' ? message.code : (message.ok === true ? '' : 'PLUGIN_WEBSOCKET_DENIED'),
+            message: typeof message.message === 'string' ? message.message : (message.ok === true ? '' : '插件拒绝 WebSocket 连接'),
+          });
+        }
+        return;
+      }
+      if (message?.type === 'ws-send') {
+        this.wsTransport?.sendToClient(
+          name,
+          String(message.id ?? ''),
+          typeof message.data === 'string' ? message.data : '',
+          message.isBinary === true,
+        );
+        return;
+      }
+      if (message?.type === 'ws-close') {
+        this.wsTransport?.closeClient(
+          name,
+          String(message.id ?? ''),
+          Number.isInteger(message.code) ? message.code : 1000,
+          typeof message.reason === 'string' ? message.reason : '',
+        );
+        return;
+      }
       if (message?.type !== 'http-response') return;
       const pending = state.pending.get(message.id);
       if (!pending) return;
@@ -750,6 +863,12 @@ export class PluginService {
         pending.reject(new Error('插件进程已退出'));
       }
       state.pending.clear();
+      for (const pending of state.wsPending.values()) {
+        clearTimeout(pending.timer);
+        pending.resolve({ ok: false, status: 503, code: 'PLUGIN_NOT_RUNNING', message: '插件进程已退出' });
+      }
+      state.wsPending.clear();
+      this.wsTransport?.closePlugin(name, 1011, 'PLUGIN_EXITED');
       this.children.delete(name);
     });
   }
@@ -761,11 +880,17 @@ export class PluginService {
     const state = this.children.get(name);
     if (!state) return;
     this.children.delete(name);
+    this.wsTransport?.closePlugin(name, 1001, 'PLUGIN_STOPPED');
     for (const pending of state.pending.values()) {
       clearTimeout(pending.timer);
       pending.reject(new Error('插件已停止'));
     }
     state.pending.clear();
+    for (const pending of state.wsPending.values()) {
+      clearTimeout(pending.timer);
+      pending.resolve({ ok: false, status: 503, code: 'PLUGIN_NOT_RUNNING', message: '插件已停止' });
+    }
+    state.wsPending.clear();
     state.child.send({ type: 'shutdown' });
     await new Promise<void>((resolve) => {
       const timer = setTimeout(() => {
@@ -872,6 +997,59 @@ export class PluginService {
           break;
         }
         case 'security.getBannedList': result = this.requireHost().getBannedList(); break;
+        case 'secrets.encrypt': {
+          const plaintext = args[0];
+          if (typeof plaintext !== 'string' || plaintext.length === 0) throw new Error('secrets.encrypt 需要非空字符串');
+          if (Buffer.byteLength(plaintext, 'utf8') > 64 * 1024) throw new Error('secrets.encrypt 内容过大');
+          result = this.requireHost().encryptSecret(plaintext);
+          break;
+        }
+        case 'secrets.decrypt': {
+          const ciphertext = args[0];
+          if (typeof ciphertext !== 'string' || ciphertext.length === 0) throw new Error('secrets.decrypt 需要非空字符串');
+          if (ciphertext.length > 128 * 1024) throw new Error('secrets.decrypt 内容过大');
+          result = this.requireHost().decryptSecret(ciphertext);
+          break;
+        }
+        case 'audit.record': {
+          const input = args[0];
+          if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new Error('audit.record 需要事件对象');
+          const raw = input as Record<string, unknown>;
+          const action = typeof raw.action === 'string' ? raw.action.trim() : '';
+          if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(action)) throw new Error('audit.record 的 action 不合法');
+          const actorType = typeof raw.actorType === 'string' && PLUGIN_AUDIT_ACTOR_TYPES.has(raw.actorType)
+            ? raw.actorType
+            : 'system';
+          const resultName = typeof raw.result === 'string' && PLUGIN_AUDIT_RESULTS.has(raw.result)
+            ? raw.result
+            : 'success';
+          result = this.requireHost().recordPluginAudit(name, {
+            actorType,
+            actorId: Number.isSafeInteger(raw.actorId) && (raw.actorId as number) > 0 ? raw.actorId : null,
+            action,
+            result: resultName,
+            targetType: optionalString(raw.targetType, 80),
+            targetId: optionalString(raw.targetId, 200),
+            targetPath: optionalString(raw.targetPath, 500),
+            ip: optionalString(raw.ip, 128),
+            userAgent: optionalString(raw.userAgent, 500),
+            requestId: optionalString(raw.requestId, 120),
+            detail: sanitizePluginAuditDetail(raw.detail),
+          });
+          break;
+        }
+        case 'audit.list': {
+          const input = args[0] as { limit?: unknown; offset?: unknown } | undefined;
+          if (input !== undefined && (input === null || typeof input !== 'object' || Array.isArray(input))) {
+            throw new Error('audit.list 参数不合法');
+          }
+          const limit = input?.limit === undefined ? 100 : Number(input.limit);
+          const offset = input?.offset === undefined ? 0 : Number(input.offset);
+          if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error('audit.list limit 必须是 1 到 500');
+          if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('audit.list offset 不合法');
+          result = this.requireHost().listPluginAudit(name, { limit, offset });
+          break;
+        }
         case 'ui.resolveToken': {
           const token = String(args[0] ?? '');
           const entry = this.uiTokens.get(token);
@@ -1057,6 +1235,20 @@ export class PluginService {
 
   getUiAsset(name: string, relative: string): string | null {
     if (!NAME_PATTERN.test(name)) return null;
+    this.scanInstalled();
+    const record = this.plugins.get(name);
+    if (record === null) return null;
+    // Plugins that expose a live Web entry can opt into refusing all UI assets
+    // while disabled. Legacy static helper UIs keep their previous behavior.
+    if (record.enabled !== true) {
+      let requiresEnabled = false;
+      try {
+        requiresEnabled = (JSON.parse(record.manifestJson) as PluginManifest).webUiRequiresEnabled === true;
+      } catch {
+        requiresEnabled = true;
+      }
+      if (requiresEnabled) return null;
+    }
     const base = path.join(this.pluginRoot, name, 'web-ui');
     const target = path.resolve(base, safeRelativePath(relative));
     if (path.relative(base, target).startsWith('..') || !existsSync(target)) return null;
@@ -1078,6 +1270,100 @@ export class PluginService {
       state.pending.set(id, { resolve, reject, timer });
       state.child.send({ type: 'http', id, request });
     });
+  }
+
+  /** Route an administrator-authenticated request to the plugin's admin API. */
+  async proxyAdmin(
+    name: string,
+    request: {
+      method: string;
+      path: string;
+      body: unknown;
+      admin: { id: number; username: string };
+      ip?: string | null;
+    },
+  ): Promise<PluginResponse | null> {
+    const queryIndex = request.path.indexOf('?');
+    const pathOnly = queryIndex >= 0 ? request.path.slice(0, queryIndex) : request.path;
+    if (!pathOnly.startsWith('/') || pathOnly.length > 2_000 || /[\r\n]/.test(pathOnly)) {
+      throw new Error('插件管理接口路径不合法');
+    }
+    const query: Record<string, string> = {};
+    if (queryIndex >= 0) {
+      for (const [key, value] of new URLSearchParams(request.path.slice(queryIndex + 1))) {
+        if (key.length <= 100 && value.length <= 2_000) query[key] = value;
+      }
+    }
+    return this.proxy(name, {
+      method: request.method.toUpperCase(),
+      path: pathOnly,
+      query,
+      headers: { 'content-type': 'application/json' },
+      body: request.body ?? null,
+      user: { id: request.admin.id, username: request.admin.username, role: 'admin' },
+      ip: request.ip ?? null,
+      admin: true,
+    });
+  }
+
+  /** A plugin can accept WebSocket upgrades only while enabled and running. */
+  isRunning(name: string): boolean {
+    const record = this.plugins.get(name);
+    const state = this.children.get(name);
+    return record?.enabled === true && state?.ready === true && state.child.connected;
+  }
+
+  async authorizeWebSocket(name: string, path: string, meta: PluginWebSocketMeta, timeoutMs = 5_000): Promise<WebSocketAuthorization> {
+    const state = this.children.get(name);
+    if (!this.isRunning(name) || !state) {
+      return { ok: false, status: 503, code: 'PLUGIN_NOT_RUNNING', message: '插件未启用或未运行' };
+    }
+    const id = `ws-${Date.now()}-${this.sequence++}`;
+    return new Promise<WebSocketAuthorization>((resolve) => {
+      const timer = setTimeout(() => {
+        state.wsPending.delete(id);
+        resolve({ ok: false, status: 504, code: 'PLUGIN_WEBSOCKET_AUTH_TIMEOUT', message: '插件 WebSocket 授权超时' });
+      }, timeoutMs);
+      state.wsPending.set(id, { resolve, timer });
+      try {
+        state.child.send({ type: 'ws-authorize', id, path, meta });
+      } catch {
+        clearTimeout(timer);
+        state.wsPending.delete(id);
+        resolve({ ok: false, status: 503, code: 'PLUGIN_NOT_RUNNING', message: '插件未运行' });
+      }
+    });
+  }
+
+  openWebSocket(name: string, id: string, path: string, meta: PluginWebSocketMeta): boolean {
+    const state = this.children.get(name);
+    if (!this.isRunning(name) || !state) return false;
+    try {
+      state.child.send({ type: 'ws-open', id, path, meta });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  sendWebSocketMessage(name: string, id: string, data: string, isBinary: boolean): void {
+    const state = this.children.get(name);
+    if (!this.isRunning(name) || !state) return;
+    try {
+      state.child.send({ type: 'ws-message', id, data, isBinary });
+    } catch {
+      // The bridge closes the socket when the child exits.
+    }
+  }
+
+  closeWebSocket(name: string, id: string, code: number, reason: string): void {
+    const state = this.children.get(name);
+    if (!state?.child.connected) return;
+    try {
+      state.child.send({ type: 'ws-close', id, code, reason });
+    } catch {
+      // The child may already be shutting down.
+    }
   }
 
   async callAiTool(name: string, args: Record<string, unknown>): Promise<unknown> {

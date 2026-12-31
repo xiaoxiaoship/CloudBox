@@ -39,6 +39,20 @@ const SUBJECTS: Record<string, string> = {
   'system.error': 'CloudBox：系统严重错误',
 };
 
+function formatBytesForMail(value: unknown): string {
+  const bytes = Number(value);
+  if (!Number.isFinite(bytes) || bytes <= 0) return '未知';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let current = bytes / 1024;
+  let index = 0;
+  while (current >= 1024 && index < units.length - 1) {
+    current /= 1024;
+    index += 1;
+  }
+  return `${current.toFixed(current >= 100 ? 0 : 1)} ${units[index] ?? 'TB'}`;
+}
+
 export class MailService {
   private readonly settings: SettingsService;
   private readonly secrets: SecretBox;
@@ -144,7 +158,12 @@ export class MailService {
     if (event === 'security.alert' || event === 'security.limit') {
       return `${event}:${String(payload.scope ?? '')}:${String(payload.target ?? payload.ip ?? '')}:${String(payload.feature ?? payload.endpoint ?? '')}`;
     }
-    if (event === 'resource.alert') return `${event}:${String(payload.resource ?? '')}:${String(payload.message ?? '')}`;
+    if (event === 'resource.alert') {
+      const identity = payload.alertKey ?? payload.resource;
+      return typeof identity === 'string' && identity !== ''
+        ? `${event}:${identity}`
+        : `${event}:${String(payload.message ?? '')}`;
+    }
     if (event === 'user.registered') return `${event}:${String(payload.username ?? '')}`;
     return `${event}:${String(payload.message ?? '')}`;
   }
@@ -172,8 +191,9 @@ export class MailService {
     if (!to) return;
     const from = this.settings.get('mail.from').trim() || this.settings.get('mail.user').trim();
     if (!from) return;
-    const detail = event === 'security.limit' || event === 'security.alert'
-      ? [
+    let detail: string;
+    if (event === 'security.limit' || event === 'security.alert') {
+      detail = [
           `事件：${event}`,
           `时间：${new Date(this.now()).toISOString()}`,
           `类型：${String(payload.category ?? '安全事件')}`,
@@ -182,12 +202,30 @@ export class MailService {
           `功能：${String(payload.featureName ?? payload.feature ?? '未知')}`,
           `剩余：${String(payload.remainingMinutes ?? '未知')} 分钟`,
           `详情：${String(payload.message ?? payload.ruleName ?? '')}`,
-        ].join('\n')
-      : [
+        ].join('\n');
+    } else if (event === 'resource.alert' && payload.alertType === 'hardware') {
+      detail = [
+        '事件：本地资源告警',
+        `时间：${new Date(this.now()).toISOString()}`,
+        `设备名称：${String(payload.hostname ?? payload.device ?? '未知')}`,
+        `操作系统：${String(payload.os ?? '未知')}`,
+        `处理器：${String(payload.cpuModel ?? '未知')}`,
+        `CPU 核心数：${String(payload.cpuCores ?? '未知')}`,
+        `物理内存：${formatBytesForMail(payload.memoryTotalBytes)}`,
+        `告警项目：${String(payload.metricLabel ?? payload.metric ?? '未知')}`,
+        `最近 ${String(payload.sampleWindowSeconds ?? 60)} 秒平均：${String(payload.valuePercent ?? '未知')}%`,
+        `触发阈值：${String(payload.thresholdPercent ?? '未知')}%`,
+        `持续时间：${String(payload.durationSeconds ?? '未知')} 秒`,
+        `当前占用：CPU ${String(payload.cpuPercent ?? '未知')}% / 内存 ${String(payload.memoryPercent ?? '未知')}% / 磁盘活动 ${String(payload.diskActivityPercent ?? '未知')}%`,
+        `说明：${String(payload.message ?? '')}`,
+      ].join('\n');
+    } else {
+      detail = [
           `事件：${event}`,
           `时间：${new Date(this.now()).toISOString()}`,
           ...Object.entries(payload).map(([key, value]) => `${key}: ${String(value)}`),
         ].join('\n');
+    }
     const text = detail;
     await this.transportForConfig().send({
       to,

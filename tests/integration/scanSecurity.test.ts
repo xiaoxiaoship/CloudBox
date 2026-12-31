@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { parseClamscanOutput, type LocalScanner, type VirusTotalClient } from '../../src/core/services/scanService.ts';
+import {
+  parseClamscanFileResults,
+  parseClamscanOutput,
+  type LocalScanner,
+  type VirusTotalClient,
+} from '../../src/core/services/scanService.ts';
+import { DEFAULT_LOW_LEVEL_SECURITY } from '../../src/shared/lowLevelSecurity.ts';
 import { createTestServer, type TestServer } from '../helpers/testServer.ts';
 import { makeZip } from '../helpers/zip.ts';
 
@@ -14,7 +21,18 @@ async function waitForTask(t: TestServer, taskId: string) {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     const response = await t.client.request(`/api/tasks/${taskId}`);
     assert.equal(response.status, 200);
-    const task = (await response.json()) as { status: string; error: string | null };
+    const task = (await response.json()) as {
+      status: string;
+      error: string | null;
+      result: {
+        directory?: boolean;
+        clean?: number;
+        infected?: number;
+        skipped?: number;
+        failed?: number;
+        infectedFiles?: string[];
+      } | null;
+    };
     if (['clean', 'infected', 'skipped', 'failed'].includes(task.status)) return task;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -156,6 +174,278 @@ describe('dual-mode scan + infected enforcement', () => {
       viruses: ['Eicar-Test-Signature'],
     });
     assert.deepEqual(parseClamscanOutput('C:/files/clean.txt: OK\n'), { infected: false, viruses: [] });
+  });
+
+  it('解析 ClamAV 逐文件结果', () => {
+    assert.deepEqual(
+      parseClamscanFileResults([
+        'C:/batch/clean.txt: OK',
+        'C:/batch/eicar.txt: Eicar-Test-Signature FOUND',
+        '',
+      ].join('\n')),
+      [
+        { path: 'C:/batch/clean.txt', infected: false, viruses: [] },
+        { path: 'C:/batch/eicar.txt', infected: true, viruses: ['Eicar-Test-Signature'] },
+      ],
+    );
+  });
+
+  it('API 模式可递归查杀文件夹并逐文件写入结果', async () => {
+    t = await createTestServer({
+      scanEnabled: true,
+      scanMode: 'api',
+      virusTotalClient: apiScanner(new Set([EICAR_HASH])),
+    });
+    t.services.settings.set('scan.api_key', 'test-api-key', null);
+    for (const body of [
+      { path: '', name: 'batch' },
+      { path: 'batch', name: 'nested' },
+    ]) {
+      const created = await t.client.request('/api/files/folder', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      assert.equal(created.status, 201);
+    }
+    await t.client.upload('eicar.txt', Buffer.from(EICAR), { path: 'batch' });
+    await t.client.upload('clean.txt', Buffer.from('clean content'), { path: 'batch/nested' });
+    const scan = await t.client.request('/api/files/scan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: 'batch' }),
+    });
+    assert.equal(scan.status, 202);
+    const task = await waitForTask(t, (await scan.json() as { taskId: string }).taskId);
+    assert.equal(task.status, 'infected');
+    assert.equal(task.result?.directory, true);
+    assert.equal(task.result?.clean, 1);
+    assert.equal(task.result?.infected, 1);
+    assert.equal(task.result?.failed, 0);
+    assert.equal(task.result?.skipped, 0);
+    assert.deepEqual(task.result?.infectedFiles, ['batch/eicar.txt']);
+    assert.equal(
+      (await t.client.request('/api/files/download?path=batch%2Feicar.txt')).status,
+      403,
+    );
+    assert.equal(
+      (await t.client.request('/api/files/download?path=batch%2Fnested%2Fclean.txt')).status,
+      200,
+    );
+  });
+
+  it('本地模式优先单次目录查杀并解析逐文件结果', async () => {
+    let directoryCalls = 0;
+    let fileCalls = 0;
+    const directoryScanner: LocalScanner = {
+      async scan() {
+        fileCalls += 1;
+        throw new Error('不应退化为逐文件扫描');
+      },
+      async scanDirectory(directoryPath) {
+        directoryCalls += 1;
+        const files = readdirSync(directoryPath, { withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => {
+            const absolute = path.join(directoryPath, entry.name);
+            const infected = readFileSync(absolute, 'utf8').includes('EICAR-STANDARD-ANTIVIRUS-TEST-FILE');
+            return {
+              path: absolute,
+              infected,
+              viruses: infected ? ['Eicar-Test-Signature'] : [],
+            };
+          });
+        return { infected: files.some((file) => file.infected), files };
+      },
+    };
+    t = await createTestServer({
+      scanEnabled: true,
+      scanMode: 'local',
+      localScanner: directoryScanner,
+    });
+    t.services.settings.set('scan.local_path', 'C:\\FakeClamAV', null);
+    const created = await t.client.request('/api/files/folder', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: '', name: 'local-batch' }),
+    });
+    assert.equal(created.status, 201);
+    await t.client.upload('eicar.txt', Buffer.from(EICAR), { path: 'local-batch' });
+    await t.client.upload('clean.txt', Buffer.from('clean content'), { path: 'local-batch' });
+    const scan = await t.client.request('/api/files/scan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: 'local-batch' }),
+    });
+    assert.equal(scan.status, 202);
+    const task = await waitForTask(t, (await scan.json() as { taskId: string }).taskId);
+    assert.equal(task.status, 'infected');
+    assert.equal(directoryCalls, 1);
+    assert.equal(fileCalls, 0);
+    assert.equal(task.result?.clean, 1);
+    assert.equal(task.result?.infected, 1);
+    assert.deepEqual(task.result?.infectedFiles, ['local-batch/eicar.txt']);
+    assert.equal(
+      (await t.client.request('/api/files/download?path=local-batch%2Feicar.txt')).status,
+      403,
+    );
+    assert.equal(
+      (await t.client.request('/api/files/download?path=local-batch%2Fclean.txt')).status,
+      200,
+    );
+
+    const archive = await t.client.request('/api/files/folder', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: '', name: 'archive' }),
+    });
+    assert.equal(archive.status, 201);
+    const moved = await t.client.request('/api/files/move', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ paths: ['local-batch'], destination: 'archive' }),
+    });
+    assert.equal(moved.status, 200);
+    assert.equal(
+      (await t.client.request('/api/files/download?path=archive%2Flocal-batch%2Feicar.txt')).status,
+      403,
+    );
+    assert.equal(
+      (await t.client.request('/api/files/download?path=archive%2Flocal-batch%2Fclean.txt')).status,
+      200,
+    );
+
+    const copied = await t.client.request('/api/files/copy', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ paths: ['archive/local-batch'], destination: '' }),
+    });
+    assert.equal(copied.status, 200);
+    const duplicatedInfected = await t.client.request('/api/files/download?path=local-batch%2Feicar.txt');
+    assert.equal(duplicatedInfected.status, 403);
+
+    const renamed = await t.client.request('/api/files', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: 'local-batch', newName: 'renamed-batch' }),
+    });
+    assert.equal(renamed.status, 200);
+    const renamedInfected = await t.client.request('/api/files/download?path=renamed-batch%2Feicar.txt');
+    assert.equal(renamedInfected.status, 403);
+
+    const recordsAfterRename = t.services.db
+      .prepare('SELECT file_path FROM file_scans ORDER BY file_path')
+      .all() as Array<{ file_path: string }>;
+    assert.deepEqual(
+      recordsAfterRename.map((row) => row.file_path),
+      [
+        'archive/local-batch/clean.txt',
+        'archive/local-batch/eicar.txt',
+        'renamed-batch/clean.txt',
+        'renamed-batch/eicar.txt',
+      ],
+    );
+
+    const removed = await t.client.request('/api/files', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ paths: ['archive', 'renamed-batch'] }),
+    });
+    assert.equal(removed.status, 200);
+    const remaining = t.services.db.prepare('SELECT COUNT(*) AS count FROM file_scans').get() as { count: number };
+    assert.equal(remaining.count, 0);
+  });
+
+  it('文件夹查杀超过最大文件数时拒绝发起', async () => {
+    t = await createTestServer({ scanEnabled: true, scanMode: 'api' });
+    t.services.settings.set('scan.api_key', 'test-api-key', null);
+    t.services.settings.set(
+      'security.lowLevel',
+      JSON.stringify({ ...DEFAULT_LOW_LEVEL_SECURITY, maxScanFolderFiles: 1 }),
+      null,
+    );
+    const created = await t.client.request('/api/files/folder', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: '', name: 'too-many' }),
+    });
+    assert.equal(created.status, 201);
+    await t.client.upload('one.txt', Buffer.from('one'), { path: 'too-many' });
+    await t.client.upload('two.txt', Buffer.from('two'), { path: 'too-many' });
+    const scan = await t.client.request('/api/files/scan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: 'too-many' }),
+    });
+    assert.equal(scan.status, 400);
+    assert.equal((await scan.json() as { code: string }).code, 'FILE_TOO_MANY_PATHS');
+  });
+
+  it('本地扫描器不支持目录扫描时回退到逐文件查杀', async () => {
+    t = await createTestServer({
+      scanEnabled: true,
+      scanMode: 'local',
+      localScanner,
+    });
+    t.services.settings.set('scan.local_path', 'C:\\FakeClamAV', null);
+    const created = await t.client.request('/api/files/folder', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: '', name: 'fallback' }),
+    });
+    assert.equal(created.status, 201);
+    await t.client.upload('eicar.txt', Buffer.from(EICAR), { path: 'fallback' });
+    await t.client.upload('clean.txt', Buffer.from('clean content'), { path: 'fallback' });
+    const scan = await t.client.request('/api/files/scan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: 'fallback' }),
+    });
+    assert.equal(scan.status, 202);
+    const task = await waitForTask(t, (await scan.json() as { taskId: string }).taskId);
+    assert.equal(task.status, 'infected');
+    assert.equal(task.result?.clean, 1);
+    assert.equal(task.result?.infected, 1);
+    assert.deepEqual(task.result?.infectedFiles, ['fallback/eicar.txt']);
+  });
+
+  it('文件夹内文件全部超过大小上限时标记为 skipped', async () => {
+    let called = false;
+    const neverCalledScanner: LocalScanner = {
+      async scan() {
+        called = true;
+        throw new Error('不应扫描超大文件');
+      },
+      async scanDirectory() {
+        called = true;
+        throw new Error('不应调用目录扫描');
+      },
+    };
+    t = await createTestServer({
+      scanEnabled: true,
+      scanMode: 'local',
+      localScanner: neverCalledScanner,
+    });
+    t.services.settings.set('scan.local_path', 'C:\\FakeClamAV', null);
+    t.services.settings.set('scan.localMaxBytes', 1, null);
+    const created = await t.client.request('/api/files/folder', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: '', name: 'too-big' }),
+    });
+    assert.equal(created.status, 201);
+    await t.client.upload('big.bin', Buffer.from('xx'), { path: 'too-big' });
+    const scan = await t.client.request('/api/files/scan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: 'too-big' }),
+    });
+    assert.equal(scan.status, 202);
+    const task = await waitForTask(t, (await scan.json() as { taskId: string }).taskId);
+    assert.equal(task.status, 'skipped');
+    assert.equal(task.result?.skipped, 1);
+    assert.equal(task.result?.clean, 0);
+    assert.equal(called, false);
   });
 
   it('取消正在运行的本地查杀会中止扫描器并保持 cancelled 状态', async () => {
